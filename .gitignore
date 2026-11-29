@@ -41,3 +41,8 @@ venv/
 
 /tests/output/
 /tmp/
+
+# Rendered README video and soundtrack; the source is in tools/readme-video/
+/tools/readme-video/*.mp4
+/tools/readme-video/*.wav
+/tools/readme-video/*.png

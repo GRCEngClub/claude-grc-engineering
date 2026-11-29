@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>claude-grc-engineering README video</title>
+<!--
+  The README video, as a page. Every frame is a pure function of time: render(t)
+  sets the whole scene, so render.mjs can step through it frame by frame.
+
+  Open this file in a browser to preview. Space pauses, the arrow keys scrub,
+  and ?t=12.5 opens on one frame.
+
+  What the plugins print on screen is real output. README.md in this folder says
+  where each piece comes from; re-run those commands before changing any of it.
+-->
+<style>
+@font-face { font-family: "Inter"; src: url("fonts/Inter.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono.woff2") format("woff2"); font-weight: 100 800; }
+
+:root {
+  --bg: #0e0d0c;
+  --win: #191816;
+  --side: #1f1e1b;
+  --line: #2d2b27;
+  --line-soft: #262421;
+  --text: #ece8e0;
+  --dim: #9a958b;
+  --faint: #6b665e;
+  --accent: #e0825f;
+  --green: #86cf98;
+  --red: #f0705f;
+  --amber: #ebb454;
+  --blue: #86b7ea;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --sans: "Inter", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: var(--bg); overflow: hidden; }
+body { font-family: var(--sans); color: var(--text); -webkit-font-smoothing: antialiased; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--bg); }
+
+/* ── the checkbox way: a spreadsheet ────────────────────── */
+.title { position: absolute; left: 140px; font: 680 150px/1 var(--sans); letter-spacing: -.04em; white-space: nowrap; }
+#t0 { top: 64px; font-size: 92px; }
+#sheet { position: absolute; left: 140px; top: 214px; width: 1640px; height: 760px; background: #fff; border-radius: 12px; overflow: hidden;
+  font-family: Arial, "Liberation Sans", sans-serif; color: #1f1f1f; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+#sheet .chrome { height: 50px; background: #e7e7e7; border-bottom: 1px solid #cfcfcf; display: flex; align-items: center; justify-content: center; font-size: 19px; color: #444; position: relative; }
+#sheet .chrome i { position: absolute; left: 20px; top: 18px; width: 13px; height: 13px; border-radius: 50%; background: #c4c4c4; box-shadow: 22px 0 0 #c4c4c4, 44px 0 0 #c4c4c4; }
+#sheet .fx { height: 44px; border-bottom: 1px solid #d6d6d6; display: flex; align-items: center; padding: 0 18px; font-size: 18px; color: #777; gap: 14px; }
+#sheet .fx b { font-weight: 400; color: #333; border: 1px solid #d0d0d0; padding: 4px 14px; border-radius: 3px; }
+#sheet table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+#sheet td { border: 1px solid #dcdcdc; height: 66px; padding: 0 18px; font-size: 27px; white-space: nowrap; overflow: hidden; }
+#sheet tr.cols td { height: 34px; background: #f1f1f1; text-align: center; font-size: 16px; color: #666; }
+#sheet td.rn { width: 56px; background: #f1f1f1; text-align: center; font-size: 16px; color: #666; padding: 0; }
+#sheet tr.head td { font-weight: 700; background: #f8f8f8; }
+#sheet td.todo { color: #c0392b; }
+#sheet .st { display: flex; align-items: center; gap: 14px; color: #1e7b34; }
+#sheet .st span { opacity: 0; }
+.cb { width: 30px; height: 30px; border: 2px solid #6b6b6b; border-radius: 3px; flex: none; position: relative; background: #fff; }
+.cb svg { position: absolute; inset: 1px; fill: none; stroke: #1e7b34; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 34; stroke-dashoffset: 34; }
+#sheet .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 42px; background: #f1f1f1; border-top: 1px solid #d0d0d0; display: flex; align-items: center; padding: 0 20px; gap: 28px; font-size: 17px; color: #666; }
+#sheet .foot b { color: #1f1f1f; background: #fff; padding: 10px 18px; border: 1px solid #d0d0d0; border-top: 0; font-weight: 400; }
+#sheet .foot em { margin-left: auto; font-style: normal; }
+#cursor { position: absolute; left: 0; top: 0; width: 30px; height: 30px; }
+
+/* ── the app window ─────────────────────────────────────── */
+#win { position: absolute; left: 60px; top: 30px; width: 1800px; height: 900px; border-radius: 18px;
+  background: var(--win); border: 1px solid var(--line); overflow: hidden; display: flex; box-shadow: 0 30px 90px rgba(0,0,0,.5); }
+.side { width: 216px; background: var(--side); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; flex: none; }
+.lights { display: flex; gap: 9px; padding: 2px 6px 24px; }
+.lights i { width: 13px; height: 13px; border-radius: 50%; background: #45423d; }
+.nav div { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: 16px; }
+.nav div.on { background: #302e2a; }
+.nav svg { width: 18px; height: 18px; stroke: var(--dim); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.side h6 { font: 500 12px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 28px 12px 8px; }
+.proj div { padding: 9px 12px; font-size: 15px; color: var(--dim); white-space: nowrap; }
+.proj div.on { color: var(--text); }
+.proj div.on::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 9px; vertical-align: middle; }
+.me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.me b { width: 26px; height: 26px; border-radius: 50%; background: #3a5f8f; display: grid; place-items: center; font: 600 12px var(--sans); }
+
+.chat { width: 652px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.bar { height: 54px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 24px; border-bottom: 1px solid var(--line-soft); font-size: 15px; color: var(--dim); }
+.bar b { color: var(--text); font-weight: 500; }
+.pill { font: 500 12px var(--mono); padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line); color: var(--dim); }
+.pill.mk { margin-left: auto; }
+.log { flex: 1; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 24px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px); mask-image: linear-gradient(to bottom, transparent 0, #000 60px); }
+.row { overflow: hidden; flex: none; }
+.row > .in { padding-top: 12px; }
+.row.gap > .in { padding-top: 24px; }
+.u { display: flex; justify-content: flex-end; }
+.u span { max-width: 560px; background: #2c2a26; border: 1px solid #38352f; border-radius: 14px 14px 4px 14px; padding: 11px 15px; font: 500 15.5px/1.5 var(--mono); word-break: break-word; }
+.u span.say { font: 400 16.5px/1.5 var(--sans); }
+.u em, #input em { font-style: normal; color: var(--accent); }
+.a { font-size: 16.5px; line-height: 1.5; }
+.a b { font-weight: 600; }
+.ok { color: var(--green); font-weight: 600; margin-right: 8px; }
+.dimm { color: var(--dim); }
+.cmds { font: 14px/1.7 var(--mono); color: var(--dim); }
+.card .in { padding-top: 0; }
+.card .in > div { border-left: 1px solid var(--line); border-right: 1px solid var(--line); background: #1e1c19; padding: 8px 16px; font-size: 15px; }
+.card.top .in { padding-top: 14px; }
+.card.top .in > div { border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; padding-top: 13px; font-weight: 600; }
+.card.top small { font: 400 13px var(--mono); color: var(--dim); margin-left: 8px; }
+.card.end .in > div { border-bottom: 1px solid var(--line); border-radius: 0 0 12px 12px; padding-bottom: 14px; }
+.f { display: flex; gap: 10px; align-items: baseline; }
+.f .t { flex: 1; min-width: 0; }
+.f .t small { display: block; font: 12.5px var(--mono); color: var(--faint); margin-top: 1px; }
+.sev { font: 700 11.5px var(--mono); letter-spacing: .04em; padding: 3px 7px; border-radius: 5px; flex: none; }
+.sev.crit { color: #1c0f0c; background: var(--red); }
+.sev.high { color: #1f1608; background: var(--amber); }
+.sev.med { color: #0e1722; background: var(--blue); }
+.sev.fix { color: #0d1a10; background: var(--green); }
+.sum { display: flex; align-items: center; gap: 16px; }
+.sum strong { font: 600 34px/1 var(--sans); letter-spacing: -.02em; min-width: 82px; }
+.sum .meter { flex: 1; height: 10px; border-radius: 5px; background: #2b2924; overflow: hidden; }
+.sum .meter i { display: block; height: 100%; border-radius: 5px; background: var(--amber); }
+.sum small, .mono { font: 13.5px var(--mono); color: var(--dim); white-space: nowrap; }
+.t.mono { color: var(--text); font-size: 14px; }
+.composer { flex: none; margin: 16px 24px 22px; min-height: 60px; border-radius: 16px; background: #23211e; border: 1px solid #38352f; padding: 17px 20px; font: 500 15.5px/1.55 var(--mono); display: flex; }
+.composer.say { font: 400 16.5px/1.5 var(--sans); }
+.composer .ph { color: var(--faint); font: 400 16px var(--sans); margin-left: 8px; }
+.caret { display: inline-block; width: 9px; height: 19px; background: var(--accent); vertical-align: -4px; margin-left: 1px; flex: none; margin-top: 2px; }
+
+/* ── right pane: tabs and views ─────────────────────────── */
+.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #161513; }
+.tabs { height: 54px; flex: none; display: flex; align-items: stretch; border-bottom: 1px solid var(--line-soft); font: 14px var(--mono); color: var(--dim); }
+.tabs div { display: flex; align-items: center; padding: 0 22px; border-right: 1px solid var(--line-soft); }
+.tabs div.on { color: var(--text); background: #1b1a17; box-shadow: inset 0 2px 0 var(--accent); }
+#views { flex: 1; position: relative; overflow: hidden; }
+.view { position: absolute; inset: 0; overflow: hidden; }
+.view .inner { padding: 16px 0 40px; will-change: transform; }
+.ln { display: flex; height: 28px; overflow: hidden; font: 17px/28px var(--mono); white-space: pre; position: relative; }
+.ln .g { width: 58px; flex: none; text-align: right; padding-right: 18px; color: #55514a; font-size: 13.5px; }
+.ln .c { flex: 1; color: #d8d3c9; overflow: hidden; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 60px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 60px), transparent); }
+.k { color: var(--accent); } .s { color: #a8d08d; } .n { color: var(--amber); } .p { color: #8f8a80; } .at { color: #9cc5ee; } .cm { color: #6b665e; }
+.ln.hit-red { background: rgba(240,112,95,.11); }
+.ln.hit-amber { background: rgba(235,180,84,.10); }
+.ln.hit-green { background: rgba(134,207,152,.09); }
+.sq.on { text-decoration: underline wavy var(--red); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.ln.ins { background: rgba(134,207,152,.07); }
+.ln.ins .g { color: var(--green); }
+.ln.ann { background: rgba(255,255,255,.03); }
+.ln.ann .g { color: var(--accent); font-size: 12px; }
+.ln.ann .c { font: 500 13.5px/28px var(--mono); color: var(--dim); display: flex; align-items: center; gap: 10px; -webkit-mask-image: none; mask-image: none; }
+.ln.ann .sev { font-size: 10.5px; padding: 0 6px; line-height: 18px; }
+.ln.ann .what { color: var(--text); font: 15px var(--sans); }
+.ln.ann .ids b { font-weight: 500; color: #c9c3b8; }
+.ln.ann .sev.fix, .ln.ann.ok .sev:not(.fix) { display: none; }
+.ln.ann.ok .sev.fix { display: block; }
+.ln.ann.ok .what { color: var(--green); }
+.flash { position: absolute; inset: 0; background: #fff; pointer-events: none; opacity: 0; }
+#evid .ln .c, #ci .ln .c { margin-right: 170px; }
+#evid .ln { font-size: 14.5px; }
+#sweep { position: absolute; left: 0; right: 0; top: 0; height: 90px; pointer-events: none; opacity: 0;
+  background: linear-gradient(to bottom, transparent, rgba(224,130,95,.10) 80%, rgba(224,130,95,.6) 97%, transparent); }
+
+/* crosswalk view */
+#v-map h5 { position: absolute; top: 30px; font: 500 12.5px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.xcard, .xnode, .xfw { position: absolute; }
+.xcard { left: 28px; width: 300px; height: 132px; padding: 16px 18px; border-radius: 12px; background: #1f1d1a; border: 1px solid var(--line); }
+.xcard small { font: 500 12.5px var(--mono); color: var(--accent); display: block; }
+.xcard b { font: 600 15px var(--mono); display: block; margin: 7px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xcard p { font-size: 14.5px; line-height: 1.38; color: var(--dim); }
+.xnode { left: 452px; width: 196px; height: 98px; padding: 17px 18px; border-radius: 12px; border: 1.5px solid #4a463f; background: #1a1917; }
+.xnode b { font: 700 24px var(--mono); display: block; letter-spacing: -.01em; }
+.xnode span { font-size: 13.5px; color: var(--dim); display: block; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xnode.lit { border-color: var(--accent); background: #231c18; }
+.xfw { left: 704px; width: 204px; }
+.xfw div { height: 44px; display: flex; align-items: center; gap: 9px; font: 600 14.5px var(--mono); white-space: nowrap; }
+.xfw div small { font: 500 12.5px var(--sans); color: var(--dim); width: 50px; flex: none; }
+.xline { position: absolute; height: 2px; background: var(--accent); transform-origin: 0 50%; }
+
+/* ── caption: the old way, struck; the new way ──────────── */
+#cap { position: absolute; left: 60px; top: 966px; height: 84px; display: flex; align-items: center; gap: 26px; font: 600 33px var(--sans); letter-spacing: -.015em; white-space: nowrap; }
+#cap .old { color: #8a857b; position: relative; display: flex; align-items: center; gap: 16px; font-weight: 500; }
+#cap .old .cb { width: 28px; height: 28px; border-color: #8a857b; background: none; }
+#cap .old .cb svg { stroke: #8a857b; stroke-dashoffset: 0; }
+#cap .strike { position: absolute; left: 40px; right: -6px; top: 52%; height: 3px; background: var(--accent); transform-origin: 0 50%; }
+#cap .arrow { color: var(--accent); }
+
+/* ── mascot ─────────────────────────────────────────────── */
+#mascot { position: absolute; left: 0; top: 0; width: 112px; height: 98px; transform-origin: 50% 100%; will-change: transform; }
+#mascot svg { display: block; width: 112px; height: 98px; shape-rendering: crispEdges; overflow: visible; }
+#shadow { position: absolute; width: 78px; height: 10px; border-radius: 50%; background: rgba(0,0,0,.45); filter: blur(3px); }
+.dust { position: absolute; width: 7px; height: 7px; background: #d9c9a8; }
+.pop { position: absolute; font: 700 15px var(--mono); padding: 5px 10px; border-radius: 8px; white-space: nowrap; opacity: 0; color: #1c0f0c; background: var(--amber); }
+.pop.g { background: var(--green); color: #0d1a10; }
+#bubble { position: absolute; font: 600 15px var(--mono); color: #1a1816; background: #f1ece2; padding: 9px 13px; border-radius: 10px; white-space: nowrap; transform-origin: 100% 100%; }
+#bubble::after { content: ""; position: absolute; right: 18px; bottom: -7px; width: 14px; height: 14px; background: #f1ece2; transform: rotate(45deg); }
+
+/* ── end ────────────────────────────────────────────────── */
+#t1 { top: 170px; }
+#t2, #t2m { top: 356px; height: 150px; }
+#t2m { visibility: hidden; }
+#t2 span { position: absolute; left: 0; top: 0; will-change: transform; }
+#logo { position: absolute; left: 1440px; top: 672px; width: 300px; height: 300px; border-radius: 30px; }
+#strike { position: absolute; height: 12px; background: var(--accent); border-radius: 2px; }
+#install { position: absolute; left: 146px; top: 650px; font: 500 27px var(--mono); padding: 22px 30px; border-radius: 14px; background: #1d1b18; border: 1px solid #38352f; }
+#install em { font-style: normal; color: var(--accent); }
+#url { position: absolute; left: 148px; top: 766px; font: 500 22px var(--mono); color: var(--dim); }
+#fine { position: absolute; left: 148px; bottom: 44px; font-size: 16px; color: var(--faint); }
+
+#hud { position: fixed; left: 12px; bottom: 10px; font: 12px var(--mono); color: #777; z-index: 9; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="title" id="t0">Checkbox compliance</div>
+  <div id="sheet">
+    <div class="chrome"><i></i>SOC2_controls_FINAL_v7.xlsx</div>
+    <div class="fx"><b>D5</b>fx</div>
+    <table>
+      <tr class="cols"><td class="rn"></td><td style="width:150px">A</td><td>B</td><td>C</td><td style="width:330px">D</td></tr>
+      <tr class="head"><td class="rn">1</td><td>Control</td><td>Requirement</td><td>Evidence</td><td>Status</td></tr>
+      <tr><td class="rn">2</td><td>CC6.1</td><td>Data is encrypted at rest</td><td>s3_console_screenshot.png</td><td><div class="st"><i class="cb"><svg viewBox="0 0 26 26"><path d="M5 14l6 6L22 7"/></svg></i><span>Compliant</span></div></td></tr>
+      <tr><td class="rn">3</td><td>CC6.6</td><td>Network access is restricted</td><td>Email from infra team, March</td><td><div class="st"><i class="cb"><svg viewBox="0 0 26 26"><path d="M5 14l6 6L22 7"/></svg></i><span>Compliant</span></div></td></tr>
+      <tr><td class="rn">4</td><td>CC6.7</td><td>Buckets are not public</td><td>screenshot_final_v2.png</td><td><div class="st"><i class="cb"><svg viewBox="0 0 26 26"><path d="M5 14l6 6L22 7"/></svg></i><span>Compliant</span></div></td></tr>
+      <tr><td class="rn">5</td><td>CC8.1</td><td>Changes are reviewed</td><td class="todo">TODO before audit</td><td><div class="st"><i class="cb"><svg viewBox="0 0 26 26"><path d="M5 14l6 6L22 7"/></svg></i><span>Compliant</span></div></td></tr>
+      <tr><td class="rn">6</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="rn">7</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td class="rn">8</td><td></td><td></td><td></td><td></td></tr>
+    </table>
+    <div class="foot"><b>Controls</b>Evidence<span>Old (do not use)</span><em>Last modified 11 months ago</em></div>
+  </div>
+
+  <div id="win">
+    <aside class="side">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="nav">
+        <div class="on"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg>New session</div>
+        <div><svg viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5 17 17"/></svg>Search</div>
+        <div><svg viewBox="0 0 20 20"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 0 1-10 0zM10 15v3"/></svg>Plugins</div>
+        <div><svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h8"/></svg>History</div>
+      </div>
+      <h6>Projects</h6>
+      <div class="proj"><div class="on">skyline-infrastructure</div><div>payments-api</div><div>data-platform</div><div>vendor-reviews</div><div>audit-2026</div></div>
+      <div class="me"><b>G</b>GRC Engineer</div>
+    </aside>
+    <section class="chat">
+      <div class="bar"><b>skyline-infrastructure</b><span class="pill">main</span><span class="pill mk" id="mkpill">grc-engineering-suite</span></div>
+      <div class="log" id="log"></div>
+      <div class="composer" id="composer"><span id="input"></span><span class="caret" id="caret"></span><span class="ph" id="ph">Describe a task, or type / for commands</span></div>
+    </section>
+    <section class="pane">
+      <div class="tabs" id="tabs"></div>
+      <div id="views">
+        <div class="view" id="v-tf"><div class="inner" id="code"></div><div id="sweep"></div></div>
+        <div class="view" id="v-map"></div>
+        <div class="view" id="v-evid"><div class="inner" id="evid"></div></div>
+        <div class="view" id="v-ci"><div class="inner" id="ci"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="cap"><span class="old"><i class="cb"><svg viewBox="0 0 26 26"><path d="M5 14l6 6L22 7"/></svg></i><span id="cap-old"></span><i class="strike" id="cap-strike"></i></span><span class="arrow" id="cap-arrow">→</span><span id="cap-new"></span></div>
+
+  <div class="title" id="t1">Checkbox compliance</div>
+  <div id="strike"></div>
+  <div class="title" id="t2"></div>
+  <div class="title" id="t2m"></div>
+  <img id="logo" src="club-logo.jpeg" alt="">
+  <div id="install"><em>/plugin</em> marketplace add GRCEngClub/claude-grc-engineering</div>
+  <div id="url">github.com/GRCEngClub/claude-grc-engineering<span id="club-url"> · grcengclub.com</span></div>
+  <div id="fine">Open source, MIT. Not affiliated with Anthropic.</div>
+
+  <div id="fx"></div>
+  <div id="shadow"></div>
+  <div id="bubble">this one's yours</div>
+  <div id="mascot"></div>
+  <svg id="cursor" viewBox="0 0 24 24"><path d="M4 2l15 11h-8l-3 8z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+<div id="hud"></div>
+
+<script>
+"use strict";
+const DURATION = 58.2;
+
+/* ── helpers ────────────────────────────────────────────── */
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, p) => a + (b - a) * p;
+const out = p => 1 - Math.pow(1 - p, 3);                 // things arriving
+const inn = p => p * p * p;                              // things leaving
+const inOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const outBack = p => { const c = 1.9; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };  // the character only
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+/* ── script: what is typed, and what the chat says back ─── */
+const TYPED = [
+  { text: '/plugin marketplace add GRCEngClub/claude-grc-engineering', a: 5.3, b: 7.1, send: 7.25 },
+  { text: '/plugin install engineer@grc-engineering-suite', a: 8.5, b: 9.7, send: 9.85 },
+  { text: '/engineer:scan-iac ./terraform SOC2,PCI-DSS,NIST', a: 11.5, b: 12.7, send: 12.85 },
+  { text: '/engineer:scan-iac ./terraform SOC2,PCI-DSS,NIST --fix', a: 18.55, b: 18.9, send: 19.1, keep: 48, show: 18.3 },
+  { text: '/engineer:gap-assessment SOC2,NIST-800-53-r5', a: 26.5, b: 27.6, send: 27.75 },
+  { text: 'Which of these can you fix yourself?', a: 34.8, b: 35.55, send: 35.7 },
+  { text: 'Run this scan on every pull request', a: 41.7, b: 42.6, send: 42.75 },
+];
+const user = c => { const m = c.text.match(/^(\/\S*)(.*)$/); return ['gap', `<div class="in u"><span${m ? '' : ' class="say"'}>${m ? `<em>${m[1]}</em>${esc(m[2])}` : esc(c.text)}</span></div>`]; };
+const sev = (cls, label, text, small) => `<div class="in"><div class="f"><span class="sev ${cls}">${label}</span><span class="t">${text}${small ? `<small>${small}</small>` : ''}</span></div></div>`;
+const head = (title, small) => `<div class="in"><div>${title}<small>${small}</small></div></div>`;
+const LOG = [
+  [7.25, ...user(TYPED[0])],
+  [7.65, 'gap', '<div class="in a"><span class="ok">✓</span>Added marketplace <b>grc-engineering-suite</b></div>'],
+  [7.9, '', '<div class="in cmds">frameworks · connectors · personas · reporting · workflows</div>'],
+  [9.85, ...user(TYPED[1])],
+  [10.2, 'gap', '<div class="in a" id="m-installed"><span class="ok">✓</span>Installed <b>engineer</b></div>'],
+  [10.45, '', '<div class="in cmds">/engineer:scan-iac &nbsp;/engineer:gap-assessment<br>/engineer:generate-policy &nbsp;/engineer:review-pr &nbsp;…</div>'],
+
+  [12.85, ...user(TYPED[2])],
+  [13.2, 'card top', head('IaC compliance scan', './terraform · SOC2, PCI-DSS, NIST')],
+  [14.05, 'card', sev('crit', 'CRITICAL', 'Security group allows unrestricted SSH', 'main.tf:6 · aws_security_group.api')],
+  [15.4, 'card', sev('high', 'HIGH', 'S3 bucket has no server-side encryption', 'main.tf:1 · aws_s3_bucket.customer_data')],
+  [16.15, 'card', sev('high', 'HIGH', 'S3 bucket has no public access block')],
+  [16.8, 'card', sev('med', 'MEDIUM', 'S3 bucket versioning is not enabled')],
+  [17.2, 'card end', '<div class="in"><div class="sum"><strong>47%</strong><span class="meter"><i id="bar1"></i></span><small>4 violations · 7 satisfied</small></div></div>'],
+
+  [19.1, ...user(TYPED[3])],
+  [19.45, 'card top', head('Applying auto-fixes', '3 available')],
+  [20.6, 'card', sev('fix', 'FIXED', '<span class="t mono">+ aws_s3_bucket_server_side_encryption_configuration</span>')],
+  [21.6, 'card', sev('fix', 'FIXED', '<span class="t mono">+ aws_s3_bucket_versioning</span>')],
+  [22.6, 'card', sev('fix', 'FIXED', '<span class="t mono">+ aws_s3_bucket_public_access_block</span>')],
+  [22.95, 'card', '<div class="in"><div class="sum"><strong id="pct2">47%</strong><span class="meter"><i id="bar2"></i></span><small>1 violation · 12 satisfied</small></div></div>'],
+  [24.5, 'card end', sev('crit', 'REVIEW', '1 left for a human: restrict SSH to specific IP ranges', 'main.tf:6 · aws_security_group.api')],
+
+  [27.75, ...user(TYPED[4])],
+  [28.1, 'card top', head('Gap assessment', 'SOC2, NIST-800-53-r5')],
+  [28.35, 'card', '<div class="in"><div class="mono">sources: aws-inspector, github-inspector, okta-inspector</div></div>'],
+  [28.6, 'card', '<div class="in"><div class="mono">findings: 7 documents across 3 sources · SCF v2026.1</div></div>'],
+  [29.4, 'card', sev('high', 'HIGH', '<b>CRY-05</b> Encrypting Data At Rest', 'SOC2 CC6.1 CC6.7 · NIST SC-13 SC-28')],
+  [31.2, 'card', sev('high', 'HIGH', '<b>CHG-02</b> Configuration Change Control', 'SOC2 CC8.1 · NIST CM-03')],
+  [33.0, 'card', sev('high', 'HIGH', '<b>IAC-06</b> Multi-Factor Authentication (MFA)', 'SOC2 CC6.6-POF3 · NIST IA-02(01)')],
+  [33.5, 'card end', '<div class="in"><div class="mono">Report bundle: gap-report.md · findings.normalized.json</div></div>'],
+
+  [35.7, ...user(TYPED[5])],
+  [36.1, 'gap', '<div class="in a dimm">Reading findings.normalized.json</div>'],
+  [39.45, 'card top', head('Each finding names its fix', 'from the evidence file')],
+  [39.7, 'card', sev('fix', 'AUTO', '<b>CRY-05</b> Encryption at rest', 'engineer://generate-implementation/encryption_at_rest/aws')],
+  [39.95, 'card', sev('fix', 'AUTO', '<b>CHG-02</b> Branch protection', 'engineer://generate-implementation/change_management/github')],
+  [40.2, 'card end', sev('high', 'SEMI', '<b>IAC-06</b> Password policy', 'engineer://generate-implementation/password_policy/okta')],
+
+  [42.75, ...user(TYPED[6])],
+  [43.2, 'gap', '<div class="in a dimm">Writing .github/workflows/compliance.yml</div>'],
+  [46.6, '', '<div class="in a"><span class="ok">✓</span>Findings upload to GitHub code scanning as SARIF</div>'],
+  [46.95, '', '<div class="in a"><span class="ok">✓</span>The check fails below 90% compliance</div>'],
+];
+$('#log').innerHTML = LOG.map(([at, cls, html]) => `<div class="row ${cls}" data-at="${at}">${html}</div>`).join('');
+
+// The old way, struck through, and what replaces it.
+const CAPS = [
+  { a: 10.9, z: 26.0, old: 'Screenshot the console for the auditor', neu: 'Scan the infrastructure code' },
+  { a: 26.2, z: 34.3, old: 'One spreadsheet per framework', neu: 'One finding, mapped to every framework' },
+  { a: 34.4, z: 41.3, old: 'Evidence locked in a PDF', neu: 'Machine-readable, agent-ready evidence' },
+  { a: 41.4, z: 48.7, old: 'Evidence the week before the audit', neu: 'Checked on every pull request' },
+];
+const VIEWS = [
+  { id: 'tf', tab: 'main.tf', at: -1 },
+  { id: 'map', tab: 'crosswalk', at: 27.8 },
+  { id: 'evid', tab: 'findings.normalized.json', at: 35.75 },
+  { id: 'ci', tab: 'compliance.yml', at: 42.85 },
+];
+$('#tabs').innerHTML = VIEWS.map(v => `<div id="tab-${v.id}">${v.tab}</div>`).join('');
+const END = 48.8;
+const TICK = [1.0, 1.6, 2.2, 3.3];   // when each spreadsheet box is ticked
+
+/* ── view 1: the Terraform ──────────────────────────────── */
+// Lines 1-15 are the file scan-iac was run on. FIX is what --fix appended.
+const SRC = [
+  'resource "aws_s3_bucket" "customer_data" {',
+  '  bucket = "skyline-prod-customer-data"',
+  '  tags   = { DataClass = "confidential" }',
+  '}',
+  '',
+  'resource "aws_security_group" "api" {',
+  '  name = "skyline-api"',
+  '',
+  '  ingress {',
+  '    from_port   = 22',
+  '    to_port     = 22',
+  '    protocol    = "tcp"',
+  '    cidr_blocks = [§"0.0.0.0/0"§]',
+  '  }',
+  '}',
+];
+const FIX = [
+  ['', 'resource "aws_s3_bucket_server_side_encryption_configuration" "customer_data" {', '  bucket = aws_s3_bucket.customer_data.id', '',
+   '  rule {', '    apply_server_side_encryption_by_default {', '      sse_algorithm = "AES256"', '    }', '  }', '}'],
+  ['', 'resource "aws_s3_bucket_versioning" "customer_data" {', '  bucket = aws_s3_bucket.customer_data.id', '',
+   '  versioning_configuration {', '    status = "Enabled"', '  }', '}'],
+  ['', 'resource "aws_s3_bucket_public_access_block" "customer_data" {', '  bucket = aws_s3_bucket.customer_data.id', '',
+   '  block_public_acls       = true', '  block_public_policy     = true', '  ignore_public_acls      = true', '  restrict_public_buckets = true', '}'],
+];
+// What the engineer stamps into the file: [after line, id, severity, class, text, control IDs, appears, fixed]
+const ANN = [
+  [6, 'a1', 'CRITICAL', 'crit', 'Unrestricted SSH', 'PCI-DSS <b>1.3.1</b> · NIST <b>SC-7</b> · SOC2 <b>CC6.6</b>', 14.0, null],
+  [1, 'a2', 'HIGH', 'high', 'No encryption at rest', 'SOC2 <b>CC6.7</b> · PCI-DSS <b>3.5.1</b> · NIST <b>SC-28</b>', 15.35, 20.6],
+  [1, 'a3', 'HIGH', 'high', 'No public access block', 'PCI-DSS <b>3.2.1</b> · SOC2 <b>CC6.7</b>', 16.1, 22.6],
+  [1, 'a4', 'MEDIUM', 'med', 'Versioning off', 'PCI-DSS <b>3.2.1</b> · SOC2 <b>CC6.7</b>', 16.75, 21.6],
+];
+const FIX_AT = [20.0, 21.1, 22.1];
+const STEP = 0.055;
+
+function hlTf(line) {
+  let o = '', sq = false;
+  for (const part of line.split('§')) {
+    const h = esc(part)
+      .replace(/("[^"]*")/g, '<span class="s">$1</span>')
+      .replace(/^(\s*)(resource|ingress|rule|apply_server_side_encryption_by_default|versioning_configuration)\b/, '$1<span class="k">$2</span>')
+      .replace(/^(\s*)([a-zA-Z_]+)(\s*=)/, '$1<span class="at">$2</span><span class="p">$3</span>')
+      .replace(/(?<![\w"-])(\d+|true|false)(?![\w"-])/g, '<span class="n">$1</span>')
+      .replace(/([{}\[\]])/g, '<span class="p">$1</span>');
+    o += sq ? `<span class="sq" id="sq">${h}</span>` : h;
+    sq = !sq;
+  }
+  return o;
+}
+(function buildTf() {
+  let html = '', n = 0;
+  const ann = k => ANN.filter(a => a[0] === k).map(a =>
+    `<div class="ln ann" id="${a[1]}" data-at="${a[6]}" data-dur="0.2"${a[7] ? ` data-ok="${a[7]}"` : ''}><span class="g">▸</span><span class="c">` +
+    `<span class="sev ${a[3]}">${a[2]}</span><span class="sev fix">FIXED</span><span class="what">${a[4]}</span><span class="ids">${a[5]}</span></span><span class="flash"></span></div>`).join('');
+  for (const line of SRC) { n++; html += `<div class="ln" id="l${n}"><span class="g">${n}</span><span class="c">${hlTf(line)}</span></div>` + ann(n); }
+  FIX.forEach((block, gi) => block.forEach((line, i) => {
+    n++;
+    html += `<div class="ln ins" ${i === block.length - 1 ? `id="g${gi + 1}"` : ''} data-at="${(FIX_AT[gi] + i * STEP).toFixed(3)}" data-dur="0.14"><span class="g">${n}</span><span class="c">${hlTf(line)}</span></div>`;
+  }));
+  $('#code').innerHTML = html;
+})();
+
+/* ── view 2: findings → SCF → frameworks ────────────────── */
+// From gap-assessment.js on three connectors' findings. card: when the finding appears; hop: the jump to its SCF control.
+const XW = [
+  { src: 'aws-inspector', res: 'skyline-prod-audit-logs', msg: 'Bucket has no default server-side encryption configured.', scf: 'CRY-05', name: 'Encrypting Data At Rest', soc: 'CC6.1  CC6.7', nist: 'SC-13  SC-28', card: 28.15, hop: [28.85, 29.35] },
+  { src: 'github-inspector', res: 'skyline/prod-api', msg: "Default branch 'main' has no protection rule.", scf: 'CHG-02', name: 'Configuration Change Control', soc: 'CC8.1', nist: 'CM-03', card: 29.95, hop: [30.65, 31.15] },
+  { src: 'okta-inspector', res: 'policy-example', msg: 'Password policy is below baseline: minLength=8 (<14).', scf: 'IAC-06', name: 'Multi-Factor Authentication', soc: 'CC6.6-POF3', nist: 'IA-02(01)', card: 31.75, hop: [32.45, 32.95] },
+];
+$('#v-map').innerHTML = '<h5 style="left:28px">Connector finding</h5><h5 style="left:452px">SCF control</h5><h5 style="left:704px">Your frameworks</h5>' + XW.map((r, i) => {
+  const y = 160 + i * 228;
+  return `<div class="xcard" id="card${i + 1}" style="top:${y}px"><small>${r.src}</small><b>${r.res}</b><p>${esc(r.msg)}</p></div>` +
+    `<div class="xline" id="xa${i + 1}" style="left:328px;top:${y + 65}px;width:124px"></div>` +
+    `<div class="xnode" id="node${i + 1}" style="top:${y + 17}px"><b>${r.scf}</b><span>${r.name}</span></div>` +
+    `<div class="xline" id="xb${i + 1}" style="left:648px;top:${y + 65}px;width:44px"></div>` +
+    `<div class="xfw" id="fw${i + 1}" style="top:${y + 21}px"><div><small>SOC 2</small>${r.soc}</div><div><small>NIST</small>${r.nist}</div></div>`;
+}).join('');
+
+/* ── views 3 and 4: the evidence file and the workflow file ── */
+// The start of findings.normalized.json, which gap-assessment.js wrote beside the report.
+const EVID = `{
+  "run_id": "20261129203914-9f0110c3",
+  "load_errors": [],
+  "tier1": [
+    {
+      "scf_id": "CRY-05",
+      "title": "Encrypting Data At Rest",
+      "family": "CRY",
+      "status": "fail",
+      "severity": "high",
+      "frameworks": {
+        "SOC2": [
+          "CC6.1",
+          "CC6.1-POF10",
+          "CC6.7",
+          "CC6.7-POF2",
+          "CC6.7-POF3"
+        ],
+        "NIST-800-53-r5": [
+          "SC-13",
+          "SC-28",
+          "SC-28(01)"
+        ]
+      },
+      "failing_resources": [
+        {
+          "source": "aws-inspector",
+          "resource_id": "skyline-prod-audit-logs",
+          "resource_type": "aws_s3_bucket",
+          "message": "Bucket has no default server-side encryption configured.",
+          "remediation": {
+            "summary": "Enable SSE-KMS with a customer-managed KMS key and rotation enabled.",
+            "ref": "engineer://generate-implementation/encryption_at_rest/aws",
+            "effort_hours": 1,
+            "automation": "auto_fixable"
+          }
+        }
+      ],`.split('\n');
+// The GitHub Actions workflow from the scan-iac skill, comments removed.
+const CI = `name: compliance
+on: [pull_request]
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  compliance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: GRCEngClub/claude-grc-engineering
+          path: .grc
+
+      - name: Scan Infrastructure
+        run: |
+          node .grc/plugins/personas/engineer/scripts/scan-iac.js ./terraform SOC2,PCI-DSS,NIST sarif > results.sarif
+          node .grc/plugins/personas/engineer/scripts/scan-iac.js ./terraform SOC2,PCI-DSS,NIST json > scan-results.json
+
+      - name: Upload Results
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: results.sarif
+
+      - name: Check Compliance Threshold
+        run: |
+          COMPLIANCE=$(jq '.summary.compliancePercentage' scan-results.json)
+          if [ "$COMPLIANCE" -lt 90 ]; then
+            exit 1
+          fi`.split('\n');
+const hlJson = l => {
+  const m = l.match(/^(\s*)(?:("[^"]*")(:\s*))?(.*)$/), str = m[4].match(/^(".*")(,?)$/);
+  return m[1] + (m[2] ? `<span class="at">${esc(m[2])}</span><span class="p">${m[3]}</span>` : '') +
+    (str ? `<span class="s">${esc(str[1])}</span><span class="p">${str[2]}</span>` : `<span class="p">${esc(m[4])}</span>`);
+};
+const hlYaml = l => { const m = l.match(/^(\s*-?\s*)([\w-]+)(:)(.*)$/); return m && !/^\s+(node|COMPLIANCE|if|exit|fi)\b/.test(l) ? `${m[1]}<span class="at">${m[2]}</span><span class="p">${m[3]}</span><span class="s">${esc(m[4])}</span>` : esc(l); };
+function buildLines(sel, lines, hl, start, step, endId) {
+  $(sel).innerHTML = lines.map((l, i) => `<div class="ln" data-at="${(start + i * step).toFixed(3)}" data-dur="0.14"><span class="g">${i + 1}</span><span class="c">${hl(l)}</span></div>`).join('') + `<div id="${endId}"></div>`;
+}
+buildLines('#evid', EVID, hlJson, 36.2, 0.082, 'jend');
+buildLines('#ci', CI, hlYaml, 43.3, 0.092, 'yend');
+// Lines that light up when the chat mentions them: [view, text on the line, class, time]
+const HITS = [['#evid', '"ref"', 'hit-amber', 39.7], ['#evid', 'auto_fixable', 'hit-green', 39.7], ['#ci', 'pull_request', 'hit-amber', 43.6], ['#ci', 'upload-sarif', 'hit-green', 46.6], ['#ci', 'exit 1', 'hit-green', 46.95]]
+  .map(([sel, text, cls, at]) => ({ el: $$(sel + ' .ln').find(l => l.textContent.includes(text)), cls, at }));
+
+/* ── the engineer ───────────────────────────────────────── */
+// An original pixel character: boxy body, hard hat, tool belt, wrench. 16 x 14 cells of 7px.
+const SPRITE = {
+  body: ['................', '....HHHHHHH.....', '...HhhHHHHHH....', '...HHHHHHHHH....', '..HHHHHHHHHHHH..', '...BBBBBBBBB.G.G', '..BBBBBBBBBBBGGG', '..BBBBBBBBBBB.G.', '.BBBBBBBBBBBBBG.', '..BBBBBBBBBBB.G.', '..DDDDDYDDDDD...', '..bbbbbbbbbbb...'],
+  eyes: ['', '', '', '', '', '', '....K....K......', '....K....K......'],
+  blink: ['', '', '', '', '', '', '', '....K....K......'],
+  stand: ['', '', '', '', '', '', '', '', '', '', '', '', '...SS.....SS....', '...SS.....SS....'],
+  tuck: ['', '', '', '', '', '', '', '', '', '', '', '', '....SS...SS.....'],
+  walkA: ['', '', '', '', '', '', '', '', '', '', '', '', '...SS......SS...', '...SS...........'],
+  walkB: ['', '', '', '', '', '', '', '', '', '', '', '', '..SS......SS....', '..........SS....'],
+};
+const INK = { H: '#f4c44f', h: '#ffe59a', B: '#e0825f', b: '#cf7350', D: '#3a2a22', Y: '#f4c44f', K: '#1b1512', S: '#b9623f', G: '#b9c0c8' };
+$('#mascot').innerHTML = '<svg viewBox="0 0 112 98">' + Object.entries(SPRITE).map(([id, rows]) =>
+  `<g id="sp-${id}">` + rows.map((row, y) => [...row].map((ch, x) => INK[ch] ? `<rect x="${x * 7}" y="${y * 7}" width="7.2" height="7.2" fill="${INK[ch]}"/>` : '').join('')).join('') + '</g>').join('') + '</svg>';
+
+// Where he goes. Positions are read from the live layout every frame, so he rides along as lines appear under him.
+const HOPS = [
+  { a: 10.35, b: 10.85, from: 'chat', to: 'chat', h: 70, spawn: true },
+  { a: 13.15, b: 14.0, from: 'chat', to: 'l6', h: 240 },
+  { a: 14.75, b: 15.35, from: 'l6', to: 'l1', h: 80 },
+  { a: 15.7, b: 16.1, from: 'l1', to: 'l1', h: 46 },
+  { a: 16.35, b: 16.75, from: 'l1', to: 'l1', h: 46 },
+  { a: 19.3, b: 20.0, from: 'l1', to: 'g1', h: 130 },
+  { a: 20.7, b: 21.1, from: 'g1', to: 'g2', h: 54 },
+  { a: 21.7, b: 22.1, from: 'g2', to: 'g3', h: 54 },
+  { a: 23.6, b: 24.3, from: 'g3', to: 'l6', h: 150 },
+  { a: 27.7, b: 28.5, from: 'l6', to: 'card1', h: 170 },
+  { a: XW[0].hop[0], b: XW[0].hop[1], from: 'card1', to: 'node1', h: 70 },
+  { a: 29.8, b: 30.3, from: 'node1', to: 'card2', h: 60 },
+  { a: XW[1].hop[0], b: XW[1].hop[1], from: 'card2', to: 'node2', h: 70 },
+  { a: 31.6, b: 32.1, from: 'node2', to: 'card3', h: 60 },
+  { a: XW[2].hop[0], b: XW[2].hop[1], from: 'card3', to: 'node3', h: 70 },
+  { a: 35.65, b: 36.4, from: 'node3', to: 'jend', h: 150 },
+  { a: 42.75, b: 43.5, from: 'jend', to: 'yend', h: 190 },
+  { a: END + 0.1, b: END + 1.0, from: 'yend', to: 'w0', h: 240 },
+  { a: END + 1.2, b: END + 2.6, from: 'w0', to: 'w1', walk: true },
+  { a: END + 2.8, b: END + 3.6, from: 'w1', to: 'e1', h: 130 },
+  { a: END + 5.2, b: END + 5.95, from: 'e1', to: 'logo', h: 130 },
+  { a: END + 7.2, b: END + 7.55, from: 'logo', to: 'logo', h: 54 },
+  { a: END + 7.6, b: END + 7.9, from: 'logo', to: 'logo', h: 34 },
+];
+// What floats up from him as he works: [time, text, green?]
+const POPS = [
+  [14.0, '+ SOC2 CC6.6'], [15.35, '+ NIST SC-28'], [16.1, '+ PCI-DSS 3.2.1'], [16.75, '+ SOC2 CC6.7'],
+  [20.6, '✓ encrypted', 1], [21.6, '✓ versioned', 1], [22.6, '✓ private', 1], [39.3, '✓ auto_fixable', 1],
+];
+const pops = POPS.map(([, text, g]) => { const d = document.createElement('div'); d.className = 'pop' + (g ? ' g' : ''); d.textContent = text; $('#fx').appendChild(d); return d; });
+const dust = HOPS.flatMap(() => Array.from({ length: 6 }, () => { const d = document.createElement('div'); d.className = 'dust'; $('#fx').appendChild(d); return d; }));
+
+/* ── layout ─────────────────────────────────────────────── */
+const stage = $('#stage');
+let scale = 1, rows = [];
+// The last line: "Engineered systems." turns into "GRC Engineering Club" around the letters they share.
+const TA = 'Engineered systems.', TB = 'GRC Engineering Club', STEM = 'Engineer', MORPH = END + 5.2;
+let letters = [];
+function buildTitle() {
+  const xs = str => { $('#t2m').innerHTML = [...str].map(c => `<span>${c === ' ' ? '&nbsp;' : c}</span>`).join(''); return [...$('#t2m').children].map(e => e.offsetLeft); };
+  const xa = xs(TA), wa = $('#t2m').offsetWidth, xb = xs(TB), at = TB.indexOf(STEM);
+  letters = [...TA].map((ch, i) => ({ ch, xa: xa[i], xb: i < STEM.length ? xb[at + i] : xa[i] + xb[at] - xa[0], kind: i < STEM.length ? 'stem' : 'a', i }));
+  [...TB].forEach((ch, i) => { if (i < at || i >= at + STEM.length) letters.push({ ch, xa: xb[i], xb: xb[i], kind: 'b', i: i < at ? i : i - STEM.length }); });
+  $('#t2').innerHTML = letters.map(l => `<span>${l.ch === ' ' ? '&nbsp;' : l.ch}</span>`).join('');
+  letters.forEach((l, k) => { l.el = $('#t2').children[k]; });
+  $('#t2')._w = wa;
+}
+function measure() {
+  rows = $$('[data-at]');
+  for (const r of rows) { r.style.height = ''; r.style.display = ''; }
+  for (const r of rows) r._h = r.offsetHeight;
+  buildTitle();
+}
+function rect(el) {
+  const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
+  return { l: (r.left - s.left) / scale, t: (r.top - s.top) / scale, r: (r.right - s.left) / scale, b: (r.bottom - s.top) / scale };
+}
+function pt(name) {
+  if (name === 'chat') { const r = rect($('#m-installed')); return { x: r.r - 70, y: r.b - 30 }; }
+  if (/^card/.test(name)) { const r = rect($('#' + name)); return { x: r.r - 74, y: r.t + 1 }; }
+  if (/^node/.test(name)) { const r = rect($('#' + name)); return { x: (r.l + r.r) / 2, y: r.t + 1 }; }
+  if (name === 'w0' || name === 'w1') { const r = rect($('#t1')); return { x: name === 'w0' ? r.l - 4 : r.r + 50, y: r.t + (r.b - r.t) * 0.6 }; }
+  if (name === 'logo') { const r = rect($('#logo')); return { x: (r.l + r.r) / 2, y: r.t + 2 }; }
+  if (name === 'e1') { const r = rect($('#t2')); return { x: r.l + $('#t2')._w + 100, y: r.b - 21 }; }
+  const v = rect($('#views')), r = rect($('#' + name));
+  return { x: v.r - 110, y: Math.min(r.b, v.b - 6) };
+}
+
+/* ── one frame ──────────────────────────────────────────── */
+function render(t) {
+  // the spreadsheet
+  const so = inn(seg(t, 3.8, 4.25)), sheet = $('#sheet'), boxes = $$('#sheet .cb');
+  for (const el of [sheet, $('#t0')]) { el.style.opacity = 1 - so; el.style.transform = `translateY(${so * 46}px)`; el.style.visibility = so >= 1 ? 'hidden' : ''; }
+  boxes.forEach((b, i) => { const p = out(seg(t, TICK[i], TICK[i] + 0.14)); b.firstChild.style.strokeDashoffset = 34 * (1 - p); b.nextSibling.style.opacity = p; });
+  const cur = $('#cursor');
+  if (t < 3.8) {
+    const P = [{ t: 0, x: 1180, y: 880 }].concat(boxes.map((b, i) => { const r = rect(b); return { t: TICK[i] - 0.1, x: r.l + 12, y: r.t + 14 }; }));
+    let i = P.findIndex(p => p.t > t); if (i < 0) i = P.length;
+    const A = P[Math.max(0, i - 1)], B = P[Math.min(P.length - 1, i)], lead = i === 4 ? 0.35 : 0.42;       // he hesitates over the TODO row
+    const p = inOut(seg(t, Math.max(A.t + 0.1, B.t - lead - (i === 4 ? 0.25 : 0)), B.t - (i === 4 ? 0.3 : 0)));
+    const press = TICK.some(k => t >= k - 0.03 && t < k + 0.09) ? 0.86 : 1;
+    cur.style.opacity = 1; cur.style.transform = `translate(${lerp(A.x, B.x, p).toFixed(1)}px, ${lerp(A.y, B.y, p).toFixed(1)}px) scale(${press})`;
+  } else cur.style.opacity = 0;
+
+  // the window
+  const wi = out(seg(t, 4.15, 4.9)), wo = inn(seg(t, END, END + 0.45)), win = $('#win');
+  win.style.opacity = wi * (1 - wo);
+  win.style.transform = `translateY(${lerp(34, 0, wi) + wo * 30}px)`;
+  win.style.visibility = wi <= 0 || wo >= 1 ? 'hidden' : '';
+
+  // composer
+  let txt = '', glow = 0, say = false;
+  for (const c of TYPED) {
+    if (t >= (c.show ?? c.a) && t < c.send) { txt = c.text.slice(0, (c.keep || 0) + Math.floor(seg(t, c.a, c.b) * (c.text.length - (c.keep || 0)))); say = c.text[0] !== '/'; }
+    if (t >= c.send) glow = Math.max(glow, 1 - seg(t, c.send, c.send + 0.4));
+  }
+  const m = txt.match(/^(\/\S*)(.*)$/);
+  $('#input').innerHTML = m ? `<em>${m[1]}</em>${esc(m[2]).replace(/ /g, '&nbsp;')}` : esc(txt).replace(/ /g, '&nbsp;');
+  $('#composer').classList.toggle('say', say);
+  $('#ph').style.display = txt ? 'none' : '';
+  $('#caret').style.opacity = TYPED.some(c => t >= c.a && t <= c.b + 0.1) || Math.floor(t * 1.8) % 2 === 0 ? 1 : 0;
+  $('#composer').style.borderColor = glow > 0 ? `rgba(224,130,95,${0.2 + glow * 0.6})` : '';
+
+  // rows that unfold: chat rows, annotations, new lines
+  for (const r of rows) {
+    const at = +r.dataset.at, dur = +(r.dataset.dur || 0.28), p = seg(t, at, at + dur);
+    if (p <= 0) { r.style.display = 'none'; continue; }
+    r.style.display = '';
+    r.style.height = (r._h * out(p)).toFixed(2) + 'px';
+    r.style.opacity = seg(t, at + dur * 0.2, at + dur);
+    const fl = r.querySelector('.flash');
+    if (fl) {
+      const ok = r.dataset.ok ? +r.dataset.ok : null;
+      r.classList.toggle('ok', ok !== null && t >= ok);
+      const f1 = 1 - seg(t, at, at + 0.45), f2 = ok !== null && t >= ok ? 1 - seg(t, ok, ok + 0.45) : 0;
+      fl.style.opacity = Math.max(f1, f2) * 0.2; fl.style.background = f2 > f1 ? '#86cf98' : '#fff';
+    }
+  }
+  $('#mkpill').style.opacity = seg(t, 7.65, 7.95);
+  $('#bar1').style.width = 47 * out(seg(t, 17.3, 17.9)) + '%';
+  const p2 = inOut(seg(t, 23.1, 23.8));
+  $('#bar2').style.width = lerp(47, 80, p2) + '%'; $('#bar2').style.background = p2 > 0.5 ? 'var(--green)' : 'var(--amber)';
+  $('#pct2').textContent = p2 > 0.5 ? '80%' : '47%';
+
+  // which view the right pane shows
+  VIEWS.forEach((v, i) => {
+    const next = VIEWS[i + 1], el = $('#v-' + v.id);
+    const o = out(seg(t, v.at + 0.1, v.at + 0.35)) * (next ? 1 - seg(t, next.at, next.at + 0.12) : 1);
+    el.style.opacity = o; el.style.visibility = o <= 0 ? 'hidden' : '';
+    const tab = $('#tab-' + v.id);
+    tab.style.display = t >= v.at ? '' : 'none';
+    tab.classList.toggle('on', t >= v.at && (!next || t < next.at));
+  });
+
+  // Terraform
+  $('#l6').classList.toggle('hit-red', t >= 14.0);
+  $('#sq').classList.toggle('on', t >= 14.0);
+  $('#l1').classList.toggle('hit-amber', t >= 15.35 && t < 22.6);
+  $('#l1').classList.toggle('hit-green', t >= 22.6);
+  const sw = seg(t, 13.2, 14.2);
+  $('#sweep').style.opacity = Math.sin(sw * Math.PI); $('#sweep').style.transform = `translateY(${lerp(-90, 470, sw)}px)`;
+  const vh = $('#views').clientHeight, scroll = (el, back) => { el.style.transform = `translateY(${(-Math.max(0, el.offsetHeight - vh) * back).toFixed(2)}px)`; };
+  scroll($('#code'), 1 - inOut(seg(t, 23.6, 24.3)));
+  scroll($('#evid'), 1); scroll($('#ci'), 1);
+  for (const h of HITS) h.el.classList.toggle(h.cls, t >= h.at);
+
+  // crosswalk
+  XW.forEach((r, i) => {
+    const k = i + 1, c = out(seg(t, r.card, r.card + 0.3)), lit = t >= r.hop[1];
+    $('#card' + k).style.opacity = c; $('#card' + k).style.transform = `translateY(${lerp(10, 0, c)}px)`;
+    $('#node' + k).style.opacity = c * (lit ? 1 : 0.4); $('#node' + k).classList.toggle('lit', lit);
+    $('#xa' + k).style.transform = `scaleX(${seg(t, r.hop[0] + 0.08, r.hop[1])})`;
+    $('#xb' + k).style.transform = `scaleX(${out(seg(t, r.hop[1] + 0.05, r.hop[1] + 0.25))})`;
+    [...$('#fw' + k).children].forEach((d, j) => { const p = out(seg(t, r.hop[1] + 0.2 + j * 0.1, r.hop[1] + 0.45 + j * 0.1)); d.style.opacity = p; d.style.transform = `translateX(${lerp(-10, 0, p)}px)`; });
+  });
+
+  // caption
+  const cap = CAPS.find(c => t >= c.a && t < c.z), capEl = $('#cap');
+  if (cap) {
+    const o = seg(t, cap.a, cap.a + 0.3) * (1 - seg(t, cap.z - 0.25, cap.z)), n = out(seg(t, cap.a + 1.05, cap.a + 1.4));
+    $('#cap-old').textContent = cap.old; $('#cap-new').textContent = cap.neu;
+    capEl.style.opacity = o;
+    $('#cap-strike').style.transform = `scaleX(${out(seg(t, cap.a + 0.6, cap.a + 1.0))})`;
+    for (const e of [$('#cap-arrow'), $('#cap-new')]) { e.style.opacity = n; e.style.transform = `translateX(${lerp(-12, 0, n)}px)`; }
+  } else capEl.style.opacity = 0;
+
+  // end
+  const fade = (el, a) => { const p = out(seg(t, END + a, END + a + 0.45)); el.style.opacity = p; el.style.transform = `translateY(${lerp(12, 0, p)}px)`; return p; };
+  fade($('#t1'), 0.35); fade($('#install'), 4.2); fade($('#url'), 4.5); fade($('#fine'), 4.8);
+  const typed = Math.floor(seg(t, END + 2.9, END + 3.6) * TA.length), slide = inOut(seg(t, MORPH + 0.05, MORPH + 0.6)), tint = seg(t, MORPH + 0.2, MORPH + 0.9);
+  $('#t2').style.color = `rgb(${lerp(236, 240, tint) | 0}, ${lerp(232, 92, tint) | 0}, ${lerp(224, 22, tint) | 0})`;
+  for (const l of letters) {
+    let o = l.i < typed ? 1 : 0, dy = 0;
+    if (l.kind === 'a') { const p = seg(t, MORPH + (l.i - STEM.length) * 0.018, MORPH + 0.22 + (l.i - STEM.length) * 0.018); o *= 1 - p; dy = 26 * inn(p); }
+    if (l.kind === 'b') { const p = out(seg(t, MORPH + 0.5 + l.i * 0.035, MORPH + 0.8 + l.i * 0.035)); o = p; dy = -26 * (1 - p); }
+    l.el.style.opacity = o;
+    l.el.style.transform = `translate(${lerp(l.xa, l.xb, slide).toFixed(2)}px, ${dy.toFixed(2)}px)`;
+  }
+  const lg = out(seg(t, MORPH + 0.5, MORPH + 0.9));
+  $('#logo').style.opacity = lg; $('#logo').style.transform = `translateY(${lerp(14, 0, lg)}px)`;
+  $('#club-url').style.opacity = seg(t, MORPH + 0.8, MORPH + 1.2);
+
+  renderMascot(t);
+  $('#hud').textContent = t.toFixed(2) + 's';
+}
+
+function renderMascot(t) {
+  const el = $('#mascot'), sh = $('#shadow'), bub = $('#bubble'), strike = $('#strike');
+  let hop = null, idx = -1;
+  HOPS.forEach((h, i) => { if (t >= h.a) { hop = h; idx = i; } });
+  for (const d of dust) d.style.opacity = 0;
+  for (const d of pops) d.style.opacity = 0;
+  bub.style.opacity = 0; strike.style.opacity = 0;
+  if (!hop) { el.style.opacity = 0; sh.style.opacity = 0; return; }
+
+  const moving = t < hop.b, p = seg(t, hop.a, hop.b), A = pt(hop.from), B = pt(hop.to);
+  let x = B.x, y = B.y, sx = 1, sy = 1, rot = 0, lift = 0, legs = 'stand';
+  if (moving && hop.walk) {
+    x = lerp(A.x, B.x, p); y = A.y - Math.abs(Math.sin(p * Math.PI * 9)) * 3;
+    legs = Math.floor(p * 18) % 2 ? 'walkA' : 'walkB';
+  } else if (moving) {
+    lift = hop.h * 4 * p * (1 - p);
+    x = lerp(A.x, B.x, inOut(p) * 0.35 + p * 0.65); y = lerp(A.y, B.y, p) - lift;
+    const air = Math.sin(p * Math.PI);
+    sx = 1 - 0.07 * air; sy = 1 + 0.10 * air; rot = clamp((B.x - A.x) / 900, -1, 1) * 14 * Math.cos(p * Math.PI); legs = 'tuck';
+  } else {
+    const q = seg(t - hop.b, 0, 0.32), sq = hop.walk ? 0 : Math.sin(q * Math.PI) * (1 - q) * 1.6, next = HOPS[idx + 1];
+    sx = 1 + 0.24 * sq; sy = 1 - 0.26 * sq;
+    if (next && !next.walk && next.a - t < 0.14) { const c = 1 - (next.a - t) / 0.14; sx += 0.12 * c; sy -= 0.14 * c; }
+    else if (q >= 1) y += Math.sin(t * 3.1) * 0.8;
+  }
+  let face = 1;
+  for (let i = 0; i <= idx; i++) { const dx = pt(HOPS[i].to).x - pt(HOPS[i].from).x; if (Math.abs(dx) > 20) face = Math.sign(dx); }
+  if (!moving && (hop.to === 'e1' || hop.to === 'logo')) face = -1;
+  const grow = (hop.spawn ? outBack(seg(t, hop.a, hop.a + 0.3)) : 1) * lerp(1, 1.5, inOut(seg(t, END + 0.1, END + 1.0)));   // bigger next to the big type
+
+  el.style.opacity = 1;
+  el.style.transform = `translate(${(x - 56).toFixed(2)}px, ${(y - 98).toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scale(${(sx * grow * face).toFixed(3)}, ${(sy * grow).toFixed(3)})`;
+  const blink = (t % 2.7) > 2.58;
+  $('#sp-eyes').style.display = blink ? 'none' : ''; $('#sp-blink').style.display = blink ? '' : 'none';
+  for (const k of ['stand', 'tuck', 'walkA', 'walkB']) $('#sp-' + k).style.display = k === legs ? '' : 'none';
+
+  const gy = moving ? lerp(A.y, B.y, p) : B.y, onLine = hop.to === 'w0' || hop.to === 'w1';
+  sh.style.opacity = onLine ? 0 : 0.9 * grow * (1 - clamp(lift / 70));
+  sh.style.transform = `translate(${(x - 39).toFixed(2)}px, ${(gy - 5).toFixed(2)}px)`;
+
+  HOPS.forEach((h, i) => {
+    const q = seg(t, h.b, h.b + 0.42);
+    if (h.walk || q <= 0 || q >= 1) return;
+    const L = pt(h.to);
+    for (let k = 0; k < 6; k++) {
+      const d = dust[i * 6 + k], dir = k < 3 ? -1 : 1, j = k % 3;
+      d.style.opacity = (1 - q) * 0.9;
+      d.style.transform = `translate(${(L.x + dir * (26 + (18 + j * 14) * out(q)) - 3).toFixed(1)}px, ${(L.y - 6 - (4 + j * 7) * Math.sin(q * Math.PI)).toFixed(1)}px) scale(${1 - q * 0.5})`;
+    }
+  });
+  POPS.forEach(([at], i) => {
+    const q = seg(t, at, at + 1.0), d = pops[i];
+    if (q <= 0 || q >= 1) return;
+    d.style.opacity = Math.min(seg(q, 0, 0.12), 1 - seg(q, 0.6, 1));
+    d.style.transform = `translate(${(x - 76 - d.offsetWidth - 26 * out(q)).toFixed(1)}px, ${(y - 62 - 14 * out(q)).toFixed(1)}px)`;
+  });
+  const b = Math.min(out(seg(t, 24.45, 24.7)), 1 - seg(t, 25.7, 25.9));
+  if (b > 0 && hop.to === 'l6' && !moving) {
+    bub.style.opacity = b;
+    bub.style.transform = `translate(${(x - 56 - bub.offsetWidth + 40).toFixed(1)}px, ${(y - 98 - bub.offsetHeight - 12 + (1 - b) * 8).toFixed(1)}px)`;
+  }
+  // the line he drags through "Checkbox compliance"
+  if (t >= END + 1.2) {
+    const r = rect($('#t1')), w0 = pt('w0'), to = t < END + 2.6 ? x - 44 : r.r + 14;
+    strike.style.opacity = 1;
+    strike.style.left = (r.l - 14) + 'px'; strike.style.top = (w0.y - 6) + 'px'; strike.style.width = Math.max(0, to - r.l + 14) + 'px';
+    $('#t1').style.opacity = lerp(1, 0.4, seg(t, END + 2.5, END + 3.0)) * lerp(1, 0.6, seg(t, MORPH, MORPH + 0.6));
+  }
+}
+
+/* ── sound cues ─────────────────────────────────────────── */
+// Everything that makes a noise, read from the same timeline the picture uses. audio.mjs turns these into the soundtrack.
+window.cues = () => {
+  const c = [], add = (t, k, o) => c.push({ t, k, ...o });
+  TICK.forEach(t => add(t, 'click'));
+  add(3.8, 'close'); add(4.15, 'open');
+  for (const x of TYPED) {
+    const n = x.text.length - (x.keep || 0);
+    for (let i = 0; i < n; i++) add(x.a + (i + 0.5) / n * (x.b - x.a), 'key');
+    add(x.send, 'send');
+  }
+  HOPS.forEach(h => { add(h.a, h.spawn ? 'spawn' : h.walk ? 'walk' : 'hop', { h: h.h || 0, d: h.b - h.a }); if (!h.walk) add(h.b, 'land'); });
+  ANN.forEach(a => { add(a[6], 'find', { crit: a[3] === 'crit' }); if (a[7]) add(a[7], 'fix'); });
+  add(13.2, 'scan'); add(17.3, 'meter'); add(23.1, 'meter', { up: true }); add(24.45, 'bubble');
+  XW.forEach((r, i) => { add(r.card, 'card'); add(r.hop[1], 'map', { i }); });
+  VIEWS.slice(1).forEach(v => add(v.at, 'tab'));
+  CAPS.forEach((x, i) => { add(x.a, 'chapter', { i }); add(x.a + 0.6, 'strike'); add(x.a + 1.05, 'cap'); });
+  $$('.view .ln[data-at]').forEach(l => { if (!l.classList.contains('ann')) add(+l.dataset.at, 'line'); });
+  add(END, 'end');
+  [...TA].forEach((_, i) => add(END + 2.9 + (i + 0.5) / TA.length * 0.7, 'key'));
+  add(END + 3.6, 'resolve'); add(MORPH, 'morph'); add(MORPH + 0.6, 'brand');
+  return c.sort((a, b) => a.t - b.t);
+};
+
+/* ── driving it ─────────────────────────────────────────── */
+const q = new URLSearchParams(location.search), RENDER = q.has('render');
+function fit() { scale = RENDER ? 1 : Math.min(innerWidth / 1920, innerHeight / 1080); stage.style.transform = `scale(${scale})`; }
+window.DURATION = DURATION;
+window.seek = t => { render(t); return new Promise(r => requestAnimationFrame(() => r(true))); };
+window.ready = document.fonts.ready.then(() => { fit(); measure(); render(+q.get('t') || 0); return true; });
+if (RENDER) $('#hud').style.display = 'none';
+else window.ready.then(() => {
+  let t = +q.get('t') || 0, playing = !q.has('t'), last = performance.now();
+  addEventListener('resize', () => { fit(); render(t); });
+  addEventListener('keydown', e => {
+    if (e.key === ' ') playing = !playing;
+    if (e.key === 'ArrowRight') t = Math.min(DURATION, t + (e.shiftKey ? 1 : 0.1));
+    if (e.key === 'ArrowLeft') t = Math.max(0, t - (e.shiftKey ? 1 : 0.1));
+    if (e.key === '0') t = 0;
+    render(t);
+  });
+  (function loop(now) {
+    if (playing) { t += (now - last) / 1000; if (t > DURATION + 1) t = 0; render(Math.min(t, DURATION)); }
+    last = now; requestAnimationFrame(loop);
+  })(last);
+});
+</script>
+</body>
+</html>

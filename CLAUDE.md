@@ -27,7 +27,7 @@ plugins/<category>/<plugin>/
   skills/<name>/SKILL.md          # invoked as /<plugin>:<name>, or by Claude when it fits
   hooks/hooks.json                # optional
   scripts/, src/, config/         # script-backed plugins only
-tools/                            # repo maintenance: scaffold-framework, generate-coverage, bump-version, build-fedramp-index
+tools/                            # repo maintenance: scaffold-framework, generate-coverage, bump-version, build-fedramp-index, readme-video
 schemas/                          # Finding, plugin, marketplace and grc-data schemas
 tests/                            # schema and plugin validators, and the contract fixtures they check
 docs/                             # architecture, contributing, guides
