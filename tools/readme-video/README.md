@@ -42,14 +42,19 @@ The video shows no plugin counts or version numbers, so adding a plugin or cutti
 | `compliance.yml` | The GitHub Actions workflow in `plugins/personas/engineer/skills/scan-iac/SKILL.md`, comments removed |
 
 ```bash
-# Terraform scan (run in an empty directory holding terraform/main.tf)
-node plugins/personas/engineer/scripts/scan-iac.js ./terraform SOC2,PCI-DSS,NIST
-node plugins/personas/engineer/scripts/scan-iac.js ./terraform SOC2,PCI-DSS,NIST --fix
-node plugins/personas/engineer/scripts/scan-iac.js ./terraform SOC2,PCI-DSS,NIST
+REPO=$(pwd)                      # run this line from the repository root
+cd "$(mktemp -d)"                # everything below writes here, not into the repository
+
+# Terraform scan: save lines 1 to 15 of SRC as terraform/main.tf first
+mkdir terraform
+node "$REPO/plugins/personas/engineer/scripts/scan-iac.js" ./terraform SOC2,PCI-DSS,NIST
+node "$REPO/plugins/personas/engineer/scripts/scan-iac.js" ./terraform SOC2,PCI-DSS,NIST --fix
+node "$REPO/plugins/personas/engineer/scripts/scan-iac.js" ./terraform SOC2,PCI-DSS,NIST
 
 # Gap assessment and its evidence file (needs network for the SCF crosswalk)
-mkdir cache && cp -r tests/fixtures/findings/{aws-inspector,github-inspector,okta-inspector} cache/
-node plugins/personas/engineer/scripts/gap-assessment.js SOC2,NIST-800-53-r5 --cache-dir=cache --report-dir=report
+mkdir cache && cp -r "$REPO"/tests/fixtures/findings/{aws-inspector,github-inspector,okta-inspector} cache/
+grep -rl acme cache | xargs sed -i 's/acme/skyline/g'    # GNU sed; on macOS use sed -i ''
+node "$REPO/plugins/personas/engineer/scripts/gap-assessment.js" SOC2,NIST-800-53-r5 --cache-dir=cache --report-dir=report
 cat report/findings.normalized.json
 ```
 
