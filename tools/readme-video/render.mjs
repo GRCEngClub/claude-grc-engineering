@@ -69,8 +69,16 @@ const chrome = spawn(findChrome(), [
   '--force-color-profile=srgb', '--allow-file-access-from-files', `--window-size=${W},${H}`, 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
-const cleanup = () => { try { chrome.kill('SIGKILL'); } catch {} try { rmSync(profile, { recursive: true, force: true }); } catch {} };
+// Stop the child processes and remove the temporary profile however the run ends. A signal does
+// not fire 'exit' by default, so turn Ctrl-C and SIGTERM into a normal exit first.
+const children = [chrome];
+const cleanup = () => {
+  for (const child of children) { try { child.kill('SIGKILL'); } catch {} }
+  try { rmSync(profile, { recursive: true, force: true }); } catch {}
+};
 process.on('exit', cleanup);
+process.on('SIGINT', () => process.exit(130));
+process.on('SIGTERM', () => process.exit(143));
 
 const port = await new Promise((ok, fail) => {
   let buf = '';
@@ -136,6 +144,7 @@ const ffmpeg = spawn('ffmpeg', [
   ...(sound ? ['-i', sound, '-c:a', 'aac', '-b:a', '192k'] : []),
   '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out,
 ], { stdio: ['pipe', 'inherit', 'inherit'] });
+children.push(ffmpeg);
 const done = new Promise((ok, fail) => ffmpeg.on('exit', c => c === 0 ? ok() : fail(new Error(`ffmpeg exited ${c}`))));
 
 const total = Math.round((to - from) * fps);
