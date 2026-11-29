@@ -5,7 +5,10 @@
 [![OSV-Scanner](https://github.com/GRCEngClub/claude-grc-engineering/actions/workflows/osv-scanner.yml/badge.svg)](https://github.com/GRCEngClub/claude-grc-engineering/actions/workflows/osv-scanner.yml)
 [![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
 
-https://github.com/user-attachments/assets/a83aa297-9fba-4a7d-b56c-06f962d1ec6b
+
+https://github.com/user-attachments/assets/94e39f64-d043-42fd-b1bb-fc557ffa4ed5
+
+
 
 Open-source GRC engineering toolkit for Claude.
 
