@@ -12,7 +12,32 @@ const FINDINGS_CACHE = path.join(os.homedir(), '.cache', 'claude-grc', 'findings
 
 const EXIT = { OK: 0, USAGE: 2, NO_SOURCES: 3, NO_FRAMEWORKS: 4, SCF_UNAVAILABLE: 5, VALIDATION: 6, UNRESOLVED_FRAMEWORK: 7 };
 
+function usage() {
+  return `Usage: node gap-assessment.js <frameworks> [options]
+
+Aggregate cached connector findings, resolve against the SCF crosswalk, and emit a gap report.
+
+Arguments:
+  <frameworks>         Comma-separated framework aliases or SCF IDs (e.g. SOC2,FedRAMP-Moderate)
+
+Options:
+  --sources=<csv>      Restrict to specific connectors (default: all cached)
+  --output=<fmt>       markdown (default), json, sarif, oscal-ar, html, csv, github-issues
+  --cache-dir=<path>   Override findings cache directory
+  --report-dir=<path>  Directory for report bundle (default: ./gap-assessment-<run_id>/)
+  --refresh            Refresh flag for caller workflows
+  --offline            Use cached SCF data only without network calls
+  --quiet              Suppress progress output on stderr
+  -h, --help           Show this help text
+`;
+}
+
 async function main(argv) {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(usage());
+    return;
+  }
+
   const args = parseArgs(argv);
   if (!args.frameworks.length) {
     fail(EXIT.NO_FRAMEWORKS, 'Missing frameworks. Example: gap-assessment SOC2,FedRAMP-Moderate');
@@ -98,7 +123,9 @@ function parseArgs(argv) {
   };
   let positional = null;
   for (const tok of argv) {
-    if (tok.startsWith('--')) {
+    if (tok === '-h' || tok === '--help') {
+      out.help = true;
+    } else if (tok.startsWith('--')) {
       const [rawKey, rawVal] = tok.slice(2).split('=');
       const key = rawKey;
       const val = rawVal ?? true;

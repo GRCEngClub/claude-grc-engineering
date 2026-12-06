@@ -454,9 +454,27 @@ class CrossFrameworkAnalyzer {
 // `process.argv[1]` is undefined under `node --eval` and some embedders, where
 // pathToFileURL would throw; treat those as non-CLI rather than crashing on import.
 if (process.argv[1] !== undefined && import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })()) {
+  const argv = process.argv.slice(2);
+  const printUsage = () => {
+    console.log('Usage:');
+    console.log('  node cross-framework-analyzer.js map <control-query>');
+    console.log('  node cross-framework-analyzer.js conflicts <frameworks> [detail-level]');
+    console.log('  node cross-framework-analyzer.js optimize <frameworks> [format]');
+    console.log('  node cross-framework-analyzer.js --help');
+  };
+
+  if (argv.includes('--help') || argv.includes('-h')) {
+    printUsage();
+    process.exit(0);
+  }
+
+  const [command, ...args] = argv;
+  if (!['map', 'conflicts', 'optimize'].includes(command)) {
+    printUsage();
+    process.exit(1);
+  }
+
   const analyzer = new CrossFrameworkAnalyzer();
-  const command = process.argv[2];
-  const args = process.argv.slice(3);
 
   switch (command) {
     case 'map':
@@ -477,13 +495,6 @@ if (process.argv[1] !== undefined && import.meta.url === (() => { try { return p
       const optResult = analyzer.optimizeMultiFramework(optFrameworks, format);
       console.log(JSON.stringify(optResult, null, 2));
       break;
-
-    default:
-      console.log('Usage:');
-      console.log('  node cross-framework-analyzer.js map <control-query>');
-      console.log('  node cross-framework-analyzer.js conflicts <frameworks> [detail-level]');
-      console.log('  node cross-framework-analyzer.js optimize <frameworks> [format]');
-      process.exit(1);
   }
 }
 

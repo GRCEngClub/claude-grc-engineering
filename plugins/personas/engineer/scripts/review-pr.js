@@ -1,30 +1,47 @@
+#!/usr/bin/env node
+
 import { reviewPR } from '../src/pr-reviewer.js';
 import fs from 'fs/promises';
 import path from 'path';
 
-if (typeof process.loadEnvFile === 'function') {
-  try {
-    process.loadEnvFile();
-  } catch (err) {
-    if (err.code !== 'ENOENT') throw err;
-  }
-}
+const USAGE = [
+  'Usage: node scripts/review-pr.js <repo> <pr-number> [framework]',
+  '',
+  'Examples:',
+  '  node scripts/review-pr.js myorg/infrastructure 42 SOC2',
+  '  node scripts/review-pr.js myorg/infrastructure 42 ISO27001',
+  '',
+  'Supported frameworks: SOC2, ISO27001, NIST80053',
+  '',
+  'Environment:',
+  '  GITHUB_TOKEN - Required (GitHub personal access token with repo scope)',
+  '',
+  'Options:',
+  '  -h, --help   Show this help text'
+].join('\n');
 
 async function main() {
-  const repo = process.argv[2];
-  const prNumber = parseInt(process.argv[3]);
-  const framework = process.argv[4] || 'SOC2';
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(USAGE);
+    return;
+  }
+
+  if (typeof process.loadEnvFile === 'function') {
+    try {
+      process.loadEnvFile();
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  }
+
+  const repo = args[0];
+  const prNumber = parseInt(args[1]);
+  const framework = args[2] || 'SOC2';
   const githubToken = process.env.GITHUB_TOKEN;
 
   if (!repo || !prNumber) {
-    console.error('Usage: node scripts/review-pr.js <repo> <pr-number> [framework]');
-    console.error('');
-    console.error('Examples:');
-    console.error('  node scripts/review-pr.js myorg/infrastructure 42 SOC2');
-    console.error('  node scripts/review-pr.js myorg/infrastructure 42 ISO27001');
-    console.error('');
-    console.error('Environment:');
-    console.error('  GITHUB_TOKEN - Required (GitHub personal access token with repo scope)');
+    console.error(USAGE);
     process.exit(1);
   }
 

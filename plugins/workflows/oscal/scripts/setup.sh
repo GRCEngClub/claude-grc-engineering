@@ -6,6 +6,25 @@ CONFIG_FILE="$CONFIG_DIR/oscal.yaml"
 SOURCE="oscal"
 SOURCE_VERSION="0.1.0"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [options]
+
+Detect or build oscal-cli and write ~/.config/claude-grc/connectors/oscal.yaml.
+
+Options:
+  --from-source     Clone and build oscal-cli from source using Go
+  --prefix=<dir>    Install symlink prefix when building from source (default: $HOME/.local)
+  -h, --help        Show this help
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+  esac
+done
+
 FROM_SOURCE=0
 PREFIX="$HOME/.local"
 for arg in "$@"; do

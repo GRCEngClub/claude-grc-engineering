@@ -71,7 +71,11 @@ function truthy(v) { return ['true', 'yes', '1', 'y'].includes(String(v).toLower
 function pass(id, message) { return { control_framework: 'SCF', control_id: id, status: 'pass', severity: 'info', message }; }
 function inconclusive(id, message) { return { control_framework: 'SCF', control_id: id, status: 'inconclusive', severity: 'info', message }; }
 function failHigh(id, message, summary) { return { control_framework: 'SCF', control_id: id, status: 'fail', severity: 'high', message, remediation: { summary, ref: 'engineer://generate-implementation/snowflake_security', effort_hours: 1, automation: 'manual' } }; }
-function parseArgs(argv) { const out = { output: 'summary' }; for (const tok of argv) { if (!tok.startsWith('--')) continue; const [k, v] = tok.slice(2).split('='); if (k === 'output' && ['summary', 'json', 'silent'].includes(v)) out.output = v; else if (k === 'quiet') out.quiet = true; else fail(EXIT.USAGE, `Unknown flag: --${k}`); } return out; }
+const USAGE = `Usage: node collect.js [--output=summary|json|silent] [--quiet] [-h|--help]
+
+Queries Snowflake ACCOUNT_USAGE via snowsql and writes Findings to ~/.cache/claude-grc/findings/snowflake-inspector/.
+`;
+function parseArgs(argv) { const out = { output: 'summary', quiet: false }; for (const tok of argv) { if (tok === '--help' || tok === '-h') { process.stdout.write(USAGE); process.exit(0); } if (!tok.startsWith('--')) continue; const [k, v] = tok.slice(2).split('='); if (k === 'output' && ['summary', 'json', 'silent'].includes(v)) out.output = v; else if (k === 'quiet') out.quiet = true; else fail(EXIT.USAGE, `Unknown flag: --${k}`); } return out; }
 function parseYaml(text) { const out = { defaults: {} }; let inDefaults = false; for (const line of text.split(/\r?\n/)) { if (line.startsWith('defaults:')) { inDefaults = true; continue; } const m = line.match(/^(\s*)([A-Za-z0-9_-]+):\s*"?([^"]*)"?$/); if (m) (inDefaults && m[1] ? out.defaults : out)[m[2]] = /^\d+$/.test(m[3]) ? Number(m[3]) : m[3]; } return out; }
 function makeRunId() { return `${new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)}-${crypto.randomBytes(4).toString('hex')}`; }
 function fail(code, msg) { process.stderr.write(`[${SOURCE}] ${msg}\n`); process.exit(code); }

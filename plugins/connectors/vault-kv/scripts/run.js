@@ -2,7 +2,14 @@
 import { spawnSync } from 'node:child_process';
 import { TextDecoder } from 'node:util';
 
-const [version, mount, path, field, ...rest] = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const sepIndex = rawArgs.indexOf('--');
+const beforeSep = sepIndex === -1 ? rawArgs : rawArgs.slice(0, sepIndex);
+if (beforeSep.includes('--help') || beforeSep.includes('-h')) {
+  console.log('Usage: node run.js <kv-version: 1|2> <mount> <path> <field> [--version=N] -- <trusted-command> [args...]\n\nReads one Vault KV field into VAULT_KV_VALUE for a trusted local command with suppressed output.');
+  process.exit(0);
+}
+const [version, mount, path, field, ...rest] = rawArgs;
 let pinnedVersion;
 if (rest[0]?.startsWith('--version=')) pinnedVersion = rest.shift().slice('--version='.length);
 const [separator, command, ...args] = rest;

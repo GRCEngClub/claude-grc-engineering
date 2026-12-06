@@ -8,6 +8,14 @@ WAREHOUSE="${SNOWSQL_WAREHOUSE:-}"
 ROLE="${SNOWSQL_ROLE:-}"
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: setup.sh [--account=<account>] [--user=<user>] [--warehouse=<warehouse>] [--role=<role>] [-h|--help]
+
+Verifies SnowSQL connectivity and writes connector config under ~/.config/claude-grc/connectors/.
+Reads SNOWSQL_ACCOUNT, SNOWSQL_USER, SNOWSQL_WAREHOUSE, and SNOWSQL_ROLE as defaults.
+EOF
+      exit 0 ;;
     --account=*) ACCOUNT="${arg#*=}" ;;
     --user=*) USER="${arg#*=}" ;;
     --warehouse=*) WAREHOUSE="${arg#*=}" ;;

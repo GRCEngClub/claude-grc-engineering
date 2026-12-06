@@ -8,6 +8,14 @@ ACCESS_KEY="${TENABLE_ACCESS_KEY:-}"
 SECRET_KEY="${TENABLE_SECRET_KEY:-}"
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: setup.sh [--access-key=<key>] [--secret-key=<key>] [--base-url=<url>] [-h|--help]
+
+Validates Tenable API keys against /scans?limit=1 and writes connector config under ~/.config/claude-grc/connectors/.
+Reads TENABLE_ACCESS_KEY, TENABLE_SECRET_KEY, and TENABLE_BASE_URL as defaults.
+EOF
+      exit 0 ;;
     --base-url=*) BASE_URL="${arg#*=}" ;;
     --access-key=*) ACCESS_KEY="${arg#*=}" ;;
     --secret-key=*) SECRET_KEY="${arg#*=}" ;;

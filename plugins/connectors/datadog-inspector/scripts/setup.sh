@@ -11,8 +11,23 @@ API_KEY="${DD_API_KEY:-}"
 APP_KEY="${DD_APP_KEY:-}"
 SITE="datadoghq.com"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh --api-key=<key> --app-key=<key> [--site=<site>] [-h|--help]
+
+Validate Datadog credentials and write datadog-inspector configuration.
+
+Options:
+  --api-key=<key>  Datadog API key (or set DD_API_KEY)
+  --app-key=<key>  Datadog application key (or set DD_APP_KEY)
+  --site=<site>    Datadog site (default: datadoghq.com)
+  -h, --help       Show this help message and exit
+EOF
+}
+
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)   usage; exit 0 ;;
     --api-key=*) API_KEY="${arg#*=}" ;;
     --app-key=*) APP_KEY="${arg#*=}" ;;
     --site=*)    SITE="${arg#*=}" ;;

@@ -172,7 +172,7 @@ Framework plugins are for implementation guidance, assessment workflows, and evi
 
 ## Plugin rules
 
-Claude Code installs a plugin by copying its folder, alone, into a cache. These rules follow from that and from how Claude Code reads plugin files. `npm run test:claude-validate` checks manifests and skill frontmatter; the rest are not checked automatically while the unit tests are being rewritten, so reviewers check them by hand.
+Claude Code installs a plugin by copying its folder, alone, into a cache. These rules follow from that and from how Claude Code reads plugin files. `npm run test:unit`, `npm run test:plugin-manifests` and `npm run test:claude-validate` enforce these rules in CI.
 
 - **A plugin is self-contained.** Scripts import only Node built-ins and files inside their own plugin folder. No npm packages, no `../../` paths into another plugin or the repo root. Vendor a dependency into the plugin if you need one.
 - **Call scripts through the plugin root.** In skills and hooks, write `node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js"`, not `node plugins/connectors/<name>/scripts/collect.js`. The second form only exists inside a clone. CI examples that check out this repo are the exception; put them under a heading that says CI.
@@ -180,6 +180,8 @@ Claude Code installs a plugin by copying its folder, alone, into a cache. These 
 - **Plugins ship skills only.** There is no `commands/` folder: a skill at `skills/<name>/SKILL.md` is invoked as `/<plugin>:<name>` and Claude can also pick it up on its own. Every `SKILL.md` starts with frontmatter that has a `description` and a `name` matching its folder.
 - **Escape literal dollar-digit text in skills.** Claude Code replaces `$0`, `$1`, ... with the arguments typed after the skill's name, counting from 0, anywhere in the file. Write `\$1,000` and `awk '{print \$1}'`. Describe arguments in words ("Argument 1 - repository"), and use `$ARGUMENTS` where the command needs the typed text.
 - **`plugin.json` uses only fields Claude Code knows.** Repo-specific data goes under `metadata`, for example `metadata.framework`.
+- **`plugin.json` versions match `marketplace.json`.** Every `plugin.json` `version` matches `metadata.version` in `.claude-plugin/marketplace.json`, and marketplace entries carry no `version` field.
+- **Plugin output stays out of the plugin folder.** Write generated files and caches to the user's working directory or `~/.cache/claude-grc/`, never to a path computed from the plugin's own location.
 
 ## Quality bar
 

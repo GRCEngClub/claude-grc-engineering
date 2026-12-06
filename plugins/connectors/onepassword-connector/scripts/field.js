@@ -2,7 +2,14 @@
 // Operator-only: field bytes flow through memory into a trusted child's stdin.
 import { spawnSync } from 'node:child_process';
 
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const sepIndex = rawArgs.indexOf('--');
+const beforeSep = sepIndex === -1 ? rawArgs : rawArgs.slice(0, sepIndex);
+if (beforeSep.includes('--help') || beforeSep.includes('-h')) {
+  console.log('Usage: node field.js <field-reference> -- <trusted-command> [args...]\n\nReads one 1Password field via `op read` into a trusted command\'s stdin with suppressed output.');
+  process.exit(0);
+}
+const args = rawArgs;
 // Deliberately narrow subset: stable vault/item IDs and literal field/section labels.
 const reference = /^op:\/\/[A-Za-z0-9]{26}\/[A-Za-z0-9]{26}\/(?:[A-Za-z0-9_][A-Za-z0-9_ .-]*\/)?[A-Za-z0-9_][A-Za-z0-9_ .-]*$/;
 if (args.length < 3 || !reference.test(args[0]) || /[\r\n]/.test(args[0]) ||

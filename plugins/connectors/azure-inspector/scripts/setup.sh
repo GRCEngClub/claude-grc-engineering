@@ -6,10 +6,24 @@ CONFIG_FILE="$CONFIG_DIR/azure-inspector.yaml"
 SOURCE="azure-inspector"
 SOURCE_VERSION="0.1.0"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [--subscription=<id>] [--tenant=<id>] [-h|--help]
+
+Verify Azure CLI credentials and write azure-inspector configuration.
+
+Options:
+  --subscription=<id>  Azure subscription ID (defaults to active az account)
+  --tenant=<id>        Azure Entra tenant ID (defaults to active az account)
+  -h, --help           Show this help message and exit
+EOF
+}
+
 SUBSCRIPTION=""
 TENANT=""
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)        usage; exit 0 ;;
     --subscription=*) SUBSCRIPTION="${arg#*=}" ;;
     --tenant=*)       TENANT="${arg#*=}" ;;
     *) echo "[$SOURCE:setup] unknown flag: $arg" >&2; exit 2 ;;

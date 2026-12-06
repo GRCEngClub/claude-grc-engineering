@@ -30,7 +30,7 @@ Options:
   --host=<host>          Bind host (default: 127.0.0.1)
   --port=<port>          Bind port (default: 8787)
   --demo                 Serve built-in demo runs and ignore local JSON
-  --help                 Show this help
+  -h, --help             Show this help
 `;
 }
 
@@ -44,6 +44,10 @@ function parseArgs(argv) {
   };
 
   for (const token of argv) {
+    if (token === '-h' || token === '--help') {
+      out.help = true;
+      continue;
+    }
     if (!token.startsWith('--')) {
       out.dataPaths = [path.resolve(token)];
       continue;
@@ -261,9 +265,15 @@ async function sendStatic(req, res) {
 }
 
 async function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('-h') || argv.includes('--help') || argv.includes('--h')) {
+    process.stdout.write(usage());
+    return;
+  }
+
   let opts;
   try {
-    opts = parseArgs(process.argv.slice(2));
+    opts = parseArgs(argv);
   } catch (err) {
     process.stderr.write(`dashboard: ${err.message}\n\n${usage()}`);
     process.exit(1);

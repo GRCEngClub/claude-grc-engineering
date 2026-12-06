@@ -48,7 +48,7 @@ Arguments:
 Options:
   --format=markdown|json   Output format. Default: markdown
   --limit=N                Maximum questions to emit. Default: 12
-  --help                   Show this help text
+  -h, --help               Show this help text
 
 Examples:
   node plugins/personas/engineer/scripts/generate-interview-questions.js "AWS IAM users" SOC2,NIST-800-53,PCI-DSS
@@ -58,6 +58,12 @@ Examples:
 }
 
 async function main() {
+  const rawArgs = process.argv.slice(2);
+  if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
+    console.log(usage());
+    return;
+  }
+
   const options = parseArgs(process.argv);
 
   if (options.help || !options.stack) {

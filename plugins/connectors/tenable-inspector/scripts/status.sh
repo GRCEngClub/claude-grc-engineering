@@ -1,5 +1,19 @@
 #!/usr/bin/env bash
 set -uo pipefail
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: status.sh [-h|--help]
+
+Shows Tenable API auth validity and latest cache freshness.
+EOF
+      exit 0 ;;
+    *)
+      echo "[tenable-inspector:status] unknown flag: $arg" >&2
+      exit 2 ;;
+  esac
+done
 CONFIG_FILE="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors/tenable-inspector.yaml"
 ENV_FILE="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors/tenable-inspector.env"
 CACHE_DIR="$HOME/.cache/claude-grc/findings/tenable-inspector"

@@ -18,6 +18,10 @@ const EXIT = { OK: 0, USAGE: 2, AUTH: 2, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
   let config;
   try {
@@ -243,9 +247,25 @@ async function runDrataJson(drata, args, env) {
   }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Run curated drata-cli workflows and emit v1 findings.
+
+Options:
+  --output=<fmt>       summary (default) | json | silent
+  --quiet              Suppress stderr progress logs
+  --limit=<n>          Display cap passed to workflow commands (default: 50)
+  --max-pages=<n>      Maximum Drata API pagination pages (default: 20)
+  --evidence-days=<n>  Threshold days for expiring/stale evidence (default: 60)
+  -h, --help           Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const out = { output: 'summary', quiet: false, limit: 0, maxPages: 0, evidenceDays: 0 };
+  const out = { output: 'summary', quiet: false, limit: 0, maxPages: 0, evidenceDays: 0, help: false };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {

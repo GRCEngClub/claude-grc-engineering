@@ -756,10 +756,26 @@ const S3_COMPANION_SETTINGS = {
 // pathToFileURL would throw; treat those as non-CLI rather than crashing on import.
 if (process.argv[1] !== undefined && import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })()) {
   const args = process.argv.slice(2);
+  const usage = [
+    'Usage: node scan-iac.js <directory> <frameworks> [output-format] [options]',
+    '',
+    'Output formats: detailed (default), summary, json, sarif',
+    '',
+    'Options:',
+    '  --fix                Apply safe auto-fixes to Terraform files',
+    '  --severity=<level>   Filter by severity',
+    '  -h, --help           Show this help text',
+    '',
+    'Example: node scan-iac.js ./terraform SOC2,PCI-DSS,NIST detailed'
+  ].join('\n');
+
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(usage);
+    process.exit(0);
+  }
 
   if (args.length < 2) {
-    console.log('Usage: node scan-iac.js <directory> <frameworks> [output-format] [options]');
-    console.log('Example: node scan-iac.js ./terraform SOC2,PCI-DSS,NIST detailed');
+    console.log(usage);
     process.exit(1);
   }
 
