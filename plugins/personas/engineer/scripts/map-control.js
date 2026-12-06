@@ -1,21 +1,37 @@
+#!/usr/bin/env node
+
 import { mapControl, getAvailableFrameworks } from '../src/control-mapper.js';
 import fs from 'fs/promises';
 import path from 'path';
 
+function usageText(frameworksText = 'soc2, iso27001, nist800-53') {
+  return [
+    'Usage: node scripts/map-control.js <iac-file> [framework]',
+    '',
+    'Examples:',
+    '  node scripts/map-control.js main.tf soc2',
+    '  node scripts/map-control.js k8s/deployment.yaml iso27001',
+    '  node scripts/map-control.js template.yaml nist800-53',
+    '',
+    `Supported frameworks: ${frameworksText}`,
+    '',
+    'Options:',
+    '  -h, --help   Show this help text'
+  ].join('\n');
+}
+
 async function main() {
-  const iacFile = process.argv[2];
-  const framework = process.argv[3] || 'soc2';
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(usageText());
+    return;
+  }
+
+  const [iacFile, framework = 'soc2'] = args;
 
   if (!iacFile) {
     const frameworks = await getAvailableFrameworks();
-    console.error('Usage: node scripts/map-control.js <iac-file> [framework]');
-    console.error('');
-    console.error('Examples:');
-    console.error('  node scripts/map-control.js main.tf soc2');
-    console.error('  node scripts/map-control.js k8s/deployment.yaml iso27001');
-    console.error('  node scripts/map-control.js template.yaml nist800-53');
-    console.error('');
-    console.error(`Supported frameworks: ${frameworks.join(', ')}`);
+    console.error(usageText(frameworks.join(', ')));
     process.exit(1);
   }
 

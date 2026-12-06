@@ -153,9 +153,18 @@ async function main(argv) {
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 
+const USAGE = `Usage: node collect.js [--output=summary|json|silent] [--quiet] [-h|--help]
+
+Collects Slack workspace posture and writes Findings to ~/.cache/claude-grc/findings/slack-inspector/.
+`;
+
 function parseArgs(argv) {
   const out = { output: 'summary', quiet: false };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') {
+      process.stdout.write(USAGE);
+      process.exit(0);
+    }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {

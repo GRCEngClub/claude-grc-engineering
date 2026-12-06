@@ -175,7 +175,7 @@ Copy `${CLAUDE_PLUGIN_ROOT}/examples/monitor-continuous.yaml` to your project
 root and edit the framework list, thresholds, and optional
 `record_metrics.config` pointer.
 
-### 2. Schedule in your host
+### 2. Schedule in CI or your host
 
 The runner itself is stateless; point a scheduler at it.
 

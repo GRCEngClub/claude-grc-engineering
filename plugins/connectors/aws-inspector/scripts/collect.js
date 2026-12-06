@@ -22,6 +22,10 @@ const EXIT = { OK: 0, USAGE: 2, AUTH: 2, RATE_LIMITED: 3, PARTIAL: 4, NOT_CONFIG
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   let config;
@@ -359,9 +363,26 @@ async function aws(env, args) {
   }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan AWS IAM, S3, CloudTrail, and EBS compliance posture and emit v1 findings.
+
+Options:
+  --regions=<csv>   Comma-separated AWS regions to scan
+  --services=<csv>  Subset of iam,s3,cloudtrail,ebs (default: all)
+  --profile=<name>  Override configured AWS profile
+  --output=<fmt>    summary (default) | json | silent
+  --refresh         Ignore cache and re-query AWS
+  --quiet           Suppress stderr progress logs
+  -h, --help        Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const out = { regions: [], services: [], profile: '', output: 'summary', quiet: false };
+  const out = { regions: [], services: [], profile: '', output: 'summary', quiet: false, help: false };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {

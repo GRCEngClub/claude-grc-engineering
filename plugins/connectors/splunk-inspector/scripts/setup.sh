@@ -15,6 +15,14 @@ INSECURE="false"
 
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: setup.sh --base-url=<url> (--token=<token> | --username=<user> --password=<pass>) [--insecure] [-h|--help]
+
+Validates Splunk management API credentials and writes connector config under ~/.config/claude-grc/connectors/.
+Reads SPLUNK_BASE_URL, SPLUNK_TOKEN, SPLUNK_USERNAME, and SPLUNK_PASSWORD as defaults.
+EOF
+      exit 0 ;;
     --base-url=*) BASE_URL="${arg#*=}" ;;
     --token=*) TOKEN="${arg#*=}" ;;
     --username=*) USERNAME="${arg#*=}" ;;

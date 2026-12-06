@@ -366,10 +366,33 @@ function fail(code, msg) {
   process.exit(code);
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan GitHub repositories for compliance posture and emit v1 findings.
+
+Options:
+  --scope=<value>            @me, org:<name>, or repo:<owner>/<name>
+  --refresh                  Ignore cache and re-query GitHub
+  --output=<fmt>             summary (default) | json | silent
+  --limit=<n>                Cap the number of repositories scanned
+  --concurrency=<n>          Parallel API calls (default: 4, max: 8)
+  --include-archived[=bool]  Include archived repositories
+  --include-forks[=bool]     Include forked repositories
+  --quiet                    Suppress stderr progress logs
+  -h, --help                 Show this help message and exit
+`;
+}
+
 const invokedFromCLI = import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })();
 if (invokedFromCLI) {
-  main(process.argv.slice(2)).catch(err => {
-    process.stderr.write(`[${SOURCE}] unexpected error: ${err.stack || err.message}\n`);
-    process.exit(1);
-  });
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(usage());
+  } else {
+    main(argv).catch(err => {
+      process.stderr.write(`[${SOURCE}] unexpected error: ${err.stack || err.message}\n`);
+      process.exit(1);
+    });
+  }
 }

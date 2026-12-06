@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: status.sh [-h|--help]
+
+Shows vdr-automation configuration, upstream tool path, openpyxl availability, and latest findings cache status.
+EOF
+      exit 0 ;;
+    *)
+      echo "ERROR: unknown flag: $arg" >&2
+      exit 2 ;;
+  esac
+done
+
 CACHE_DIR="${HOME}/.cache/claude-grc/findings/vdr-automation"
 CONFIG_FILE="${HOME}/.config/claude-grc/connectors/vdr-automation.yaml"
 

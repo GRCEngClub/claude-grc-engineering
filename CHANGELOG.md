@@ -7,6 +7,11 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 ### Added
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
+- **`npm run test:unit` plugin-rule checks.** `tests/plugin-rules.test.mjs` walks `plugins/` in CI and checks self-contained imports, `${CLAUDE_PLUGIN_ROOT}` script paths, `--help` exit codes and side effects, `SKILL.md` frontmatter and escaped dollar-digits, version sync with `marketplace.json`, absence of `commands/` folders, and plugin output paths (#313).
+
+### Fixed
+
+- **`--help` across plugin scripts.** `engineer`, connector, framework, reporting and workflow CLI scripts now handle `--help` and `-h` by printing usage to standard output and exiting 0 without writing files, checking credentials or using the network (#319).
 
 ## [0.2.0] — 2026-11-27
 

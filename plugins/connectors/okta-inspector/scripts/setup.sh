@@ -6,11 +6,26 @@ CONFIG_FILE="$CONFIG_DIR/okta-inspector.yaml"
 SOURCE="okta-inspector"
 SOURCE_VERSION="0.1.0"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh --domain=<your-org>.okta.com [--token-env=<VAR>] [--token=<value>] [-h|--help]
+
+Verify Okta API token and write okta-inspector configuration.
+
+Options:
+  --domain=<domain>    Okta org domain (e.g. acme.okta.com)
+  --token-env=<var>    Environment variable holding API token (default: OKTA_API_TOKEN)
+  --token=<value>      Okta API token value (prefer env var over CLI flag)
+  -h, --help           Show this help message and exit
+EOF
+}
+
 DOMAIN=""
 TOKEN=""
 TOKEN_ENV="OKTA_API_TOKEN"
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)     usage; exit 0 ;;
     --domain=*)    DOMAIN="${arg#*=}" ;;
     --token=*)     TOKEN="${arg#*=}" ;;
     --token-env=*) TOKEN_ENV="${arg#*=}" ;;

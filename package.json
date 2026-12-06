@@ -6,6 +6,7 @@
   "scripts": {
     "generate-coverage": "node tools/generate-coverage.js",
     "bump-version": "node tools/bump-version.mjs",
+    "test:unit": "node --test 'tests/**/*.test.{js,mjs,cjs}'",
     "test:contract": "bash tests/validate-contract-fixtures.sh",
     "test:contract:findings": "find tests/fixtures/findings -type f -name '*.json' -print0 | xargs -0 tests/pre-commit-validate-findings.sh",
     "test:plugin-manifests": "bash tests/validate-plugin-manifests.sh",

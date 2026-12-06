@@ -45,6 +45,7 @@ Options:
   --format=text|json|table              Output format (default: text).
   --limit=N                             Cap the result set.
   --offline                             Use cached SCF data only.
+  -h, --help                            Show this help text.
 
 Examples:
   node scripts/frameworks.js                              # all 249, grouped

@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: bash pipeline-status.sh [-h|--help]
+
+Summarize every configured connector — auth validity, cache freshness, and
+cached resource/evaluation counts — along with local SCF cache status.
+
+Environment:
+  CLAUDE_GRC_CONFIG_DIR   Override ~/.config/claude-grc
+  CLAUDE_GRC_REPO_ROOT    Override repository root for connector lookup
+
+Exit codes:
+  0   All configured connectors are ready
+  2   No connectors configured, or at least one connector is unhealthy/unconfigured
+EOF
+      exit 0
+      ;;
+  esac
+done
+
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 FINDINGS_DIR="$HOME/.cache/claude-grc/findings"
 SCF_CACHE="$HOME/.cache/claude-grc/scf"

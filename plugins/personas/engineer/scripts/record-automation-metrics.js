@@ -49,7 +49,7 @@ Shared options:
   --dimension=<key=value>          Extra dimension, may be repeated
   --out-dir=<path>                 Output directory (default: ./grc-data/metrics)
   --dry-run                        Print generated rows without writing files
-  --help                           Show this help
+  -h, --help                       Show this help
 
 Batch config shape:
   defaults:
@@ -147,6 +147,10 @@ export function parseArgs(argv) {
   const positionals = [];
 
   for (const token of argv) {
+    if (token === '-h' || token === '--help') {
+      opts.help = true;
+      continue;
+    }
     if (!token.startsWith('--')) {
       positionals.push(token);
       continue;
@@ -855,7 +859,13 @@ function printBatchResults(results) {
 }
 
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    console.log(usage());
+    return;
+  }
+
+  const opts = parseArgs(argv);
 
   if (opts.help) {
     console.log(usage());

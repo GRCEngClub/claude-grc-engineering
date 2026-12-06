@@ -44,7 +44,7 @@ Options:
   --no-exit-code                     Always exit 0, even when thresholds breach
   --quiet                            Suppress stderr progress
   --dry-run                          Resolve config + print planned actions; do not run subprocesses
-  --help                             Show this help
+  -h, --help                         Show this help
 
 Exit codes:
   0   ok — all frameworks at or above the warning threshold
@@ -96,6 +96,10 @@ function parseArgs(argv) {
 
   const positionals = [];
   for (const token of argv) {
+    if (token === '-h' || token === '--help') {
+      opts.help = true;
+      continue;
+    }
     if (!token.startsWith('--')) {
       positionals.push(token);
       continue;
@@ -542,7 +546,13 @@ async function writeOutput(result, outputPath) {
 }
 
 async function main() {
-  const cliOpts = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(usage());
+    return;
+  }
+
+  const cliOpts = parseArgs(argv);
   if (cliOpts.help) {
     process.stdout.write(usage());
     return;

@@ -29,5 +29,8 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Run unit tests
+        run: npm run test:unit
+
       - name: Validate contract fixtures
         run: bash tests/validate-contract-fixtures.sh

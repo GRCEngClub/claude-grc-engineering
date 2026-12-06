@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: status.sh [-h|--help]
+
+Shows configured testssl runner, version, target count, and recent scans on disk.
+EOF
+      exit 0 ;;
+    *)
+      echo "[testssl-inspector:status] unknown flag: $arg" >&2
+      exit 2 ;;
+  esac
+done
+
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/testssl-inspector.yaml"
 CACHE_DIR="$HOME/.cache/claude-grc/findings/testssl-inspector"

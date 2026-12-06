@@ -6,10 +6,24 @@ CONFIG_FILE="$CONFIG_DIR/gcp-inspector.yaml"
 SOURCE="gcp-inspector"
 SOURCE_VERSION="0.1.0"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [--project=<id>] [--region=<region>] [-h|--help]
+
+Verify gcloud CLI credentials and write gcp-inspector configuration.
+
+Options:
+  --project=<id>     GCP project ID (defaults to CLOUDSDK_CORE_PROJECT or gcloud config)
+  --region=<region>  Default GCP region (defaults to gcloud compute/region or us-central1)
+  -h, --help         Show this help message and exit
+EOF
+}
+
 PROJECT=""
 REGION=""
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)   usage; exit 0 ;;
     --project=*) PROJECT="${arg#*=}" ;;
     --region=*)  REGION="${arg#*=}" ;;
     *) echo "[$SOURCE:setup] unknown flag: $arg" >&2; exit 2 ;;
