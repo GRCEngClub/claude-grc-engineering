@@ -6,6 +6,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 ### Added
 
+- **EU AI Act framework plugin (stub).** Added `eu-ai-act` for the EU Artificial Intelligence Act, Regulation (EU) 2024/1689, scaffolded at Stub depth from the SCF crosswalk (`emea-eu-ai-act-2024`, 119 SCF controls → 279 framework controls, counts verified against scf-api v2026.1), with marketplace registration. Reference-depth level-up (scope, evidence checklist, substantive SKILL) planned as a follow-up.
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
 
 ## [0.2.0] — 2026-11-27
