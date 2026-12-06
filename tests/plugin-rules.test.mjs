@@ -1091,7 +1091,8 @@ function parseShellLines(source) {
 
     activeLines.push({ lineNumber, line });
 
-    const withoutSingleQuotes = line.replace(/'[^']*'/g, '').replace(/#.*$/, '');
+    // Keep a quoted heredoc delimiter (<<'EOF', <<-'EOF') so the body is skipped; strip other single-quoted text.
+    const withoutSingleQuotes = line.replace(/(?<!<<-?\s*)'[^']*'/g, '').replace(/#.*$/, '');
     const hdMatch = withoutSingleQuotes.match(/<<(-?)\s*(?:['"]([A-Za-z_][A-Za-z0-9_]*)['"]|([A-Za-z_][A-Za-z0-9_]*))/);
     if (hdMatch) {
       heredocStripTabs = hdMatch[1] === '-';
@@ -1200,10 +1201,10 @@ export function analyzeShellContent(source, filePath, pluginRoot, relPath) {
         let resolvedTarget = null;
         if (leadVar && varKinds.get(leadVar) === 'plugin') {
           const suffix = target.replace(/^\$(?:\{[^}]+\}|[A-Za-z0-9_]+)\/?/, '');
-          const baseDir = varDerivedFromPluginRoot.has(leadVar) ? realPluginRoot : path.dirname(filePath);
+          const baseDir = varDerivedFromPluginRoot.has(leadVar) ? realPluginRoot : fs.realpathSync(path.dirname(filePath));
           resolvedTarget = path.resolve(baseDir, suffix);
         } else if (!target.includes('$')) {
-          resolvedTarget = path.resolve(path.dirname(filePath), target);
+          resolvedTarget = path.resolve(fs.realpathSync(path.dirname(filePath)), target);
         } else {
           sourceViolations.push({
             file: relPath,
@@ -1404,6 +1405,14 @@ function parseSimpleYamlFrontmatter(raw) {
     }
     const key = kv[1];
     let val = kv[2].trim();
+    // YAML: a quoted scalar may carry a trailing comment; in a plain scalar, " #" starts a comment.
+    const quoted = val.match(/^("|')(.*)\1\s*(?:#.*)?$/);
+    if (quoted) {
+      result[key] = quoted[2];
+      i += 1;
+      continue;
+    }
+    val = val.replace(/(^|\s+)#.*$/, '').trim();
     if (val === '|' || val === '>' || val === '|-' || val === '>-') {
       const collected = [];
       i += 1;
@@ -1675,8 +1684,9 @@ function isTaintedJsExpression(exprTokens, scopeChain) {
           return true;
         }
       }
-      if (exprTokens[i - 1]?.value === '.') continue;
+      // Checked before the property-name skip so process.env.CLAUDE_PLUGIN_ROOT is caught.
       if (tok.value === 'CLAUDE_PLUGIN_ROOT') return true;
+      if (exprTokens[i - 1]?.value === '.') continue;
       for (let s = scopeChain.length - 1; s >= 0; s -= 1) {
         if (scopeChain[s].declared.has(tok.value)) {
           if (scopeChain[s].tainted.has(tok.value)) return true;
@@ -2314,6 +2324,12 @@ describe('Plugin rule detector self-tests', () => {
           'source "$SCRIPT_DIR/lib.sh"',
           '# source /etc/not-a-command',
           'echo "Run setup.sh or . other.sh for help"',
+          "cat <<'EOF'",
+          'source /etc/example',
+          'EOF',
+          'cat <<-"DOC"',
+          '\t. /etc/also-printed',
+          '\tDOC',
         ].join('\n')
       );
       assert.deepEqual(checkPluginImports(tree.pluginRoot).violations, []);
@@ -2482,6 +2498,17 @@ describe('Plugin rule detector self-tests', () => {
 
       fs.writeFileSync(
         skillPath,
+        ['---', 'name: demo # skill name', 'description: "Quoted #1 description" # trailing comment', '---', 'Body'].join('\n')
+      );
+      assert.deepEqual(checkSkillFrontmatter(tree.pluginRoot), []);
+      fs.writeFileSync(
+        skillPath,
+        ['---', "name: 'demo'", 'description: # empty value with a comment', '---', 'Body'].join('\n')
+      );
+      assert.equal(checkSkillFrontmatter(tree.pluginRoot).length, 1);
+
+      fs.writeFileSync(
+        skillPath,
         ['---', 'name: wrong-name', 'description: ""', '---', 'Bad $0 and \\\\$1 arg'].join('\n')
       );
       const fmViolations = checkSkillFrontmatter(tree.pluginRoot);
@@ -2584,6 +2611,7 @@ describe('Plugin rule detector self-tests', () => {
           'fs.mkdirSync(outDir, { recursive: true });',
           'fs.writeFileSync(outFile, "{}");',
           'fs.copyFileSync("./local.json", path.join(import.meta.dirname, "copied.json"));',
+          'fs.writeFileSync(path.join(process.env.CLAUDE_PLUGIN_ROOT, "out.json"), "{}");',
         ].join('\n')
       );
       fs.writeFileSync(
@@ -2611,7 +2639,7 @@ describe('Plugin rule detector self-tests', () => {
         ].join('\n')
       );
       const writeViolations = checkNoPluginLocationWrites(tree.pluginRoot);
-      assert.equal(writeViolations.length, 11);
+      assert.equal(writeViolations.length, 12);
     } finally {
       tree.cleanup();
     }
