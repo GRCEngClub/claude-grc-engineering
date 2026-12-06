@@ -2,7 +2,10 @@
 
 Stub-depth framework plugin scaffolded from the SCF crosswalk. Install and use it to run a gap assessment against **EU Artificial Intelligence Act (AI Act) (2024)**:
 
+This plugin delegates to `/engineer:gap-assessment`, so install `engineer` too, and collect findings with at least one connector first:
+
 ```bash
+/plugin install engineer@grc-engineering-suite
 /plugin install eu-ai-act@grc-engineering-suite
 /eu-ai-act:assess --sources=aws-inspector,github-inspector
 ```

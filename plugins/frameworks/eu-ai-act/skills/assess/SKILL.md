@@ -7,7 +7,7 @@ description: EU Artificial Intelligence Act (AI Act) (2024) compliance gap asses
 
 Runs a compliance gap assessment against **EU Artificial Intelligence Act (AI Act) (2024)** by delegating to `/engineer:gap-assessment` with the framework's SCF identifier.
 
-This is a **stub plugin** — the underlying gap assessment is powered by the SCF crosswalk (119 SCF controls mapped to 279 framework controls). To add framework-specific workflow commands, evidence checklists, or implementation guidance, see the [Framework Plugin Guide](../../../../docs/FRAMEWORK-PLUGIN-GUIDE.md) for the level-up path to Reference or Full depth.
+This is a **stub plugin** — the underlying gap assessment is powered by the SCF crosswalk (119 SCF controls mapped to 279 framework controls). To add framework-specific workflow commands, evidence checklists, or implementation guidance, see the [Framework Plugin Guide](../../../../../docs/FRAMEWORK-PLUGIN-GUIDE.md) for the level-up path to Reference or Full depth.
 
 ## Usage
 
@@ -15,7 +15,7 @@ This is a **stub plugin** — the underlying gap assessment is powered by the SC
 /eu-ai-act:assess [--sources=<connector-list>]
 ```
 
-Delegates to:
+Requires the `engineer` plugin. Delegates to:
 
 ```
 /engineer:gap-assessment "emea-eu-ai-act-2024" [--sources=<connector-list>]
@@ -23,7 +23,7 @@ Delegates to:
 
 ## Arguments
 
-- `--sources=<connector-list>` (optional) — comma-separated list of connector plugins to pull evidence from (e.g. `aws-inspector,github-inspector,okta-inspector`). Defaults to whichever connectors are configured and have recent runs.
+- `--sources=<connector-list>` (optional) — comma-separated list of connector plugins to pull evidence from (e.g. `aws-inspector,github-inspector,okta-inspector`). Defaults to all connectors with cached findings.
 
 ## Output
 
