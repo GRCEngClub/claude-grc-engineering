@@ -55,6 +55,7 @@ async function main(argv) {
   let rateLimitRemaining = null;
   let counters = { pass: 0, fail: 0, inconclusive: 0 };
   let sevCounters = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  let failingSeverities = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
 
   await runPool(repos, concurrency, async (repo, i) => {
     try {
@@ -63,6 +64,7 @@ async function main(argv) {
       for (const e of doc.evaluations) {
         counters[e.status] = (counters[e.status] || 0) + 1;
         if (e.severity) sevCounters[e.severity] = (sevCounters[e.severity] || 0) + 1;
+        if (e.status === 'fail' && e.severity) failingSeverities[e.severity] = (failingSeverities[e.severity] || 0) + 1;
       }
       if (i % 10 === 0) log(`progress: ${i + 1}/${repos.length}`);
     } catch (err) {
@@ -90,12 +92,13 @@ async function main(argv) {
     evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0),
     counters,
     severities: sevCounters,
+    failing_severities: failingSeverities,
     errors: errors.length,
     rate_limit_remaining: rateLimitRemaining
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${sevCounters.high || 0} high, ${sevCounters.medium || 0} medium, ${sevCounters.low || 0} low).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSeverities.high || 0} high, ${failingSeverities.medium || 0} medium, ${failingSeverities.low || 0} low).`;
   if (args.output === 'json') {
     process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
   } else if (args.output !== 'silent') {

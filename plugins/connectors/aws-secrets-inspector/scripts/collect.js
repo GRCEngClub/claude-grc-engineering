@@ -78,9 +78,11 @@ async function main(argv) {
 
   const counters = { pass: 0, fail: 0, inconclusive: 0, not_applicable: 0, skipped: 0 };
   const sev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  const failingSev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const d of findings) for (const e of d.evaluations) {
     counters[e.status] = (counters[e.status] || 0) + 1;
     if (e.severity) sev[e.severity] = (sev[e.severity] || 0) + 1;
+    if (e.status === 'fail' && e.severity) failingSev[e.severity] = (failingSev[e.severity] || 0) + 1;
   }
 
   const manifest = {
@@ -94,12 +96,13 @@ async function main(argv) {
     evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0),
     counters,
     severities: sev,
+    failing_severities: failingSev,
     errors: errors.length
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n', { flag: 'a', mode: 0o600 });
   await fs.chmod(RUNS_LOG, 0o600);
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${sev.critical || 0} critical, ${sev.high || 0} high, ${sev.medium || 0} medium).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSev.critical || 0} critical, ${failingSev.high || 0} high, ${failingSev.medium || 0} medium).`;
   if (args.output === 'json') {
     process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   } else if (args.output !== 'silent') {

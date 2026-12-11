@@ -101,9 +101,11 @@ async function main(argv) {
 
   const counters = { pass: 0, fail: 0, inconclusive: 0, not_applicable: 0, skipped: 0 };
   const sev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  const failSev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const d of findings) for (const e of d.evaluations) {
     counters[e.status] = (counters[e.status] || 0) + 1;
     if (e.severity) sev[e.severity] = (sev[e.severity] || 0) + 1;
+    if (e.status === 'fail' && e.severity) failSev[e.severity] = (failSev[e.severity] || 0) + 1;
   }
 
   await appendRunLog({
@@ -111,13 +113,13 @@ async function main(argv) {
     duration_ms: Date.now() - startedAt,
     targets: targets.length, errors: errors.length,
     scf_expansion: expansion ? { scf_version: expansion.scfVersion, frameworks: expansion.frameworkCount } : null,
-    counters, severities: sev, cache_path: cachePath,
+    counters, severities: sev, failing_severities: failSev, cache_path: cachePath,
   });
 
   if (args.output === 'json') {
-    process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, counters, severities: sev, errors }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, counters, severities: sev, failing_severities: failSev, errors }, null, 2) + '\n');
   } else if (args.output !== 'silent') {
-    const failingSev = `${sev.critical} critical, ${sev.high} high, ${sev.medium} medium, ${sev.low} low`;
+    const failingSev = `${failSev.critical} critical, ${failSev.high} high, ${failSev.medium} medium, ${failSev.low} low`;
     process.stdout.write(
       `${SOURCE}: ${targets.length} target${targets.length === 1 ? '' : 's'}, ` +
       `${findings.length} resource${findings.length === 1 ? '' : 's'}, ` +
