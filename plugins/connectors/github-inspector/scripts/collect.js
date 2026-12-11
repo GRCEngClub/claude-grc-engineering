@@ -221,7 +221,18 @@ async function evaluateRepo(repo, runId) {
     });
   }
 
-  const secretScanning = repo.security_and_analysis?.secret_scanning?.status;
+  // List endpoints (/user/repos, /orgs/*/repos) omit security_and_analysis; only GET /repos/{owner}/{repo} returns it.
+  let securityAndAnalysis = repo.security_and_analysis;
+  if (securityAndAnalysis === undefined) {
+    try {
+      const { stdout } = await gh(['api', `/repos/${fullName}`]);
+      securityAndAnalysis = JSON.parse(stdout).security_and_analysis;
+    } catch (err) {
+      if (err.code === 'AUTH_FAILED') throw err;
+      // leave undefined: reported as inconclusive below
+    }
+  }
+  const secretScanning = securityAndAnalysis?.secret_scanning?.status;
   if (secretScanning === 'enabled') {
     evaluations.push({ control_framework: 'SCF', control_id: 'MON-01', status: 'pass', severity: 'info' });
   } else if (secretScanning === 'disabled') {
@@ -232,7 +243,7 @@ async function evaluateRepo(repo, runId) {
       remediation: { summary: 'Enable GitHub Secret Scanning (Advanced Security on private repos).', ref: 'engineer://generate-implementation/continuous_monitoring/github', effort_hours: 0.1, automation: 'auto_fixable' }
     });
   } else {
-    evaluations.push({ control_framework: 'SCF', control_id: 'MON-01', status: 'inconclusive', severity: 'low', message: 'Secret scanning status unknown — requires admin:repo or security_events scope.' });
+    evaluations.push({ control_framework: 'SCF', control_id: 'MON-01', status: 'inconclusive', severity: 'low', message: 'Secret scanning status unknown — GitHub only returns security_and_analysis to repository admins.' });
   }
 
   try {
