@@ -217,7 +217,26 @@ export async function loadFindings(cacheDir, sources) {
       }
     }
   }
-  return { findings, errors };
+  return { findings: latestRunPerResource(findings), errors };
+}
+
+// Each collect run writes a new cache file, so older runs' results for the same resource would
+// otherwise be merged under worst-status-wins and keep already-fixed failures alive.
+// Per (source, resource type, resource id), drops documents from runs strictly older than that
+// resource's newest run. Runs sharing the newest collected_at are all kept and merged as before.
+export function latestRunPerResource(findings) {
+  const keyOf = d => `${d.source}\u0000${d.resource.type}\u0000${d.resource.id}`;
+  const timeOf = d => { const t = Date.parse(d.collected_at); return Number.isNaN(t) ? -Infinity : t; };
+  const newestTime = new Map();
+  for (const d of findings) newestTime.set(keyOf(d), Math.max(newestTime.get(keyOf(d)) ?? -Infinity, timeOf(d)));
+  // a run spans several seconds, so keep every document of any run that has a document at the newest time
+  const newestRuns = new Map();
+  for (const d of findings) {
+    if (timeOf(d) !== newestTime.get(keyOf(d))) continue;
+    if (!newestRuns.has(keyOf(d))) newestRuns.set(keyOf(d), new Set());
+    newestRuns.get(keyOf(d)).add(d.run_id);
+  }
+  return findings.filter(d => newestRuns.get(keyOf(d)).has(d.run_id));
 }
 
 function validateFinding(d) {
