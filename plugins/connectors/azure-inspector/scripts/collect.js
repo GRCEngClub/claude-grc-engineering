@@ -293,7 +293,8 @@ function requiresMfaEverywhere(policy) {
   const grant = policy.grantControls || {};
   const conditions = policy.conditions || {};
   const controls = [grant.builtInControls, grant.customAuthenticationFactors, grant.termsOfUse].flatMap(c => c || []);
-  if (grant.authenticationStrength) controls.push('mfa');
+  // A custom strength can allow a password alone. Entra says whether a strength amounts to MFA.
+  if (grant.authenticationStrength) controls.push(grant.authenticationStrength.requirementsSatisfied === 'mfa' ? 'mfa' : 'authenticationStrength');
   // With OR, any other control in the list can stand in for MFA.
   const mfa = controls.includes('mfa') && (grant.operator !== 'OR' || controls.length === 1);
   const narrowed = ['devices', 'locations', 'platforms', 'signInRiskLevels', 'userRiskLevels', 'insiderRiskLevels', 'authenticationFlows']

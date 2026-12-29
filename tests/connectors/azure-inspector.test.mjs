@@ -15,6 +15,7 @@ const policy = (over = {}, conditions = {}) => ({
   conditions: { users: { includeUsers: ['All'] }, applications: { includeApplications: ['All'] }, clientAppTypes: ['all'], signInRiskLevels: [], userRiskLevels: [], platforms: null, locations: null, devices: null, ...conditions },
   ...over,
 });
+const strength = properties => ({ operator: 'AND', builtInControls: [], authenticationStrength: { id: 's1', ...properties } });
 const securityDefaults = isEnabled => ({ args: /identitySecurityDefaultsEnforcementPolicy/, json: { isEnabled } });
 const policies = (...value) => ({ args: /conditionalAccess\/policies/, json: { value } });
 const account = (over = {}) => ({ args: ['storage', 'account', 'list'], json: [{
@@ -96,6 +97,8 @@ for (const [name, narrower] of [
   ['applies to risky sign-ins only', policy({}, { signInRiskLevels: ['high'] })],
   ['skips trusted locations', policy({}, { locations: { includeLocations: ['All'], excludeLocations: ['AllTrusted'] } })],
   ['picks apps by a filter', policy({}, { applications: { includeApplications: ['All'], applicationFilter: { mode: 'include', rule: 'x' } } })],
+  ['uses an authentication strength with single-factor methods', policy({ grantControls: strength({ requirementsSatisfied: 'none', allowedCombinations: ['password'] }) })],
+  ['uses an authentication strength Azure says nothing about', policy({ grantControls: strength({}) })],
   ['accepts a compliant device instead of MFA', policy({ grantControls: { operator: 'OR', builtInControls: ['mfa', 'compliantDevice'] } })],
 ]) {
   test(`a Conditional Access policy that ${name} is not proof of MFA`, async t => {
@@ -113,7 +116,7 @@ test('security defaults instead of Conditional Access need a look, not a fail', 
 
 test('the MFA policy is found on a later page and may use an authentication strength', async t => {
   const next = 'https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies?$skiptoken=abc';
-  const strong = policy({ grantControls: { operator: 'AND', builtInControls: [], authenticationStrength: { id: 's1' } } });
+  const strong = policy({ grantControls: strength({ requirementsSatisfied: 'mfa', allowedCombinations: ['fido2'] }) });
   const found = evaluation(await setup(t, [
     { args: /skiptoken=abc/, json: { value: [strong] } },
     { args: ['rest'], json: { value: [], '@odata.nextLink': next } },

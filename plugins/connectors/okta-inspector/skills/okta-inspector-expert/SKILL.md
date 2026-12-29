@@ -14,7 +14,7 @@ You are the interpretation layer between Okta configuration and compliance frame
 | SCF | Check | Source endpoint | Severity |
 |---|---|---|---|
 | IAC-10.1 | Password policy: length ≥14, complexity, age ≤90d, history ≥24 | `/api/v1/policies?type=PASSWORD` | high |
-| IAC-06 | At least one active MFA enrollment policy requires a factor | `/api/v1/policies?type=MFA_ENROLL` | high |
+| IAC-06 | At least one active MFA enrollment policy requires a factor other than a password, security question or email | `/api/v1/policies?type=MFA_ENROLL` | high |
 | IAC-14 | Sign-on session lifetime ≤ 720 min (12h) | `/api/v1/policies/{id}/rules` | medium |
 | IAC-25 | Sign-on session idle ≤ 15 min | same | medium |
 
@@ -29,7 +29,7 @@ You are the interpretation layer between Okta configuration and compliance frame
 | SCF | Check | Severity |
 |---|---|---|
 | IAC-16 | ≤5 super admins | medium |
-| IAC-06 | Every super admin has ≥1 active MFA factor | critical |
+| IAC-06 | Every super admin has ≥1 active MFA factor, not counting security questions and email | critical |
 | IAC-10 | Every super admin has ≥2 active MFA factors (backup) | high |
 
 ## Framework mappings (auto-expanded by gap-assessment)
@@ -49,7 +49,7 @@ Okta's default policy is lenient (minLength=8, no age, no history). Almost every
 
 Two distinct failures under this control:
 
-1. **No enrollment policy requires a factor**: users can enroll MFA if they want but don't have to. This fails SOC 2 immediately.
+1. **No enrollment policy requires a second factor**: users can enroll MFA if they want but don't have to. A policy that requires only email or a security question also fails: NIST SP 800-63B accepts neither as a second factor. This fails SOC 2 immediately.
 2. **Admin without MFA**: a super-admin user who hasn't enrolled any factor is an active critical finding. These tokens should be revoked until the admin enrolls.
 
 ### Session timeouts (IAC-14, IAC-25)

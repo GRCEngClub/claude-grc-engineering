@@ -18,7 +18,7 @@ const passwordPolicy = (extra = {}) => ({
 const required = { enroll: { self: 'REQUIRED' } };
 const mfaPolicy = settings => ({ json: [{ id: 'mfa', status: 'ACTIVE', settings }] });
 const rules = (lifetime, idle) => ({ json: [{ actions: { signon: { session: { maxSessionLifetimeMinutes: lifetime, maxSessionIdleMinutes: idle } } } }] });
-const factors = n => ({ json: Array.from({ length: n }, (_, i) => ({ id: `f${i}`, status: 'ACTIVE' })) });
+const factors = (n, factorType = 'webauthn') => ({ json: Array.from({ length: n }, (_, i) => ({ id: `f${i}`, factorType, status: 'ACTIVE' })) });
 const superAdmin = { json: [{ type: 'SUPER_ADMIN', status: 'ACTIVE' }] };
 
 // Name -> [url, answer]. A test replaces answers by name, or adds routes with their own url.
@@ -64,12 +64,16 @@ for (const [name, answers, resource, control, status, severity, message, extra] 
   ['optional MFA', { mfa: mfaPolicy({ factors: { okta_otp: { enroll: { self: 'OPTIONAL' } } } }) }, 'mfa-org1', 'IAC-06', 'fail', 'high', /No active MFA enrollment policy/],
   ['MFA required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_verify', ...required }] }) }, 'mfa-org1', 'IAC-06', 'pass'],
   ['only a password required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_password', ...required }] }) }, 'mfa-org1', 'IAC-06', 'fail', 'high', /No active MFA/],
+  ['only email required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_email', ...required }] }) }, 'mfa-org1', 'IAC-06', 'fail', 'high', /email do not count/],
+  ['only a security question required on Classic Engine', { mfa: mfaPolicy({ factors: { okta_question: required } }) }, 'mfa-org1', 'IAC-06', 'fail', 'high', /No active MFA/],
   ['unlimited sessions', { rules: rules(0, 15) }, 'so', 'IAC-14', 'fail', 'medium', /unlimited/],
   ['a long idle timeout', { rules: rules(720, 60) }, 'so', 'IAC-25', 'fail', 'medium', /60min/],
   ['rules without a session limit', { rules: { json: [{}] } }, 'so', 'IAC-14', 'inconclusive', 'low', /could not be evaluated/],
   ['a user idle for 91 days', { users: { json: [{ id: 'u1', lastLogin: daysAgo(91) }] } }, 'users-org1', 'IAC-15.3', 'fail', 'medium', /1 user\(s\) inactive >90d/],
   ['an account never used', { users: { json: [{ id: 'u1', lastLogin: null, activated: daysAgo(200) }] } }, 'users-org1', 'IAC-15.3', 'fail', 'medium', /never logged in/],
   ['a super admin without MFA', { factors1: factors(0) }, 'admin-factors-org1', 'IAC-06', 'fail', 'critical', /1 super-admin user\(s\) have no MFA/],
+  ['a super admin with only a security question', { factors1: factors(1, 'question') }, 'admin-factors-org1', 'IAC-06', 'fail', 'critical', /1 super-admin user\(s\) have no MFA/],
+  ['a super admin whose backup is email', { factors1: { json: [...factors(1).json, ...factors(1, 'email').json] } }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /only 1 MFA factor/],
   ['a super admin with one factor', { factors1: factors(1) }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /only 1 MFA factor/],
   ['six super admins', { admins: { json: { value: sixAdmins } } }, 'admin-factors-org1', 'IAC-16', 'fail', 'medium', /^6 super admins/, [{ url: /\/users\/s\d\/roles$/, ...superAdmin }, { url: /\/users\/s\d\/factors$/, ...factors(2) }]],
 ]) {

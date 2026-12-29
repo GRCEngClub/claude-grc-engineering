@@ -27,7 +27,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-06 | At least one active enrollment policy requires a factor other than a password or security question | high |
+| IAC-06 | At least one active enrollment policy requires a factor other than a password, security question or email | high |
 | IAC-10.1 | Password policy meets baseline (length ≥14, complexity, age ≤90d, history ≥24) | high |
 | IAC-14 | Session maximum duration ≤ 12 hours | medium |
 | IAC-25 | Session idle timeout ≤ 15 minutes | medium |
@@ -37,8 +37,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 | SCF | Check | Severity |
 |---|---|---|
 | IAC-16 | At most 5 super admins | medium |
-| IAC-06 | Every super admin has MFA enrolled | critical |
-| IAC-10 | Every super admin has at least 2 factors (a backup) | high |
+| IAC-06 | Every super admin has an MFA factor other than a security question or email | critical |
+| IAC-10 | Every super admin has at least 2 such factors (a backup) | high |
 
 **Users**:
 

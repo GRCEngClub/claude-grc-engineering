@@ -106,8 +106,10 @@ const SERVICES = {
   factors: { adminFactors: ['IAC-16', 'IAC-06', 'IAC-10'] }
 };
 
-// Knowledge factors: requiring only these is not MFA.
-const NOT_MFA = ['okta_password', 'security_question'];
+// Requiring only these is not MFA. A security question (`okta_question` on Classic Engine) is
+// something you know, like a password. NIST SP 800-63B does not accept email, and Okta can limit it to recovery.
+const NOT_MFA = ['okta_password', 'security_question', 'okta_question', 'okta_email'];
+const NOT_MFA_FACTOR_TYPES = ['question', 'email'];
 
 const checks = {
   async passwordPolicies(ctx, log) {
@@ -161,7 +163,7 @@ const checks = {
     } else {
       findings.push(buildDoc(ctx, mfaResource, [{
         control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'high',
-        message: 'No active MFA enrollment policy requires at least one factor.',
+        message: 'No active MFA enrollment policy requires a second factor. Security questions and email do not count.',
         remediation: { summary: 'Configure an MFA enrollment policy requiring WebAuthn or TOTP for all users.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       }]));
     }
@@ -283,7 +285,7 @@ const checks = {
     for (const id of admins) {
       try {
         const factors = await oktaList(ctx, `/api/v1/users/${id}/factors`);
-        const active = factors.filter(f => f.status === 'ACTIVE');
+        const active = factors.filter(f => f.status === 'ACTIVE' && !NOT_MFA_FACTOR_TYPES.includes(f.factorType));
         if (active.length === 0) adminsWithoutMFA++;
         else if (active.length < 2) adminsSingleFactor++;
       } catch (err) {
@@ -296,7 +298,7 @@ const checks = {
     if (adminsWithoutMFA > 0) {
       evaluations.push({
         control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'critical',
-        message: `${adminsWithoutMFA} super-admin user(s) have no MFA factors enrolled.`,
+        message: `${adminsWithoutMFA} super-admin user(s) have no MFA factor enrolled. Security questions and email do not count.`,
         remediation: { summary: 'Require WebAuthn enrollment for all admins before next login.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       });
     } else if (unread) {
