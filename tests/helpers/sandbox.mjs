@@ -92,6 +92,8 @@ export function createSandbox(t) {
           PYTHONDONTWRITEBYTECODE: '1',
           GRC_TEST_CALLS: callsFile,
           ...(usesFetch ? { GRC_TEST_FETCH: path.join(dirs.stubs, 'fetch.json') } : {}),
+          // Setup and status scripts call the vendor API from `node -`.
+          ...(prefix.length ? {} : { NODE_OPTIONS: preload.join(' ') }),
           ...env,
         },
       });
