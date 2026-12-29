@@ -399,13 +399,13 @@ test('the skills state the release, counts and optional KSIs the plugin bundles'
   const { counts, class_a_ksis: classA } = index;
   const providerRules = c => index.rulesets.flatMap(s => s.rules).filter(r => r.affects.includes('Providers') && r.types.includes('20x') && r.classes.includes(c)).length;
   const ids = (field, value) => bundledKsis.filter(k => k[field] === value).map(k => `\`${k.id}\``);
-  const listed = list => `${list.slice(0, -1).join(', ')}`;
+  const inWords = list => `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 
   assert.ok(skill('fedramp-20x-expert').includes(`\`${index.version}\``));
   assert.ok(skill('fedramp-20x-expert').includes(`${counts.rulesets} rulesets, ${counts.rules} rules, ${counts.indicators} Key Security Indicators`));
   assert.ok(skill('fedramp-20x-expert').includes(`${classA.required} required ones and any ${classA.choose} others`));
-  assert.ok(skill('ksi-check').includes(`of which ${ids('class_b', 'optional').length} are optional: ${listed(ids('class_b', 'optional'))}`));
-  assert.ok(skill('ksi-check').includes(`${classA.required} required KSIs, ${listed(ids('class_a', 'required'))}`));
+  assert.ok(skill('ksi-check').includes(`of which ${ids('class_b', 'optional').length} are optional: ${ids('class_b', 'optional').join(', ')}.`));
+  assert.ok(skill('ksi-check').includes(`${classA.required} required KSIs, ${inWords(ids('class_a', 'required'))}, and any`));
   assert.equal(providerRules('b'), providerRules('c'));
   assert.ok(skill('sdr').includes(`${providerRules('c')} rules and ${counts.indicators} KSIs for Class B or C, and ${providerRules('a')} rules and the ${classA.required} required KSIs for Class A`));
 });
