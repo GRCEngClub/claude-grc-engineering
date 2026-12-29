@@ -1,12 +1,14 @@
 ---
 name: code-to-control-mapper
-description: Maps infrastructure code (Terraform, Kubernetes, CloudFormation) to compliance controls (ISO 27001, SOC 2, NIST 800-53). Analyzes IaC files and generates compliance evidence mappings showing which controls are satisfied.
+description: Maps one Terraform file or Kubernetes manifest to compliance controls (SOC 2, ISO 27001, NIST 800-53). Lists the lines that are evidence for each control, for a person to review.
 allowed-tools: Bash, Read, Glob, Write, Edit
 ---
 
 # Code-to-Control Mapper
 
-Maps infrastructure-as-code (IaC) files to specific compliance framework controls. Translates technical implementations into audit-ready compliance evidence.
+Lists the lines in an infrastructure-as-code (IaC) file that are evidence for framework controls, as a starting point for a control narrative or an evidence request.
+
+It matches text patterns. A match shows that the file configures something relevant to a control, not that the configuration is right: a security group open to the internet matches too. To look for problems, run `/engineer:scan-iac` on the directory.
 
 ## Quick Commands
 
@@ -22,52 +24,43 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/map-control.js" main.tf SOC2
 node "${CLAUDE_PLUGIN_ROOT}/scripts/map-control.js" k8s/deployment.yaml ISO27001
 ```
 
-**Map CloudFormation template to NIST 800-53:**
+**Map a Terraform file to NIST 800-53:**
 
 ```bash
-node "${CLAUDE_PLUGIN_ROOT}/scripts/map-control.js" template.yaml NIST80053
+node "${CLAUDE_PLUGIN_ROOT}/scripts/map-control.js" iam.tf NIST80053
 ```
 
 ## Supported Frameworks
 
-- **SOC2** - Service Organization Control 2 (CC6.1, CC7.2, etc.)
-- **ISO27001** - ISO/IEC 27001 (Annex A controls)
-- **NIST80053** - NIST Special Publication 800-53
-- **PCIDSS** - Payment Card Industry Data Security Standard
-- **HIPAA** - Health Insurance Portability and Accountability Act
-- **GDPR** - General Data Protection Regulation
+- **SOC2** - SOC 2 Trust Services Criteria
+- **ISO27001** - ISO/IEC 27001:2022 Annex A
+- **NIST80053** - NIST SP 800-53 Rev. 5
+
+Any other name is rejected. For other frameworks, use `/engineer:gap-assessment`.
 
 ## Supported IaC Formats
 
 - **Terraform** (.tf, .tfvars)
 - **Kubernetes** (.yaml, .yml)
-- **CloudFormation** (.yaml, .json)
-- **Ansible** (.yml)
-- **Pulumi** (.ts, .js, .py)
+
+Any other file is rejected.
 
 ## Output Format
 
-Generates markdown reports with:
+A Markdown report, printed and saved next to the input file as `<name>_compliance_report.md`. For each control it gives the title, the matching lines, and a status:
 
-- Control ID and description
-- Evidence location (file:line)
-- Compliance status (Satisfied/Partial/Not Satisfied)
-- Recommendations for improvement
-
-## Example Output
+- **Evidence found, review needed**: the file configures something relevant to the control.
+- **Violation**: the line itself is a problem, such as attaching `AdministratorAccess`.
 
 ```markdown
-# Compliance Mapping Report
+## CC7.2: System Communications
 
-## SOC 2 - CC6.1: Logical and Physical Access Controls
-
-**Status:** ✅ Satisfied
+**Status:** 🔎 Evidence found, review needed
 
 **Evidence:**
-- `main.tf:45` - `aws_db_instance` with `storage_encrypted = true`
-- `main.tf:52` - IAM role with least privilege policy
 
-**Mapping:** Data at rest encryption via AWS KMS satisfies encryption requirements.
+- `main.tf:3` - storage_encrypted = true
+  - Status: 🔎 Evidence found, review needed
 ```
 
 ## Prerequisites

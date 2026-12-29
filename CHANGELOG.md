@@ -7,6 +7,21 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 ### Added
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
+- **Script tests.** `npm run test:unit` runs the plugin scripts as real processes in a sandbox with stubbed CLIs and network, and CI runs it on every pull request. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#writing-tests) shows how to add one (#313).
+
+### Changed
+
+- **`scan-iac` report fields.** The JSON report adds `resourcesChecked`, `notEvaluated`, `uncheckedResources`, `skippedFiles`, `unmappedFrameworks` and, under `summary`, `evaluated`, `failed`, `notEvaluated` and `hiddenBySeverity`. `summary.partial` is gone; it was always 0. `summary.compliancePercentage` and the values in `complianceByFramework` are `null` when nothing was evaluated, so a script that compares them with a threshold has to handle `null` as a failure. The CI examples do.
+- **`map-control` reports evidence, not compliance.** It matches text, so an open security group used to be listed as "Satisfied". Matches now read "Evidence found, review needed". Commented-out lines no longer match, and a file that is not Terraform or Kubernetes is an error instead of an empty report. Its two skills no longer list formats and frameworks the script rejects.
+
+### Fixed
+
+- **`scan-iac` scored resources it never checked as compliant.** A privileged Kubernetes Deployment, a CloudFormation template or an unknown framework got 100%. Only controls that a check really ran for count now, and the report lists what was not checked. It also checks Kubernetes workloads (privileged containers, host namespaces, root users, unpinned images, credentials in environment variables), Azure and Google Cloud firewall rules, standalone AWS security group rules, IPv6 sources and port ranges, and judges each ingress rule on its own (#318).
+- **`scan-iac` crashed on CloudFormation YAML**, and `--severity` and `--exclude` did nothing. CloudFormation, ARM and Pulumi files are now listed as skipped, both options work, and a bad directory, format or severity gives a one-line error (#318).
+- **`gap-assessment` counted old runs again.** A control that was fixed stayed failing for as long as the earlier run was in the cache. Each resource now uses its latest run (#328).
+- **`gap-assessment` severity and counts.** A failing control took its severity from any evaluation, including inconclusive ones, and one resource failing two checks was counted twice. The OSCAL output now has valid UUIDs and `reviewed-controls`, and validates against NIST's OSCAL 1.2.0 assessment-results schema.
+- **Connector summaries counted passing checks as failing severities.** The one-line summary of six connectors now breaks down failing evaluations only (#327).
+- **`github-inspector` reported secret scanning as unknown** for `--scope=@me` and organisation scopes, because GitHub's list endpoints leave the setting out. It now reads each repository (#326).
 
 ## [0.2.0] — 2026-11-27
 
