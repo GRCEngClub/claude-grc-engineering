@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/datadog-inspector.yaml"
@@ -25,8 +27,10 @@ if [[ -z "$API_KEY" || -z "$APP_KEY" ]]; then
   exit 2
 fi
 
-VALIDATE_JSON=$(node - "$API_KEY" "$APP_KEY" "$SITE" <<'NODE'
-const [apiKey, appKey, site] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+VALIDATE_JSON=$(API_KEY="$API_KEY" APP_KEY="$APP_KEY" node - "$SITE" <<'NODE'
+const [site] = process.argv.slice(2);
+const { API_KEY: apiKey, APP_KEY: appKey } = process.env;
 const url = `https://api.${site}/api/v1/validate`;
 const body = await fetch(url, {
   headers: { 'DD-API-KEY': apiKey, 'DD-APPLICATION-KEY': appKey, Accept: 'application/json' }
@@ -52,11 +56,11 @@ defaults:
   checks: ["logs", "audit", "monitors", "sso", "rbac"]
 EOF
 
-umask 077
 cat > "$ENV_FILE" <<EOF
 DD_API_KEY="$API_KEY"
 DD_APP_KEY="$APP_KEY"
 EOF
+chmod 600 "$ENV_FILE"
 
 CACHE_DIR="$HOME/.cache/claude-grc/findings/datadog-inspector"
 mkdir -p "$CACHE_DIR"

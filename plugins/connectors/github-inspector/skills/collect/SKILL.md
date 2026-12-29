@@ -47,7 +47,7 @@ GitHub shows classic branch protection, secret scanning and Dependabot settings 
 - Prints a one-line summary to stdout unless `--output=silent` or `--output=json`:
 
   ```
-  github-inspector: 127 resources, 512 evaluations, 38 failing (6 high, 15 medium, 17 low).
+  github-inspector: 127 resources, 512 evaluations, 38 failing (6 high, 15 medium, 17 low), 3 inconclusive.
   ```
 
 ## Exit codes

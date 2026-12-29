@@ -30,6 +30,9 @@ const EXIT = {
   NOT_FOUND: 6
 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
@@ -105,7 +108,7 @@ async function main(argv) {
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n', { flag: 'a', mode: 0o600 });
   await fs.chmod(RUNS_LOG, 0o600);
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSev.critical || 0} critical, ${failingSev.high || 0} high, ${failingSev.medium || 0} medium).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSev.critical || 0} critical, ${failingSev.high || 0} high, ${failingSev.medium || 0} medium), ${counters.inconclusive || 0} inconclusive.`;
   if (args.output === 'json') {
     process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   } else if (args.output !== 'silent') {
@@ -265,11 +268,17 @@ async function evaluateSecret({ env, region, runId, accountId, arn, summary }) {
         status: 'inconclusive', severity: 'medium',
         message: 'The resource policy is not valid JSON, so it was not checked for public access. Read it with aws secretsmanager get-resource-policy.'
       });
+    } else if (publicAccess?.conditional) {
+      evaluations.push({
+        control_framework: 'SCF', control_id: 'IAC-21',
+        status: 'inconclusive', severity: 'medium',
+        message: `Resource policy is open to everyone who meets a condition (${publicAccess.conditional}): ${publicAccess.how}. Check that the condition keeps out everyone it should.`
+      });
     } else if (publicAccess) {
       evaluations.push({
         control_framework: 'SCF', control_id: 'IAC-21',
         status: 'fail', severity: 'critical',
-        message: `Resource policy grants public access: ${publicAccess}.`,
+        message: `Resource policy grants public access: ${publicAccess.how}.`,
         remediation: {
           summary: 'Remove public principals from the resource policy; restrict to specific AWS account IDs or IAM roles.',
           ref: 'engineer://generate-implementation/iam_least_privilege/aws',
@@ -334,17 +343,23 @@ async function evaluateSecret({ env, region, runId, accountId, arn, summary }) {
 }
 
 // Says how the policy lets everyone in, null when it does not, undefined when it cannot be parsed.
+// `conditional` names the condition keys when every such statement has a Condition, whose values are not judged.
 function detectPublicAccess(policyString) {
   let policy;
   try { policy = JSON.parse(policyString); }
   catch { return undefined; }
+  let limited = null;
   for (const s of [].concat(policy?.Statement ?? [])) {
     if (s?.Effect !== 'Allow') continue;
-    if (s.NotPrincipal !== undefined) return 'Allow statement with NotPrincipal covers everyone it does not list';
-    if (!normalizePrincipals(s.Principal).includes('*')) continue;
-    return `Allow statement with Principal="*" permits ${s.Action ?? `everything except ${s.NotAction}`}`;
+    if (s.NotPrincipal === undefined && !normalizePrincipals(s.Principal).includes('*')) continue;
+    const how = s.NotPrincipal !== undefined
+      ? 'Allow statement with NotPrincipal covers everyone it does not list'
+      : `Allow statement with Principal="*" permits ${s.Action ?? `everything except ${s.NotAction}`}`;
+    const keys = Object.values(s.Condition ?? {}).flatMap(test => Object.keys(test ?? {}));
+    if (!keys.length) return { how };
+    limited ??= { how, conditional: keys.join(', ') };
   }
-  return null;
+  return limited;
 }
 
 function normalizePrincipals(p) {

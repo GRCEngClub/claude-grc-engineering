@@ -15,8 +15,10 @@ if [[ -f "$ENV_FILE" ]]; then
   done < "$ENV_FILE"
 fi
 if [[ -z "${TENABLE_ACCESS_KEY:-}" || -z "${TENABLE_SECRET_KEY:-}" ]]; then printf '  status:        credentials-expired\n'; exit 2; fi
-CODE=$(node - "$BASE_URL" "$TENABLE_ACCESS_KEY" "$TENABLE_SECRET_KEY" <<'NODE'
-const [baseUrl, access, secret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+CODE=$(ACCESS_KEY="$TENABLE_ACCESS_KEY" SECRET_KEY="$TENABLE_SECRET_KEY" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { ACCESS_KEY: access, SECRET_KEY: secret } = process.env;
 const r = await fetch(`${baseUrl.replace(/\/$/, '')}/scans?limit=1`, { headers: { 'X-ApiKeys': `accessKey=${access}; secretKey=${secret}` } }).then(r => r.status).catch(() => 0);
 console.log(r);
 NODE

@@ -25,8 +25,10 @@ if [[ -z "${FALCON_CLIENT_ID:-}" || -z "${FALCON_CLIENT_SECRET:-}" ]]; then
   exit 2
 fi
 
-AUTH_STATUS=$(node - "$BASE_URL" "$FALCON_CLIENT_ID" "$FALCON_CLIENT_SECRET" <<'NODE'
-const [baseUrl, id, secret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_STATUS=$(CLIENT_ID="$FALCON_CLIENT_ID" CLIENT_SECRET="$FALCON_CLIENT_SECRET" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { CLIENT_ID: id, CLIENT_SECRET: secret } = process.env;
 const body = new URLSearchParams({ client_id: id, client_secret: secret });
 const result = await fetch(`${baseUrl.replace(/\/$/, '')}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body }).then(r => r.status).catch(() => 0);
 console.log(result);

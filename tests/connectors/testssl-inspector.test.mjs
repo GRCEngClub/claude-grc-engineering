@@ -24,7 +24,7 @@ function setup(t, reports = {}) {
   const log = path.join(sandbox.stubs, 'testssl.log');
   fs.writeFileSync(data, JSON.stringify(reports));
   fs.writeFileSync(log, '');
-  fs.writeFileSync(path.join(sandbox.bin, 'testssl.sh'), `#!${process.execPath}
+  sandbox.fakeCommand('testssl.sh', `
 const fs = require('fs');
 const args = process.argv.slice(2);
 if (args[0] === '--version') { process.stdout.write(${JSON.stringify(BANNER)}); process.exit(0); }
@@ -32,7 +32,7 @@ fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 const report = JSON.parse(fs.readFileSync(${JSON.stringify(data)}))[args.at(-1)];
 if (report !== undefined) fs.writeFileSync(args[args.indexOf('--jsonfile-pretty') + 1], typeof report === 'string' ? report : JSON.stringify(report));
 process.exit(1);
-`, { mode: 0o755 });
+`);
   return {
     sandbox,
     commands: () => fs.readFileSync(log, 'utf8').trim().split('\n'),
@@ -59,7 +59,7 @@ test('only what testssl judged good passes; what it judged bad fails with the sa
   // The triage list holds problems, not every CVE that was ruled out.
   assert.deepEqual(doc.findings.map(f => f.id), ['testssl-inspector-heartbleed', 'testssl-inspector-LUCKY13']);
   // Issue 327: only failing evaluations are counted by severity.
-  assert.match(stdout, /^testssl-inspector: 1 target, 1 resource, 10 evaluations, 5 failing \(2 critical, 1 high, 0 medium, 2 low\)\. →/);
+  assert.match(stdout, /^testssl-inspector: 1 target, 1 resource, 10 evaluations, 5 failing \(2 critical, 1 high, 0 medium, 2 low\), 0 inconclusive\. →/);
   assert.equal(sandbox.lastRun().failing_severities.info, 0);
 });
 

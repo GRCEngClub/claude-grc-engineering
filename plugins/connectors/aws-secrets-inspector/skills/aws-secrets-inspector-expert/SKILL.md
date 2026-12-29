@@ -55,7 +55,11 @@ When a user asks "what secrets do we have?" or "is rotation on?", point them at 
 
 ### "fail" with critical severity (IAC-21)
 
-A public resource policy on a Secrets Manager secret is a worst-case posture: anyone with an AWS account can use whatever the statement allows (reading the value, but also changing or deleting it), subject only to the resource policy's `Condition` block. The connector flags every `Allow` for `Principal:"*"` or `NotPrincipal` — it does NOT evaluate condition-key allowlists (e.g., `aws:SourceVpce`). The policy itself is not in the Finding; operators must read it with `aws secretsmanager get-resource-policy --secret-id <arn>` to see if a `Condition` narrows the exposure.
+A public resource policy on a Secrets Manager secret is a worst-case posture: anyone with an AWS account can use whatever the statement allows (reading the value, but also changing or deleting it), with no condition attached. The connector flags every `Allow` for `Principal:"*"` or `NotPrincipal` that has no `Condition`.
+
+### "inconclusive" with medium severity (IAC-21)
+
+The policy is open to everyone who meets a `Condition`, or it could not be parsed. The message names the condition keys, but the connector does not judge their values: `aws:PrincipalOrgID` set to the organization's own ID is a sound limit, while `aws:SourceIp` set to `0.0.0.0/0` is no limit at all. The policy itself is not in the Finding; read it with `aws secretsmanager get-resource-policy --secret-id <arn>`.
 
 ### "fail" with high severity (CRY-09)
 
@@ -97,7 +101,7 @@ If the user wants to write the value somewhere else (e.g., to inject it into a d
 Be honest about coverage gaps:
 
 - **Not checking**: cross-region replication, automatic rotation success (only the boolean), Lambda rotation function health, secret versioning history beyond `AWSCURRENT`, secrets that live in AWS-managed services that proxy through Secrets Manager (RDS, Redshift, etc. — those have their own rotation story).
-- **Public policy detection is shallow**: matches any `Allow` for `Principal:"*"` or `NotPrincipal`. Does not evaluate `Condition` or `aws:SourceVpce` allowlists, or access granted to a whole other account. A `Condition`-narrowed public policy is still flagged critical — operators must inspect.
+- **Public policy detection is shallow**: matches any `Allow` for `Principal:"*"` or `NotPrincipal`. A statement narrowed by a `Condition` is reported as inconclusive, because the condition's values are not judged. Access granted to a whole other account is not looked at.
 - **No cross-account enumeration**: Secrets Manager has no org-wide list. Operators must run per-account via the AWS CLI profile chain.
 - **Retrieve mode is one-at-a-time**: by design. `batch-get-secret-value` is the AWS API for bulk, and this connector intentionally does not wrap it.
 

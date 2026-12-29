@@ -38,7 +38,7 @@ test('a compliant tenant passes', async t => {
   const { sandbox, collect } = setup(t);
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'drata-inspector: 1 resources, 3 evaluations, 0 failing (0 high, 0 medium).\n');
+  assert.equal(stdout, 'drata-inspector: 1 resources, 3 evaluations, 0 failing (0 high, 0 medium), 0 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'pass', 'MON-01.2': 'pass', 'DCH-04': 'pass' });
 });
@@ -54,7 +54,7 @@ test('every item Drata lists as a problem fails with its own control and severit
   });
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'drata-inspector: 8 resources, 10 evaluations, 10 failing (5 high, 5 medium).\n');
+  assert.equal(stdout, 'drata-inspector: 8 resources, 10 evaluations, 10 failing (5 high, 5 medium), 0 inconclusive.\n');
 
   const failures = sandbox.findings(SOURCE).flatMap(d => d.evaluations.map(e => [d.resource.id, e.control_id, e.status, e.severity].join(' ')));
   assert.deepEqual(failures.sort(), [

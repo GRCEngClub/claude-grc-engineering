@@ -34,8 +34,10 @@ if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" || -z "$API_URL" ]]; then
   exit 2
 fi
 
-CODE=$(node - "$AUTH_URL" "$API_URL" "$CLIENT_ID" "$CLIENT_SECRET" <<'NODE'
-const [authUrl, apiUrl, clientId, clientSecret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+CODE=$(CLIENT_ID="$CLIENT_ID" CLIENT_SECRET="$CLIENT_SECRET" node - "$AUTH_URL" "$API_URL" <<'NODE'
+const [authUrl, apiUrl] = process.argv.slice(2);
+const { CLIENT_ID: clientId, CLIENT_SECRET: clientSecret } = process.env;
 async function check() {
   const body = new URLSearchParams({ grant_type: 'client_credentials', audience: 'wiz-api', client_id: clientId, client_secret: clientSecret });
   const r = await fetch(authUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });

@@ -34,7 +34,7 @@ test('a host reporting this week passes, a silent or offline one fails, one with
   ]), ...policies]);
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.match(stdout, /^crowdstrike-inspector: 7 resources, 7 evaluations, 2 failing\.\n$/);
+  assert.match(stdout, /^crowdstrike-inspector: 7 resources, 7 evaluations, 2 failing, 4 inconclusive\.\n$/);
 
   const findings = sandbox.findings(SOURCE);
   const results = Object.fromEntries(['ok', 'stale', 'offline', 'undated'].map(id => [id, statuses(findings, id)['END-03']]));

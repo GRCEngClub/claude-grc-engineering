@@ -43,7 +43,7 @@ If `LastAccessedDate` is absent (never accessed or tracking disabled), IAC-15.3 
 - One-line summary unless `--output=silent` or `--output=json`:
 
   ```
-  aws-secrets-inspector: 12 resources, 48 evaluations, 7 failing (1 critical, 4 high, 2 medium).
+  aws-secrets-inspector: 12 resources, 48 evaluations, 7 failing (1 critical, 4 high, 2 medium), 3 inconclusive.
   ```
 
 The `raw_attributes` block on each Finding carries everything needed for downstream triage without a re-query: `Name`, `ARN`, `RotationEnabled`, `RotationRules`, `LastRotatedDate`, `LastChangedDate`, `LastAccessedDate`, `KmsKeyId`, `OwningService`, `PrimaryRegion`, `Description`, `InactiveDays`, `RotationAgeDays`. `resource.tags` carries the secret's tag set.

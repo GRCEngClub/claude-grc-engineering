@@ -65,7 +65,7 @@ An endpoint that could not be scanned at all gets one `inconclusive` evaluation 
 - Summary printed to stdout unless `--output=silent`:
 
   ```
-  testssl-inspector: 2 targets, 2 resources, 47 evaluations, 9 failing (1 critical, 3 high, 4 medium, 1 low). → /home/.../<run_id>.json
+  testssl-inspector: 2 targets, 2 resources, 47 evaluations, 9 failing (1 critical, 3 high, 4 medium, 1 low), 3 inconclusive. → /home/.../<run_id>.json
   ```
 
 ## Exit codes

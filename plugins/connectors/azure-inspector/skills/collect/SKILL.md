@@ -65,7 +65,7 @@ MON-01.2 passes when every plan is Standard and is `inconclusive`, naming the Fr
 - stdout summary unless `--output=silent`:
 
   ```
-  azure-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium).
+  azure-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium), 3 inconclusive.
   ```
 
 ## Exit codes

@@ -32,7 +32,7 @@ test('readable admin data is not proof: only the 2FA check passes', async t => {
   const { sandbox, collect } = setup(t, {}, 'defaults:\n  retention_channel_id: "C1"\n');
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'slack-inspector: 1 resources, 6 evaluations, 0 failing (0 high, 0 medium, 0 low).\n');
+  assert.equal(stdout, 'slack-inspector: 1 resources, 6 evaluations, 0 failing (0 high, 0 medium, 0 low), 5 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, TEAM), {

@@ -51,7 +51,7 @@ test('a well configured repository passes every check', async t => {
   const { sandbox, collect } = setup(t);
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
-  assert.equal(stdout, 'github-inspector: 1 resources, 5 evaluations, 0 failing (0 high, 0 medium, 0 low).\n');
+  assert.equal(stdout, 'github-inspector: 1 resources, 5 evaluations, 0 failing (0 high, 0 medium, 0 low), 0 inconclusive.\n');
   assert.deepEqual(statuses(sandbox.findings('github-inspector'), API), { 'CHG-02': 'pass', 'CHG-02.1': 'pass', 'MON-01': 'pass', 'MON-01.4': 'pass', 'IAO-04': 'pass' });
   assert.equal(sandbox.lastRun().rate_limit_remaining, 4990);
   assert.deepEqual(sandbox.unexpectedCalls(), []);
@@ -171,7 +171,7 @@ test('a repository about which nothing could be read makes the run partial', asy
 test('the summary and runs.log count only failing evaluations', async t => {
   const { sandbox, collect } = setup(t, [NOT_PROTECTED, refused(/code-scanning/, 'Not Found', 404)]);
   const { stdout } = await collect('--quiet');
-  assert.equal(stdout, 'github-inspector: 1 resources, 5 evaluations, 1 failing (1 high, 0 medium, 0 low).\n');
+  assert.equal(stdout, 'github-inspector: 1 resources, 5 evaluations, 1 failing (1 high, 0 medium, 0 low), 1 inconclusive.\n');
   const { counters, failing_severities: severities } = sandbox.lastRun();
   assert.deepEqual([counters.fail, counters.inconclusive, severities.high, severities.low], [1, 1, 1, 0]);
 });

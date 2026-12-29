@@ -61,6 +61,9 @@ const QUERIES = {
   }`
 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   let config;
@@ -117,7 +120,7 @@ async function main(argv) {
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   else if (args.output !== 'silent') {
-    process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${manifest.counters.fail} failing.\n`);
+    process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${manifest.counters.fail} failing, ${manifest.counters.inconclusive} inconclusive.\n`);
     if (errors.length) process.stdout.write(`(${errors.length} partial errors)\n`);
   }
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);

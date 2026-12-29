@@ -74,7 +74,7 @@ KMS and Compute checks are `not_applicable` when their API is not enabled in the
 - stdout summary unless `--output=silent` or `--output=json`:
 
   ```
-  gcp-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium).
+  gcp-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium), 3 inconclusive.
   ```
 
 ## Exit codes

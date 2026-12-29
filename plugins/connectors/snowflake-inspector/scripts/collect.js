@@ -14,6 +14,9 @@ const CACHE_DIR = path.join(os.homedir(), '.cache', 'claude-grc', 'findings', 's
 const RUNS_LOG = path.join(os.homedir(), '.cache', 'claude-grc', 'runs.log');
 const SOURCE = 'snowflake-inspector', SOURCE_VERSION = '0.1.0';
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, PARTIAL: 4, NOT_CONFIGURED: 5 };
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   let config; try { config = parseYaml(await fs.readFile(CONFIG_FILE, 'utf8')); } catch { fail(EXIT.NOT_CONFIGURED, `config missing (${CONFIG_FILE}). Run /snowflake-inspector:setup first.`); }
@@ -54,7 +57,7 @@ async function main(argv) {
   const manifest = { source: SOURCE, run_id: runId, started_at: new Date(startedAt).toISOString(), duration_ms: Date.now() - startedAt, scope: config.account, resources: findings.length, evaluations: findings[0].evaluations.length, counters, severities, failing_severities, errors: errors.length };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
-  else if (args.output !== 'silent') process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail} failing.\n`);
+  else if (args.output !== 'silent') process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail} failing, ${counters.inconclusive} inconclusive.\n`);
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 // SnowSQL's error when it cannot sign in, whatever the reason.

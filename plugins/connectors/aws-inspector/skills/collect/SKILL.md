@@ -67,7 +67,7 @@ Future: per-user IAM (key age, unused credentials, inline policies), S3 access l
 - One-line summary unless `--output=silent` or `--output=json`:
 
   ```
-  aws-inspector: 24 resources, 87 evaluations, 9 failing (2 critical, 4 high, 3 medium).
+  aws-inspector: 24 resources, 87 evaluations, 9 failing (2 critical, 4 high, 3 medium), 3 inconclusive.
   ```
 
 ## Exit codes

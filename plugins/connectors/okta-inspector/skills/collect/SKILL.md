@@ -54,7 +54,7 @@ Whatever the token may not read, or Okta returns empty, is `inconclusive` for th
 - Summary to stdout unless `--quiet`:
 
   ```
-  okta-inspector: 12 resources, 38 evaluations, 4 failing (0 critical, 2 high, 2 medium).
+  okta-inspector: 12 resources, 38 evaluations, 4 failing (0 critical, 2 high, 2 medium), 3 inconclusive.
   ```
 
 ## Exit codes

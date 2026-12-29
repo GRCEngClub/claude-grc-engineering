@@ -29,7 +29,7 @@ test('a scope with resources and nothing open passes; the inventory itself needs
   const { sandbox, collect } = setup(t);
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'wiz-inspector: 4 resources, 4 evaluations, 0 failing.\n');
+  assert.equal(stdout, 'wiz-inspector: 4 resources, 4 evaluations, 0 failing, 1 inconclusive.\n');
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, API), { 'AST-01': 'inconclusive', 'CFG-01': 'pass', 'RSK-01': 'pass', 'VPM-02': 'pass' });
   assert.match(evaluation(findings, API, 'AST-01').message, /for 1 resource\(s\)\. Check that every cloud account/);
@@ -54,7 +54,7 @@ test('open items fail with Wiz\'s severity, under the control their tags point t
   });
   const { code, stdout } = await collect();
   assert.equal(code, 0);
-  assert.match(stdout, /, 3 failing\.\n$/);
+  assert.match(stdout, /, 3 failing, 3 inconclusive\.\n$/);
   const results = sandbox.findings(SOURCE).filter(d => d.resource.type !== 'wiz_tenant').map(d => [d.resource.id, d.evaluations[0].control_id, d.evaluations[0].status, d.evaluations[0].severity]);
   assert.deepEqual(results, [
     ['c1', 'CRY-05', 'fail', 'high'],
@@ -71,7 +71,7 @@ test('open items fail with Wiz\'s severity, under the control their tags point t
 test('every page is read', async t => {
   const issue = id => ({ id, title: id, severity: 'HIGH', status: 'OPEN' });
   const { queries, collect } = setup(t, { issues: [list('issues', [issue('i1')], { hasNextPage: true, endCursor: 'p2' }), list('issues', [issue('i2')])] });
-  assert.match((await collect('--limit=1')).stdout, /, 2 failing\.\n$/);
+  assert.match((await collect('--limit=1')).stdout, /, 2 failing, 1 inconclusive\.\n$/);
   assert.deepEqual(queries().slice(2, 4).map(q => [q.variables.first, q.variables.after]), [[1, null], [1, 'p2']]);
 });
 

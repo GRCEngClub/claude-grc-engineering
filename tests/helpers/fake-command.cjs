@@ -10,6 +10,7 @@ exports.answer = ({ name, file, callsFile }) => {
   const earlier = fs.existsSync(callsFile) ? fs.readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
   const hits = earlier.filter(call => call.name === name && call.route === index).length;
   const input = fs.fstatSync(0).isFIFO() || fs.fstatSync(0).isFile() ? fs.readFileSync(0, 'utf8') : '';
+  record(process.env.GRC_TEST_ARGV, [name, ...args]);
   record(callsFile, { name, args, line, route: index, unexpected: index === -1, ...(input ? { input } : {}) });
   if (index === -1) {
     process.stderr.write(`unexpected call: ${line}\n`);

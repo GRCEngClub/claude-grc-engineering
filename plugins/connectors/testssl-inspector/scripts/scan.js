@@ -45,6 +45,9 @@ const IMPLICIT_TLS_PORTS = Object.freeze({
   ldaps: 636,
 });
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
@@ -127,7 +130,7 @@ async function main(argv) {
       `${SOURCE}: ${targets.length} target${targets.length === 1 ? '' : 's'}, ` +
       `${findings.length} resource${findings.length === 1 ? '' : 's'}, ` +
       `${counters.fail + counters.pass + counters.inconclusive} evaluations, ` +
-      `${counters.fail} failing (${failingSev}). ` +
+      `${counters.fail} failing (${failingSev}), ${counters.inconclusive} inconclusive. ` +
       `${errors.length ? `${errors.length} scan errors. ` : ''}` +
       `${expansion ? '' : '(scf expansion unavailable; framework fallback used) '}` +
       `→ ${cachePath}\n`

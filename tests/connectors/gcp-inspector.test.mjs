@@ -63,7 +63,7 @@ test('a well configured project passes everything but the sink destinations, whi
   const { sandbox, collect } = setup(t);
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
-  assert.equal(stdout, 'gcp-inspector: 5 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium).\n');
+  assert.equal(stdout, 'gcp-inspector: 5 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium), 1 inconclusive.\n');
   const docs = sandbox.findings('gcp-inspector');
   assert.deepEqual(statuses(docs, PROJECT), { 'IAC-07.2': 'pass', 'IAC-15.1': 'pass' });
   assert.deepEqual(statuses(docs, 'acme-data'), { 'DCH-01.2': 'pass', 'IAC-10': 'pass', 'CRY-05': 'pass', 'MON-01.2': 'pass' });
@@ -170,7 +170,7 @@ for (const [name, stderr, code, message] of [
 test('the summary and runs.log count only failing evaluations', async t => {
   const { sandbox, collect } = setup(t, [osLogin('FALSE'), denied(['logging'])]);
   const { stdout } = await collect('--services=logging,compute', '--quiet');
-  assert.match(stdout, /^gcp-inspector: 2 resources, 2 evaluations, 1 failing \(0 critical, 0 high, 1 medium\)\.\n\(1 partial error/);
+  assert.match(stdout, /^gcp-inspector: 2 resources, 2 evaluations, 1 failing \(0 critical, 0 high, 1 medium\), 1 inconclusive\.\n\(1 partial error/);
   const { counters, failing_severities: severities, errors } = sandbox.lastRun();
   assert.deepEqual([counters.fail, counters.inconclusive, severities.medium, errors], [1, 1, 1, 1]);
 });

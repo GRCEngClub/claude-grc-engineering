@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/splunk-inspector.yaml"
@@ -34,8 +36,10 @@ if [[ -z "$TOKEN" && ( -z "$USERNAME" || -z "$PASSWORD" ) ]]; then
   exit 2
 fi
 
-AUTH_JSON=$(NODE_TLS_REJECT_UNAUTHORIZED=$([[ "$INSECURE" == "true" ]] && echo 0 || echo 1) node - "$BASE_URL" "$TOKEN" "$USERNAME" "$PASSWORD" <<'NODE'
-const [baseUrl, token, username, password] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_JSON=$(NODE_TLS_REJECT_UNAUTHORIZED=$([[ "$INSECURE" == "true" ]] && echo 0 || echo 1) TOKEN="$TOKEN" USERNAME="$USERNAME" PASSWORD="$PASSWORD" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { TOKEN: token, USERNAME: username, PASSWORD: password } = process.env;
 const headers = { Accept: 'application/json' };
 if (token) headers.Authorization = `Bearer ${token}`;
 else headers.Authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
@@ -63,12 +67,12 @@ defaults:
   min_retention_days: 30
 EOF
 
-umask 077
 cat > "$ENV_FILE" <<EOF
 SPLUNK_TOKEN="$TOKEN"
 SPLUNK_USERNAME="$USERNAME"
 SPLUNK_PASSWORD="$PASSWORD"
 EOF
+chmod 600 "$ENV_FILE"
 
 CACHE_DIR="$HOME/.cache/claude-grc/findings/splunk-inspector"
 mkdir -p "$CACHE_DIR"

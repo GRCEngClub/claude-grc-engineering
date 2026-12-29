@@ -56,7 +56,7 @@ test('a well configured subscription passes, except for the MFA check Azure CLI 
   const { sandbox, collect } = setup(t);
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
-  assert.equal(stdout, 'azure-inspector: 5 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium).\n');
+  assert.equal(stdout, 'azure-inspector: 5 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium), 1 inconclusive.\n');
   const docs = sandbox.findings('azure-inspector');
   assert.deepEqual(statuses(docs, TENANT), { 'IAC-01.1': 'inconclusive', 'IAC-04': 'pass' });
   assert.deepEqual(statuses(docs, 'acmelogs'), { 'CRY-05': 'pass', 'DCH-01.2': 'pass', 'CRY-06': 'pass' });
@@ -165,7 +165,7 @@ for (const [name, stderr, code] of [
 test('the summary and runs.log count only failing evaluations', async t => {
   const { sandbox, collect } = setup(t, [policies(policy({}, { signInRiskLevels: ['high'] })), account({ allowBlobPublicAccess: true })]);
   const { stdout } = await collect('--services=entra,storage', '--quiet');
-  assert.equal(stdout, 'azure-inspector: 2 resources, 5 evaluations, 1 failing (1 critical, 0 high, 0 medium).\n');
+  assert.equal(stdout, 'azure-inspector: 2 resources, 5 evaluations, 1 failing (1 critical, 0 high, 0 medium), 2 inconclusive.\n');
   const { counters, failing_severities: severities } = sandbox.lastRun();
   assert.deepEqual([counters.pass, counters.fail, counters.inconclusive, severities.medium], [2, 1, 2, 0]);
 });

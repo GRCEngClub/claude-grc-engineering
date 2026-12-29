@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/crowdstrike-inspector.yaml"
@@ -22,14 +24,17 @@ if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" ]]; then
   exit 2
 fi
 
-AUTH_JSON=$(node - "$BASE_URL" "$CLIENT_ID" "$CLIENT_SECRET" <<'NODE'
-const [baseUrl, id, secret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_JSON=$(CLIENT_ID="$CLIENT_ID" CLIENT_SECRET="$CLIENT_SECRET" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { CLIENT_ID: id, CLIENT_SECRET: secret } = process.env;
 const body = new URLSearchParams({ client_id: id, client_secret: secret });
 const result = await fetch(`${baseUrl.replace(/\/$/, '')}/oauth2/token`, {
   method: 'POST',
   headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
   body
 }).then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) })).catch(err => ({ status: 0, body: { error: err.message } }));
+delete result.body.access_token;
 console.log(JSON.stringify(result));
 NODE
 )
@@ -50,11 +55,11 @@ base_url: "$BASE_URL"
 defaults:
   limit: 100
 EOF
-umask 077
 cat > "$ENV_FILE" <<EOF
 FALCON_CLIENT_ID="$CLIENT_ID"
 FALCON_CLIENT_SECRET="$CLIENT_SECRET"
 EOF
+chmod 600 "$ENV_FILE"
 mkdir -p "$HOME/.cache/claude-grc/findings/crowdstrike-inspector"
 touch "$HOME/.cache/claude-grc/runs.log"
 printf 'crowdstrike-inspector:setup ok\n  base_url: %s\n  config:   %s\n' "$BASE_URL" "$CONFIG_FILE"

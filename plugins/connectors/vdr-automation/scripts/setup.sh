@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CACHE_DIR="${HOME}/.cache/claude-grc/findings/vdr-automation"
 CONFIG_DIR="${HOME}/.config/claude-grc/connectors"

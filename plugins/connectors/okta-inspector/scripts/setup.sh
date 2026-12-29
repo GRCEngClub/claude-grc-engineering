@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/okta-inspector.yaml"
@@ -55,8 +57,9 @@ EOF
 fi
 
 # Prints the response body, then the HTTP code on a line of its own (000 when Okta cannot be reached).
+# The token goes to curl on stdin, because command-line arguments are visible to every user in ps.
 okta_get() {
-  curl -sS -w '\n%{http_code}' -H "Authorization: SSWS $TOKEN" -H 'Accept: application/json' "https://$DOMAIN$1" || true
+  printf 'Authorization: SSWS %s\n' "$TOKEN" | curl -sS -w '\n%{http_code}' -H @- -H 'Accept: application/json' "https://$DOMAIN$1" || true
 }
 field() { node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log($1||'unknown')}catch{console.log('unknown')}"; }
 

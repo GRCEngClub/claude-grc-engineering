@@ -16,6 +16,9 @@ const SOURCE = 'crowdstrike-inspector';
 const SOURCE_VERSION = '0.1.0';
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   let config;
@@ -90,7 +93,7 @@ async function main(argv) {
   const manifest = { source: SOURCE, run_id: runId, started_at: new Date(startedAt).toISOString(), duration_ms: Date.now() - startedAt, scope: baseUrl, resources: findings.length, evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0), counters, severities, failing_severities: failingSeverities, errors: errors.length };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
-  else if (args.output !== 'silent') process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing.\n`);
+  else if (args.output !== 'silent') process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing, ${counters.inconclusive || 0} inconclusive.\n`);
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 

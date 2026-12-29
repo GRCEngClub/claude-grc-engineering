@@ -51,7 +51,7 @@ test('a rotated, customer-key, private, recently used secret passes, and its val
   const { sandbox, collect } = setup(t);
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
-  assert.equal(stdout, 'aws-secrets-inspector: 1 resources, 4 evaluations, 0 failing (0 critical, 0 high, 0 medium).\n');
+  assert.equal(stdout, 'aws-secrets-inspector: 1 resources, 4 evaluations, 0 failing (0 critical, 0 high, 0 medium), 0 inconclusive.\n');
   assert.deepEqual(statuses(sandbox.findings('aws-secrets-inspector'), ARN), { 'CRY-09': 'pass', 'IAC-21': 'pass', 'IAC-15.3': 'pass' });
   assert.ok(!sandbox.calls('aws').some(call => /get-secret-value/.test(call.line)));
   assert.equal(sandbox.mode(`~/.cache/claude-grc/findings/aws-secrets-inspector/${sandbox.lastRun().run_id}.json`), 0o600);
@@ -81,6 +81,9 @@ for (const [name, answer, status] of [
   ['everyone, through NotAction', allow({ Principal: '*', Action: undefined, NotAction: 'secretsmanager:DeleteSecret' }), 'fail'],
   ['everyone except one role', allow({ NotPrincipal: { AWS: `arn:aws:iam::${ACCOUNT}:role/app` } }), 'fail'],
   ['one role', allow({ Principal: { AWS: `arn:aws:iam::${ACCOUNT}:role/app` } }), 'pass'],
+  ['everyone in one organization', allow({ Principal: '*', Condition: { StringEquals: { 'aws:PrincipalOrgID': 'o-example' } } }), 'inconclusive'],
+  ['an empty condition', allow({ Principal: '*', Condition: {} }), 'fail'],
+  ['one limited and one open statement', policy({ Statement: [{ Effect: 'Allow', Principal: '*', Action: '*', Condition: { StringEquals: { 'aws:SourceVpce': 'vpce-1' } } }, { Effect: 'Allow', Principal: '*', Action: '*' }] }), 'fail'],
   ['a deny for everyone', policy({ Statement: { Effect: 'Deny', Principal: '*', Action: '*', Resource: '*' } }), 'pass'],
   ['a policy that is not JSON', policy('{"Statement": [{"Effect": "Allow", "Principal"'), 'inconclusive'],
   ['no permission to read the policy', failing(['secretsmanager', 'get-resource-policy'], 'AccessDeniedException'), 'inconclusive'],
@@ -141,7 +144,7 @@ test('--profile labels findings with that profile\'s account, not the configured
 test('the summary and runs.log count only failing evaluations', async t => {
   const { sandbox, collect } = setup(t, [describe({ RotationEnabled: false }), failing(['secretsmanager', 'get-resource-policy'], 'AccessDeniedException')]);
   const { stdout } = await collect('--quiet');
-  assert.equal(stdout, 'aws-secrets-inspector: 1 resources, 4 evaluations, 1 failing (0 critical, 1 high, 0 medium).\n');
+  assert.equal(stdout, 'aws-secrets-inspector: 1 resources, 4 evaluations, 1 failing (0 critical, 1 high, 0 medium), 1 inconclusive.\n');
   const { counters, failing_severities: severities } = sandbox.lastRun();
   assert.deepEqual([counters.pass, counters.fail, counters.inconclusive, severities.high, severities.medium], [2, 1, 1, 1, 0]);
 });

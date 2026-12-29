@@ -25,8 +25,9 @@ if [[ -z "$TOKEN" ]]; then
   exit 2
 fi
 
-HTTP=$(curl -sS -o /dev/null -w '%{http_code}' \
-  -H "Authorization: SSWS $TOKEN" -H 'Accept: application/json' \
+# The token goes to curl on stdin, because command-line arguments are visible to every user in ps.
+HTTP=$(printf 'Authorization: SSWS %s\n' "$TOKEN" | curl -sS -o /dev/null -w '%{http_code}' \
+  -H @- -H 'Accept: application/json' \
   "https://$DOMAIN/api/v1/users/me" 2>/dev/null)
 
 printf '  domain:        %s\n' "$DOMAIN"

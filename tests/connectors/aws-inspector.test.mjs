@@ -48,7 +48,7 @@ test('a well configured account passes every check', async t => {
   const { sandbox, collect } = setup(t);
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
-  assert.equal(stdout, 'aws-inspector: 4 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium).\n');
+  assert.equal(stdout, 'aws-inspector: 4 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium), 0 inconclusive.\n');
   const findings = sandbox.findings('aws-inspector');
   assert.deepEqual(statuses(findings, ACCOUNT), { 'IAC-01.1': 'pass', 'IAC-15.1': 'pass', 'IAC-02': 'pass' });
   assert.deepEqual(statuses(findings, 'logs'), { 'CRY-05': 'pass', 'DCH-01.2': 'pass', 'AST-05': 'pass' });
@@ -161,7 +161,7 @@ test('the summary and runs.log count only failing evaluations', async t => {
     denied(['iam', 'get-account-password-policy'], 'GetAccountPasswordPolicy'),
   ]);
   const { stdout } = await collect('--services=iam');
-  assert.match(stdout, /^aws-inspector: 1 resources, 3 evaluations, 1 failing \(1 critical, 0 high, 0 medium\)\.$/m);
+  assert.match(stdout, /^aws-inspector: 1 resources, 3 evaluations, 1 failing \(1 critical, 0 high, 0 medium\), 1 inconclusive\.$/m);
   const { counters, failing_severities: failing, account_id } = sandbox.lastRun();
   assert.deepEqual([counters.pass, counters.fail, counters.inconclusive, failing.critical, failing.high, account_id], [1, 1, 1, 1, 0, ACCOUNT]);
 });

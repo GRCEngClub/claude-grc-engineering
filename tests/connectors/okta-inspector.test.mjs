@@ -45,7 +45,7 @@ test('a well configured org passes every check', async t => {
   const { sandbox, collect } = setup(t);
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'okta-inspector: 5 resources, 8 evaluations, 0 failing (0 critical, 0 high, 0 medium).\n');
+  assert.equal(stdout, 'okta-inspector: 5 resources, 8 evaluations, 0 failing (0 critical, 0 high, 0 medium), 0 inconclusive.\n');
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(Object.fromEntries(['pwd', 'mfa-org1', 'so', 'users-org1', 'admin-factors-org1'].map(id => [id, statuses(findings, id)])), {
     pwd: { 'IAC-06': 'pass' },
@@ -107,7 +107,7 @@ test('users and admins beyond the first page count', async t => {
 test('the severity breakdown in the summary counts only failing evaluations', async t => {
   const { sandbox, collect } = setup(t, { rules: { json: [{}] }, factors1: factors(1) });
   const { stdout } = await collect();
-  assert.equal(stdout, 'okta-inspector: 5 resources, 8 evaluations, 1 failing (0 critical, 1 high, 0 medium).\n');
+  assert.equal(stdout, 'okta-inspector: 5 resources, 8 evaluations, 1 failing (0 critical, 1 high, 0 medium), 2 inconclusive.\n');
   const { counters, severities, failing_severities: failing } = sandbox.lastRun();
   assert.deepEqual([counters.inconclusive, severities.low, failing.low, failing.high], [2, 2, 0, 1]);
 });
@@ -192,6 +192,7 @@ test('setup records the org and never the token; status reads it back', async t 
   curl(sandbox, { stdout: '{"id":"u9","profile":{"login":"svc-grc"}}\n200' });
   const { code, stdout, stderr } = await sandbox.run(script('setup.sh'), [`--domain=https://${DOMAIN}/`, '--token-env=ACME_OKTA'], { env });
   assert.equal(code, 0, stderr);
+  assert.deepEqual(sandbox.calls('curl').map(call => call.input), Array(2).fill(`Authorization: SSWS ${TOKEN}\n`));
   assert.match(sandbox.read(CONFIG), /domain: "acme\.okta\.example"\norg_id: "00o1"\ncaller: "svc-grc"\ntoken_env: "ACME_OKTA"/);
   assert.doesNotMatch(stdout + stderr + sandbox.read(CONFIG), /okta-token-value-1/);
 

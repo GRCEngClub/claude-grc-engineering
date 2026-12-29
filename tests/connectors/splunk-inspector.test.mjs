@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import { createSandbox, evaluation, statuses } from '../helpers/sandbox.mjs';
 
@@ -35,7 +36,7 @@ test('a well configured deployment passes', async t => {
   const { sandbox, collect } = setup(t);
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'splunk-inspector: 6 resources, 6 evaluations, 0 failing (0 high, 0 medium).\n');
+  assert.equal(stdout, 'splunk-inspector: 6 resources, 6 evaluations, 0 failing (0 high, 0 medium), 0 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, BASE), { 'IAC-04': 'pass', 'IAC-07': 'pass', 'LOG-08': 'pass' });
@@ -119,6 +120,8 @@ test('a password with shell characters works in setup, collect and status alike'
   assert.deepEqual([refused.code, /auth check failed: http_401/.test(refused.stderr), sandbox.files('~/.config')], [2, true, []]);
 
   stub(sandbox);
+  // An older version may have left a file that others can read; writing to it keeps its permissions.
+  fs.chmodSync(sandbox.write(`${CONFIG}.env`, ''), 0o644);
   const { code, stdout, stderr } = await run('setup.sh', ...args);
   assert.equal(code, 0, stderr);
   assert.equal(sandbox.mode(`${CONFIG}.env`), 0o600);
