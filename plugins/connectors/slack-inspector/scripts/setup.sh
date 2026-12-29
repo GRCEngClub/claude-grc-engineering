@@ -10,6 +10,14 @@ TOKEN="${SLACK_TOKEN:-}"
 WORKSPACE=""
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: setup.sh [--token=<xoxb-token>] [--workspace=<name>] [-h|--help]
+
+Validates a Slack OAuth token via auth.test and writes connector config under ~/.config/claude-grc/connectors/.
+Reads SLACK_TOKEN if --token is omitted.
+EOF
+      exit 0 ;;
     --token=*)     TOKEN="${arg#*=}" ;;
     --workspace=*) WORKSPACE="${arg#*=}" ;;
     *) echo "[$SOURCE:setup] unknown flag: $arg" >&2; exit 2 ;;

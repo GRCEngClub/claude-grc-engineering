@@ -18,7 +18,26 @@ const CONTROL_QUERIES = {
   'VPM-02': 'Google Cloud vulnerability scanning Security Command Center container analysis'
 };
 
+const HELP_TEXT = `usage: gcp-docs.js <status|query|cite> [options] <question-or-topic>
+
+Commands:
+  status                        Check Developer Knowledge API connectivity
+  query <question>              Ask a grounded Google documentation question
+  cite <topic-or-control-id>    Return ranked Google documentation citations
+
+Options:
+  --output=<summary|json|code>  Output format (default: summary; code for status)
+  --limit=<n>                   Max citations for cite (default: 5)
+  --api-key=<key>               Override GOOGLE_DEVELOPER_KNOWLEDGE_API_KEY
+  --base-url=<url>              Override Developer Knowledge API base URL
+  -h, --help                    Show this help
+`;
+
 async function main(argv) {
+  if (argv.includes('-h') || argv.includes('--help')) {
+    process.stdout.write(HELP_TEXT);
+    return;
+  }
   const command = argv.shift();
   if (!command || !['status', 'query', 'cite'].includes(command)) usage();
   const args = parseArgs(argv);

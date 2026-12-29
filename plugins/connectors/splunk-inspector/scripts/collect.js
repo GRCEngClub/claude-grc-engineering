@@ -222,9 +222,18 @@ async function loadEnv() {
   }
 }
 
+const USAGE = `Usage: node collect.js [--output=summary|json|silent] [--quiet] [--min-retention-days=<n>] [-h|--help]
+
+Collects Splunk security posture and writes Findings to ~/.cache/claude-grc/findings/splunk-inspector/.
+`;
+
 function parseArgs(argv) {
   const out = { output: 'summary', quiet: false, minRetentionDays: 0 };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') {
+      process.stdout.write(USAGE);
+      process.exit(0);
+    }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {
