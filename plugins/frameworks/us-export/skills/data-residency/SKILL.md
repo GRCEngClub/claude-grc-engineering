@@ -125,7 +125,8 @@ The list below is a snapshot, not a substitute for the current BIS country guida
 - **Cuba** (CU)
 - **Iran** (IR)
 - **North Korea** (KP)
-- **Syria** (SY)
+
+Syria is no longer on this list. BIS moved it from Country Group E:1 to B and removed the Syria-wide license requirement of 15 CFR 746.9, effective December 8, 2026 ([rule 2026-25027](https://www.federalregister.gov/d/2026-25027)). It stays in Country Groups D:3 and D:4, so ECCN-based license requirements still apply, and so does screening against the SDN and Entity Lists.
 
 **Region-specific comprehensive sanctions** (15 CFR 746.6):
 
@@ -150,7 +151,7 @@ aws wafv2 create-web-acl \
   --rules file://embargo-rule.json
 
 # embargo-rule.json includes:
-# GeoMatchStatement blocking: CU, IR, KP, SY
+# GeoMatchStatement blocking: CU, IR, KP
 ```
 
 #### AWS CloudFront Geo-Restrictions
@@ -163,11 +164,13 @@ aws cloudfront get-distribution-config --id DISTRIBUTION_ID
 {
   "GeoRestriction": {
     "RestrictionType": "blacklist",
-    "Quantity": 5,
-    "Items": ["CU", "IR", "KP", "SY", "UA"]
+    "Quantity": 4,
+    "Items": ["CU", "IR", "KP", "UA"]
   }
 }
 ```
+
+`UA` blocks all of Ukraine, because CloudFront restricts whole countries only. To block just Crimea and the so-called DNR and LNR regions, match on the [region labels](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-geo-match.html) that AWS WAF adds to each request.
 
 #### Azure Front Door Geo-Filtering
 
@@ -190,7 +193,7 @@ gcloud compute security-policies create ear-embargo-block \
 # Add rule to block countries
 gcloud compute security-policies rules create 1000 \
   --security-policy ear-embargo-block \
-  --expression "origin.region_code == 'CU' || origin.region_code == 'IR' || origin.region_code == 'KP' || origin.region_code == 'SY'" \
+  --expression "origin.region_code == 'CU' || origin.region_code == 'IR' || origin.region_code == 'KP'" \
   --action "deny-403"
 ```
 
@@ -199,7 +202,7 @@ gcloud compute security-policies rules create 1000 \
 | Framework | Requirement | Allowed Regions | Blocked Regions |
 |-----------|-------------|-----------------|-----------------|
 | **ITAR** | US-located by default; 22 CFR 120.54 encryption carve-out available | us-gov-*, us-east-*, us-west-* by default | Non-US regions unless encryption posture is documented and counsel-approved |
-| **EAR** | BIS determines (15 CFR 734.6); ECCN-driven; sanctions per 15 CFR 746 | Depends on ECCN, license exceptions, and current sanctions | At minimum: comprehensive embargoes (CU, IR, KP, SY), Crimea/DNR/LNR (746.6), Russia and Belarus item controls (746.8). Verify against current BIS country guidance. |
+| **EAR** | BIS determines (15 CFR 734.6); ECCN-driven; sanctions per 15 CFR 746 | Depends on ECCN, license exceptions, and current sanctions | At minimum: comprehensive embargoes (CU, IR, KP), Crimea/DNR/LNR (746.6), Russia and Belarus item controls (746.8). Verify against current BIS country guidance. |
 
 ## Multi-Region Considerations
 
@@ -232,7 +235,7 @@ DR: ap-southeast-1  ✅ Often OK for the same; check that no entity-list parties
 **Always blocked** (comprehensive embargoes plus region-specific sanctions):
 
 ```
-Any region → Iran, Syria, Cuba, North Korea  ❌
+Any region → Iran, Cuba, North Korea  ❌
 Any region → Crimea / DNR / LNR regions of Ukraine  ❌
 Item-controlled access → Russia, Belarus  ❌ for items under 15 CFR 746.8
 ```

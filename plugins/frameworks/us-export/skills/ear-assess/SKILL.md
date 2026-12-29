@@ -82,8 +82,9 @@ Deep dive assessment for Export Administration Regulations (EAR) compliance. Foc
 - Cuba (CU)
 - Iran (IR)
 - North Korea (KP)
-- Syria (SY)
-- Crimea region of Ukraine
+- Crimea, so-called DNR and LNR regions of Ukraine
+
+Syria is no longer on this list. BIS moved it from Country Group E:1 to B and removed the Syria-wide license requirement of 15 CFR 746.9, effective December 8, 2026 ([rule 2026-25027](https://www.federalregister.gov/d/2026-25027)). It stays in Country Groups D:3 and D:4, so ECCN-based license requirements still apply, and so does screening against the SDN and Entity Lists.
 
 **Partially Sanctioned** (check specific restrictions):
 

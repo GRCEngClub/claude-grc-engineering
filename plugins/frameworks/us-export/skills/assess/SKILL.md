@@ -39,7 +39,7 @@ Evaluates readiness for US export controls compliance across both ITAR (defense 
 1. **Export Control Classification** - ECCN or EAR99 determination
 2. **End-User Screening** - Denied parties list checking (Entity List, DPL, SDN)
 3. **Encryption Compliance** - FIPS 140 for Category 5 Part 2 items
-4. **Geographic Access Controls** - Embargo country blocking (Cuba, Iran, NK, Syria)
+4. **Geographic Access Controls** - Embargo country blocking (Cuba, Iran, North Korea)
 5. **Technology Transfer Controls** - Source code and technical data access controls
 6. **CSP Attestations** - Cloud provider FIPS encryption and CMEK verification
 7. **License Exceptions** - ENC, TSU, BAG applicability determination

@@ -176,7 +176,7 @@ controls:
         commands:
           - cmd: "aws wafv2 list-web-acls --scope REGIONAL"
             description: "Check WAF rules for geographic restrictions"
-            pass_criteria: "WAF blocks access aligned with current 15 CFR 746 sanctions (at minimum: comprehensive embargoes CU, IR, KP, SY; Crimea/DNR/LNR per 746.6; item controls under 746.8 for Russia/Belarus)"
+            pass_criteria: "WAF blocks access aligned with current 15 CFR 746 sanctions (at minimum: comprehensive embargoes CU, IR, KP; Crimea/DNR/LNR per 746.6; item controls under 746.8 for Russia/Belarus)"
           - cmd: "aws cloudfront list-distributions --query 'DistributionList.Items[*].Restrictions'"
             description: "Check CloudFront geo-restrictions"
             pass_criteria: "CDN restrictions reflect current sanctions; verify against BIS country guidance"
@@ -197,7 +197,6 @@ controls:
           echo "  - Cuba (CU)"
           echo "  - Iran (IR)"
           echo "  - North Korea (KP)"
-          echo "  - Syria (SY)"
           echo ""
           echo "Region-specific comprehensive sanctions (15 CFR 746.6):"
           echo "  - Crimea, so-called DNR, and so-called LNR regions of Ukraine"
@@ -210,7 +209,7 @@ controls:
           echo "=== CloudFront Geo-Restrictions ==="
           aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,Restrictions:Restrictions.GeoRestriction}' --output table
           echo ""
-          echo "Apply geo-blocking matched to current BIS guidance, not a static four-country list."
+          echo "Apply geo-blocking matched to current BIS guidance, not a static country list."
       azure:
         commands:
           - cmd: "az network front-door list --query '[].frontendEndpoints[].resourceState'"
@@ -349,7 +348,7 @@ controls:
           echo "  - Temporary exports for testing, demo, exhibitions"
           echo ""
           echo "NOTE: License Exceptions do NOT apply to:"
-          echo "  - Exports to embargoed countries (Cuba, Iran, North Korea, Syria)"
+          echo "  - Exports to embargoed countries (Cuba, Iran, North Korea)"
           echo "  - Exports to denied parties (Entity List, DPL)"
           echo ""
           echo "=== Resources Using License Exceptions ==="

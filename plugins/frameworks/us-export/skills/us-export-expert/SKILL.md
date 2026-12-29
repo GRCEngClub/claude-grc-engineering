@@ -303,8 +303,9 @@ def screen_customer(customer_name, country):
 - **Cuba** (CU)
 - **Iran** (IR)
 - **North Korea** (KP)
-- **Syria** (SY)
-- **Crimea region of Ukraine**
+- **Crimea, so-called DNR and LNR regions of Ukraine**
+
+Syria is no longer on this list. BIS moved it from Country Group E:1 to B and removed the Syria-wide license requirement of 15 CFR 746.9, effective December 8, 2026 ([rule 2026-25027](https://www.federalregister.gov/d/2026-25027)). It stays in Country Groups D:3 and D:4, so ECCN-based license requirements still apply, and so does screening against the SDN and Entity Lists.
 
 **Partially Sanctioned** (check specific restrictions):
 
@@ -321,7 +322,7 @@ def screen_customer(customer_name, country):
   "Name": "EAR-Embargo-Block",
   "Rules": [{
     "GeoMatchStatement": {
-      "CountryCodes": ["CU", "IR", "KP", "SY"]
+      "CountryCodes": ["CU", "IR", "KP"]
     },
     "Action": "Block"
   }]
@@ -334,10 +335,13 @@ def screen_customer(customer_name, country):
 {
   "GeoRestriction": {
     "RestrictionType": "blacklist",
-    "Items": ["CU", "IR", "KP", "SY", "UA"]
+    "Quantity": 4,
+    "Items": ["CU", "IR", "KP", "UA"]
   }
 }
 ```
+
+`UA` blocks all of Ukraine, because CloudFront restricts whole countries only. To block just Crimea and the so-called DNR and LNR regions, match on the [region labels](https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-geo-match.html) that AWS WAF adds to each request.
 
 #### EAR-5: Technology Transfer Controls
 

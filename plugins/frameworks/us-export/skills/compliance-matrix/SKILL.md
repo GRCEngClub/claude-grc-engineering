@@ -21,7 +21,7 @@ Side-by-side comparison of ITAR and EAR requirements to understand overlaps, dif
 | **Scope** | Defense articles, services, technical data (USML) | Dual-use commercial items (CCL) |
 | **Item List** | US Munitions List (USML) - 21 categories | Commerce Control List (CCL) - 10 categories |
 | **Personnel** | US persons per 22 CFR 120.62 (citizens, LPRs, "protected individuals" under 8 USC 1324b(a)(3), US entities) | No personnel restrictions (except deemed exports) |
-| **Geography** | US-located data by default; 22 CFR 120.54 carves out properly-encrypted technical data | BIS-driven (15 CFR 734.6). Sanctions rules in 15 CFR 746 cover comprehensive embargoes (CU, IR, KP, SY), Russia/Belarus (746.8), Crimea/DNR/LNR (746.6), and shift; check current BIS country guidance |
+| **Geography** | US-located data by default; 22 CFR 120.54 carves out properly-encrypted technical data | BIS-driven (15 CFR 734.6). Sanctions rules in 15 CFR 746 cover comprehensive embargoes (CU, IR, KP), Russia/Belarus (746.8), Crimea/DNR/LNR (746.6), and shift; check current BIS country guidance |
 | **Registration** | DDTC registration required (\$3,000/year) | No registration (except encryption items) |
 | **Licensing** | License required for most exports | License required for high-level ECCNs, exceptions available |
 
@@ -74,9 +74,9 @@ Side-by-side comparison of ITAR and EAR requirements to understand overlaps, dif
 **EAR-4: Geographic Access Controls**
 
 - **Authority**: BIS, not this toolkit (15 CFR 734.6)
-- **Comprehensive embargoes**: Cuba (CU), Iran (IR), North Korea (KP), Syria (SY) under 15 CFR 746
+- **Comprehensive embargoes**: Cuba (CU), Iran (IR), North Korea (KP) under 15 CFR 746
 - **Other current rules**: Russia and Belarus under 15 CFR 746.8; Crimea / so-called DNR / LNR regions of Ukraine under 746.6; sectoral and item-specific rules elsewhere in 746
-- **Don't**: treat the four-country list above as complete. The BIS country guidance is the live source.
+- **Don't**: treat the three-country list above as complete. The BIS country guidance is the live source.
 
 **Overlap**: ✅ Partial overlap
 
@@ -86,7 +86,7 @@ Side-by-side comparison of ITAR and EAR requirements to understand overlaps, dif
 **Compliance Strategy**:
 
 - **ITAR workloads**: Default to GovCloud or US-located regions; counsel before relying on the encryption carve-out for non-US storage
-- **EAR workloads**: Region choice depends on your ECCN, applicable licensing under 15 CFR 740 (license exceptions), and current 15 CFR 746 sanctions. Geo-block per BIS country guidance, not the four-country shorthand.
+- **EAR workloads**: Region choice depends on your ECCN, applicable licensing under 15 CFR 740 (license exceptions), and current 15 CFR 746 sanctions. Geo-block per BIS country guidance, not the three-country shorthand.
 - **Mixed**: Segregate systems by framework
 
 ### 3. Encryption
@@ -266,7 +266,7 @@ These apply only to EAR, not ITAR:
 
 1. ✅ **Keep**: FIPS 140-2 encryption (helps EAR compliance)
 2. ✅ **Keep**: Access logging (best practice)
-3. ⚠️ **Modify**: Region scope shifts from US-located default to ECCN-driven; add geo-blocking aligned with current 15 CFR 746 sanctions, not the four-country shorthand
+3. ⚠️ **Modify**: Region scope shifts from US-located default to ECCN-driven; add geo-blocking aligned with current 15 CFR 746 sanctions, not the three-country shorthand
 4. ⚠️ **Modify**: Add ECCN classification
 5. ⚠️ **Add**: Denied party screening
 6. ❌ **Remove**: US person requirement (can allow foreign nationals)
