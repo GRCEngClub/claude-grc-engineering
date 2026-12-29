@@ -131,19 +131,19 @@ controls:
         commands:
           - cmd: "aws kms list-keys"
             description: "List KMS keys; look up the current certificate in the NIST CMVP search"
-            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
+            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, or is equally effective. An active certificate is good evidence. Otherwise not applicable"
           - cmd: "aws ec2 describe-volumes --query 'Volumes[?Encrypted==`true`]'"
             description: "List encrypted volumes"
             pass_criteria: "Volumes with controlled technology are encrypted"
           - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
             description: "Check bucket encryption"
-            pass_criteria: "SSE-KMS encryption enabled"
+            pass_criteria: "Buckets with controlled technology are encrypted"
         evidence_script: |
           #!/bin/bash
           echo "=== EAR-3 Encryption Compliance ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
-          echo "=== Module Validation ==="
+          echo "=== Module Validation (only for the 15 CFR 734.18(a)(5) carve-out) ==="
           echo "Record the certificate and its status from https://csrc.nist.gov/projects/cryptographic-module-validation-program"
           echo "FIPS 140-2 certificates moved to the historical list on 2026-09-22; look for FIPS 140-3."
           echo ""
@@ -154,7 +154,7 @@ controls:
           echo "S3 Buckets:"
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted (SSE-KMS)" || echo "NOT ENCRYPTED"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED OR NOT READABLE"
           done
           echo ""
           echo "NOTE: Products with encryption (Category 5 Part 2) require:"
@@ -165,12 +165,12 @@ controls:
         commands:
           - cmd: "az keyvault list --query '[].properties.enabledForDiskEncryption'"
             description: "List Key Vaults; look up the current certificate in the NIST CMVP search"
-            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
+            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, or is equally effective. An active certificate is good evidence. Otherwise not applicable"
       gcp:
         commands:
           - cmd: "gcloud kms keys list --location=global --keyring=KEY_RING"
             description: "List Cloud KMS keys; look up the current certificate in the NIST CMVP search"
-            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
+            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, or is equally effective. An active certificate is good evidence. Otherwise not applicable"
 
   EAR-4:
     title: Geographic Access Controls

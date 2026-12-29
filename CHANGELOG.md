@@ -20,7 +20,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **`us-export` listed Syria as a comprehensively embargoed country.** BIS moved it out of Country Group E:1 on December 8, 2026. The remaining license requirements are described in its place (#325).
 - **`us-export` stated export rules that do not exist or are out of date**, here and in the `engineer` ITAR and EAR mappings. Corrected against the current regulations:
   - the EAR requires five years of records too (15 CFR 762.6), and has its own encryption carve-out (15 CFR 734.18);
-  - neither rule requires FIPS-validated encryption in general, and the BIS encryption registration is gone;
+  - neither rule requires FIPS-validated encryption in general, the `EAR-3` checks ask for it only where a design relies on the carve-out, and the BIS encryption registration is gone;
   - Entity List restrictions reach affiliates owned 50 percent or more;
   - jurisdiction follows the item, not its use;
   - DDTC registration fees have three tiers, and the penalty amounts are current.
@@ -36,7 +36,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
   - cost and salary figures without a source are gone, and evidence commands that could not run are replaced.
 
   `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
-- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314).
+- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction.
 
 ## [0.2.0] — 2026-11-27
 

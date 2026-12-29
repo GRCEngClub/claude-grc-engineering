@@ -111,7 +111,7 @@ If NOT on USML, check if on CCL:
 **Product**: Infrastructure as a Service (IaaS)
 **Analysis**: Providing computing capacity is not in itself an export of an item, according to BIS guidance. Software sent to customers can be subject to the EAR, and sanctions rules still apply to the provider
 **Customers** who upload controlled data are normally the exporters
-**Requirements**: Provide FIPS encryption, data residency controls, access logs
+**Requirements**: Offer FIPS-validated encryption, data residency controls and access logs
 **Recommendation**: Offer GovCloud/Government regions for ITAR customers
 
 ## Gray Areas and Dual Jurisdiction

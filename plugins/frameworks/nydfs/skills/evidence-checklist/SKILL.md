@@ -198,6 +198,10 @@ aws cloudtrail lookup-events --region us-east-1 \
 ### Microsoft Entra ID
 
 ```bash
+umask 077
+OUT="evidence/nydfs-500.12/$(date +%Y-%m-%d)"
+mkdir -p "$OUT"
+
 # Registered methods per user. Needs a role that can read reports, and a Premium license.
 az rest --method get \
   --url 'https://graph.microsoft.com/v1.0/reports/authenticationMethods/userRegistrationDetails' \

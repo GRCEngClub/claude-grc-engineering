@@ -46,8 +46,12 @@ canadian_regions:
 
 controls:
   PBMM-DATA-1:
-    title: Canadian Data Residency
-    description: All Protected B data must reside exclusively in Canadian geographic regions
+    title: Data Location and Residency
+    description: |
+      Processing, storage and services are located in Canada, as the client's direction on data
+      residency requires (SA-9(5)). Canada is the principal delivery option for Protected B, and the
+      department can document exceptions. These checks list what is outside Canada. That is a gap only
+      without a documented exception.
     nist_mapping: [SA-9(5), SC-8]
     cloud_tests:
       aws:
@@ -55,60 +59,67 @@ controls:
           - cmd: "aws s3api list-buckets --query 'Buckets[*].Name' --output text"
             description: "List all S3 buckets"
             pass_criteria: "All buckets identified for residency check"
-          - cmd: "aws ec2 describe-instances --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table"
-            description: "Check EC2 instance locations"
-            pass_criteria: "All instances in ca-central-1 or ca-west-1"
-          - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table"
-            description: "Check RDS instance locations"
-            pass_criteria: "All RDS instances in Canadian regions"
+          - cmd: "aws ec2 describe-instances --region REGION --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table"
+            description: "Check EC2 instance locations; repeat for every enabled region"
+            pass_criteria: "No instances outside ca-central-1 and ca-west-1, except where the department documented an exception"
+          - cmd: "aws rds describe-db-instances --region REGION --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table"
+            description: "Check RDS instance locations; repeat for every enabled region"
+            pass_criteria: "No RDS instances outside Canadian regions, except where the department documented an exception"
         evidence_script: |
           #!/bin/bash
-          echo "=== PBMM-DATA-1 Canadian Data Residency ==="
+          echo "=== PBMM-DATA-1 Data Location and Residency ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== S3 Bucket Locations ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
-            location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text)
-            if [[ "$location" == "ca-central-1" ]] || [[ "$location" == "ca-west-1" ]]; then
-              echo "PASS: $bucket -> $location"
-            else
-              echo "FAIL: $bucket -> $location (NOT Canadian)"
-            fi
+            location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) || location="COULD NOT READ"
+            case "$location" in
+              ca-central-1|ca-west-1) echo "IN CANADA: $bucket -> $location" ;;
+              None) echo "REVIEW: $bucket -> us-east-1" ;;
+              *) echo "REVIEW: $bucket -> $location" ;;
+            esac
           done
           echo ""
-          echo "=== EC2 Instance Locations ==="
-          aws ec2 describe-instances --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone,State:State.Name}' --output table
+          echo "=== EC2 and RDS Instances Outside Canada ==="
+          for region in $(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); do
+            case "$region" in ca-central-1|ca-west-1) continue ;; esac
+            for id in $(aws ec2 describe-instances --region "$region" --query 'Reservations[*].Instances[*].InstanceId' --output text) \
+                      $(aws rds describe-db-instances --region "$region" --query 'DBInstances[*].DBInstanceIdentifier' --output text); do
+              echo "REVIEW: $id -> $region"
+            done
+          done
           echo ""
-          echo "=== RDS Instance Locations ==="
-          aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone,Engine:Engine}' --output table
-          echo ""
-          echo "NOTE: All Protected B data MUST reside in ca-central-1 (Montreal) or ca-west-1 (Calgary)"
+          echo "NOTE: Compare each REVIEW line with the department's direction on data residency."
+          echo "Without a documented exception, Protected B data outside Canada is a gap."
       azure:
         commands:
           - cmd: "az resource list --query '[].{Name:name,Location:location,Type:type}' --output table"
             description: "List all resources with locations"
-            pass_criteria: "All resources in canadacentral or canadaeast"
-          - cmd: "az storage account list --query '[].{Name:name,Location:location}' --output table"
-            description: "Check storage account locations"
-            pass_criteria: "All storage in Canadian regions"
+            pass_criteria: "No resources outside canadacentral and canadaeast, except where the department documented an exception"
+          - cmd: "az storage account list --query '[].{Name:name,Primary:primaryLocation,Secondary:secondaryLocation}' --output table"
+            description: "Check storage account locations, including the replica"
+            pass_criteria: "No storage outside Canadian regions, except where the department documented an exception"
         evidence_script: |
           #!/bin/bash
-          echo "=== PBMM-DATA-1 Canadian Data Residency (Azure) ==="
+          echo "=== PBMM-DATA-1 Data Location and Residency (Azure) ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Resource Locations ==="
           az resource list --query '[].{Name:name,Location:location,Type:type}' --output table
           echo ""
-          echo "=== Non-Canadian Resources ==="
+          echo "=== Resources Outside Canada ==="
           az resource list --query "[?location!='canadacentral' && location!='canadaeast'].{Name:name,Location:location}" --output table
+          echo ""
+          echo "NOTE: Compare the resources outside Canada with the department's direction on data residency."
+          echo "'global' resources need a look at where they keep data."
       gcp:
         commands:
           - cmd: "gcloud storage buckets list --format='table(name,location)'"
             description: "List bucket locations"
-            pass_criteria: "All buckets in northamerica-northeast1 or northamerica-northeast2"
+            pass_criteria: "No buckets outside northamerica-northeast1 and northamerica-northeast2, except where the department documented an exception"
           - cmd: "gcloud compute instances list --format='table(name,zone)'"
             description: "List instance zones"
-            pass_criteria: "All instances in Canadian zones"
+            pass_criteria: "No instances outside Canadian zones, except where the department documented an exception"
 
   PBMM-AC-1:
     title: Access Control Policy and Procedures

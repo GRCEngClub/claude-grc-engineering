@@ -510,16 +510,16 @@ Step 3: Item not on USML or CCL
 **EAR Workloads**:
 
 1. **AWS Commercial** (with controls)
-   - FIPS 140-2 encryption via KMS
+   - FIPS-validated keys in KMS, if you rely on the 734.18 carve-out
    - WAF for geo-blocking
    - Denied party screening in provisioning
 
 2. **Azure Commercial** (with controls)
-   - FIPS 140-2 Key Vault
+   - FIPS-validated keys in Key Vault, if you rely on the carve-out
    - Front Door for geo-filtering
 
 3. **GCP Commercial** (with controls)
-   - FIPS 140-2 Cloud KMS
+   - FIPS-validated keys in Cloud KMS, if you rely on the carve-out
    - Cloud Armor for geo-blocking
 
 ### Common Implementation Challenges
