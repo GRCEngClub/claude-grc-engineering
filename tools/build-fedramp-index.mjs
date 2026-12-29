@@ -26,6 +26,10 @@ const ENGINEER = 'plugins/personas/engineer/config/frameworks/fedramp';
 const BASELINE = 'CR26';
 const FORCES = ['MUST', 'MUST NOT', 'SHOULD', 'SHOULD NOT', 'MAY'];
 
+// How the items of a Security Decision Record start. An item that starts in
+// another way may be a reworded requirement.
+const RECORD_ITEMS = /^(Explanation of how the rule is implemented|Any time a supporting document is referenced|Verification that|Validation that|Independent verification|Independent validation|Any responses or clarifications|Rule-specific artifacts)\b/;
+
 const timeframe = node => (node?.timeframe_num !== undefined ? { num: node.timeframe_num, type: node.timeframe_type } : null);
 
 // One entry per rule, with everything that varies by class worked out. A field
@@ -135,7 +139,8 @@ export function buildIndex(dataset) {
 
   const contents = perClass('SDR-CSO-FRR', entry => {
     const items = entry.following_information.join('\n');
-    if (!/^Explanation of how the rule is implemented/m.test(items)) throw new Error('SDR-CSO-FRR is worded differently; the index builder needs updating.');
+    const unknown = entry.following_information.find(item => !RECORD_ITEMS.test(item));
+    if (unknown || !/^Explanation of how the rule is implemented/m.test(items)) throw new Error(`SDR-CSO-FRR is worded differently; the index builder needs updating: ${unknown ?? 'no explanation is asked for'}`);
     return ['implementation', ...(/^Validation that/m.test(items) ? ['validation'] : []), ...(/^Independent validation/m.test(items) ? ['assessment'] : [])];
   });
 
@@ -207,6 +212,16 @@ export function refreshKsiConfig(text, dataset, index) {
   const count = (c, value) => indicators.filter(ksi => ksi[`class_${c}`] === value).length;
   const summary = ['a', 'b', 'c'].map(c => `  ${c}: { required: ${count(c, 'required')}, optional: ${count(c, 'optional')}${c === 'a' ? `, choose: ${classA.choose}, source_rule: ${classA.rule}` : ''} }\n`);
   out = replaceOnce(out, /^class_summary:\n(?: {2}.*\n)+/m, `class_summary:\n${summary.join('')}`, 'class_summary');
+
+  out = replaceOnce(out, /^ {2}\d+ themes and \d+ indicators\./m, `  ${index.themes.length} themes and ${indicators.length} indicators.`, 'the number of themes and indicators');
+  const categories = index.themes.map(theme => `  ${theme.id}:
+    id: KSI-${theme.id}
+    name: ${JSON.stringify(theme.name)}
+    description: ${JSON.stringify(`Indicators: ${theme.indicators.map(ksi => ksi.name).join('; ')}`)}
+    indicator_count: ${theme.indicators.length}
+    status: ${theme.status}
+`);
+  out = replaceOnce(out, /^categories:\n(?: {2}.*\n)+/m, `categories:\n${categories.join('')}`, 'categories');
 
   for (const ksi of indicators) {
     const source = dataset.KSI[ksi.id.split('-')[1]].indicators[ksi.id];

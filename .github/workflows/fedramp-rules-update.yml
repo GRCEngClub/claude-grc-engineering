@@ -27,11 +27,22 @@ jobs:
           node-version: '22'
       - name: Refresh from FedRAMP's published dataset
         run: node tools/build-fedramp-index.mjs
+      - name: Look for a branch with this release
+        id: release
+        run: |
+          version=$(node -p "require('./plugins/frameworks/fedramp-20x/data/cr26-index.json').version")
+          [[ "$version" =~ ^[A-Za-z0-9.]+$ ]]
+          existing=$(git ls-remote origin "refs/heads/bot/fedramp-rules-$version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "exists=${existing:+true}" >> "$GITHUB_OUTPUT"
+      # The next step replaces its branch, and reviewers add commits to it. So each
+      # release gets its own branch, and one that exists is left alone.
       - name: Open PR if changed
+        if: steps.release.outputs.exists != 'true'
         uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
         with:
-          commit-message: 'feat(fedramp-20x): update to the latest FedRAMP rules release'
-          title: 'feat(fedramp-20x): update to the latest FedRAMP rules release'
+          commit-message: 'feat(fedramp-20x): move to FedRAMP rules release ${{ steps.release.outputs.version }}'
+          title: 'feat(fedramp-20x): move to FedRAMP rules release ${{ steps.release.outputs.version }}'
           body: |
             FedRAMP published a new release of its Consolidated Rules. This refreshes the index `fedramp-20x` bundles and the FedRAMP fields in the `engineer` plugin.
 
@@ -41,5 +52,7 @@ jobs:
             - Read [FedRAMP's changelog](https://www.fedramp.gov/2026/changelog/) and check the `fedramp-20x` skills against it.
             - Run `npm run test:unit`. It fails when a skill states a count or release that no longer matches the data.
             - Add a `CHANGELOG.md` entry.
-          branch: bot/fedramp-rules
+
+            You can push commits to this branch. The workflow does not touch it again. A later release gets a pull request of its own.
+          branch: bot/fedramp-rules-${{ steps.release.outputs.version }}
           delete-branch: true

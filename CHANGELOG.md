@@ -8,7 +8,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
 - **Script tests.** `npm run test:unit` runs the plugin scripts as real processes in a sandbox with stubbed CLIs and network, and CI runs it on every pull request. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#writing-tests) shows how to add one (#313).
-- **FedRAMP rule updates arrive as pull requests.** A weekly workflow runs `tools/build-fedramp-index.mjs`, which now also refreshes the FedRAMP fields in the `engineer` plugin, and opens a PR when FedRAMP has published a release. The tool stops, instead of writing a wrong index, when the dataset has a shape it does not know.
+- **FedRAMP rule updates arrive as pull requests.** A weekly workflow runs `tools/build-fedramp-index.mjs`, which now also refreshes the FedRAMP fields in the `engineer` plugin, and opens a PR when FedRAMP has published a release. Each release gets its own branch, so a later run never overwrites what a reviewer changed. The tool stops, instead of writing a wrong index, when the dataset has a shape it does not know.
 
 ### Changed
 

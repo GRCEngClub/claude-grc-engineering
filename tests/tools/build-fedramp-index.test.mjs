@@ -91,6 +91,7 @@ for (const [name, change, message] of [
   ['an unknown KSI force', d => { d.KSI.IAM.indicators['KSI-IAM-AAA'].force = 'SHOULD'; }, /KSI-IAM-AAA has force "SHOULD"/],
   ['a Class A count that does not add up', d => { d.KSI.IAM.indicators['KSI-IAM-BBB'] = ksi('Second', 'MUST'); }, /does not match the 2 KSIs marked MUST/],
   ['a deadline that starts to vary by class', d => { const r = d.FRR.VER.data.all.TFR['VER-TFR-MAV']; delete r.timeframe_num; r.varies_by_class = { b: { timeframe_num: 192 } }; }, /no longer has one timeframe/],
+  ['a reworded decision record item', d => { d.FRR.SDR.data.all.CSO['SDR-CSO-FRR'].varies_by_class.c.following_information[1] = 'Proof that it works.'; }, /worded differently.*Proof that it works/],
   ['one class with its own deadline', d => { d.FRR.VER.data.all.TFR['VER-TFR-MAV'].varies_by_class = { d: { timeframe_num: 90 } }; }, /VER-TFR-MAV no longer has one timeframe/],
   ['one class with its own unit', d => { d.FRR.VER.data.all.TFR['VER-TFR-MHR'].varies_by_class.a.timeframe_type = 'weeks'; }, /VER-TFR-MHR no longer has one timeframe/],
 ]) {
@@ -105,6 +106,17 @@ reference:
 
 class_summary:
   a: { required: 9, optional: 9 }
+
+description: >
+  9 themes and 99 indicators. Ours.
+
+categories:
+  IAM:
+    id: KSI-IAM
+    name: "Old theme"
+    description: "Indicators: Old name; Second"
+    indicator_count: 9
+    status: draft
 
 controls:
   KSI-IAM-AAA:
@@ -144,6 +156,11 @@ test('refreshing the engineer KSI file changes FedRAMP\'s fields and nothing els
     '  a: { required: 1, optional: 1, choose: 1, source_rule: FRC-CLA-KSI }',
     '  b: { required: 1, optional: 1 }',
     '  c: { required: 2, optional: 0 }',
+    '  1 themes and 2 indicators. Ours.',
+    '    name: "Identity"',
+    '    description: "Indicators: Costs $1 \\"now\\"; Second"',
+    '    indicator_count: 2',
+    '    status: stable',
     '    title: "Costs $1 \\"now\\""',
     '    description: "First happens."',
     '    nist_mapping: [AC-2, AC-2(13)]',
