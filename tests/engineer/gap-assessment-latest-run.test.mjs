@@ -1,7 +1,6 @@
-// Unit tests for latestRunPerResource in gap-assessment.js (npm run test:gap-assessment)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latestRunPerResource } from '../plugins/personas/engineer/scripts/gap-assessment.js';
+import { latestRunPerResource } from '../../plugins/personas/engineer/scripts/gap-assessment.js';
 
 const doc = (source, id, runId, at, status = 'pass') => ({
   source, run_id: runId, collected_at: at,

@@ -349,7 +349,11 @@ export async function buildReport({ runId, frameworks, sources, findings, scf, l
     const control = entry.control;
     const expansions = expansionCache.get(scfId) || new Map();
     const worstStatus = worstOf(entry.evaluations.map(e => e.evaluation.status));
-    const worstSeverity = worstSeverityOf(entry.evaluations.map(e => e.evaluation.severity).filter(Boolean));
+    // A failing control is as severe as its worst failure; a check that passed or
+    // could not tell must not move it to another tier.
+    const worstSeverity = worstSeverityOf(entry.evaluations
+      .filter(e => worstStatus !== 'fail' || e.evaluation.status === 'fail')
+      .map(e => e.evaluation.severity).filter(Boolean));
 
     const perFrameworkControlIds = {};
     let anyMapped = false;
@@ -442,6 +446,7 @@ export async function buildReport({ runId, frameworks, sources, findings, scf, l
     load_errors: loadErrors,
     stats: frameworkStats,
     tiers: { tier1, tier2, tier3, passes, inconclusive },
+    evaluated_scf_controls: [...tier1, ...tier2, ...tier3, ...passes, ...inconclusive].map(t => t.scf_id).sort(),
     totals: {
       scf_controls_hit: scfHits.size,
       tier1_blockers: tier1.length,
@@ -489,6 +494,11 @@ function worstSeverityOf(sevs) {
   return worst;
 }
 
+// One resource can fail several checks that map to the same control.
+function failingResourceCount(item) {
+  return new Set(item.failing_resources.map(fr => JSON.stringify([fr.source, fr.resource_type, fr.resource_id]))).size;
+}
+
 export function renderGithubIssuePreview(r) {
   return {
     notice: 'Preview only. Review sensitive data and mappings before manually creating issues; no issues have been created.',
@@ -514,7 +524,7 @@ export function renderHtml(r) {
   const e = escapeHtml;
   const coverage = r.stats.map(s => `<tr><td>${e(s.framework)}</td><td>${e(s.evaluated)}/${e(s.total_controls)} (${e(s.coverage_pct)}%)<br><progress max="100" value="${Math.max(0, Math.min(100, Number(s.coverage_pct) || 0))}"></progress></td><td>${e(s.passing)}</td><td>${e(s.failing)}</td><td>${e(s.inconclusive)}</td></tr>`).join('');
   const tiers = ['tier1', 'tier2', 'tier3'].map((key, i) => {
-    const rows = r.tiers[key].map(t => `<tr><td>${e(t.scf_id)}</td><td>${e(t.title)}</td><td>${e(t.severity)}</td><td>${e(t.failing_resources.length)}</td><td>${e(r.frameworks.map(f => `${f}: ${(t.frameworks[f] || []).join(', ')}`).join('; '))}</td></tr>`).join('');
+    const rows = r.tiers[key].map(t => `<tr><td>${e(t.scf_id)}</td><td>${e(t.title)}</td><td>${e(t.severity)}</td><td>${e(failingResourceCount(t))}</td><td>${e(r.frameworks.map(f => `${f}: ${(t.frameworks[f] || []).join(', ')}`).join('; '))}</td></tr>`).join('');
     return `<h2>Tier ${i + 1} (${r.tiers[key].length})</h2><table><thead><tr><th>SCF</th><th>Title</th><th>Severity</th><th>Failing resources</th><th>Framework controls</th></tr></thead><tbody>${rows}</tbody></table>`;
   }).join('');
   const details = ['tier1', 'tier2', 'tier3'].flatMap(key => r.tiers[key]).map(t => `<h3>${e(t.scf_id)} — ${e(t.title)}</h3><ul>${t.failing_resources.map(fr => `<li>${e(fr.source)}:${e(fr.resource_type)}:${e(fr.resource_id)} — ${e(fr.message)}<br>Remediation: ${e(fr.remediation?.ref)}; automation: ${e(fr.remediation?.automation)}; effort hours: ${e(fr.remediation?.effort_hours)}</li>`).join('')}</ul>`).join('');
@@ -570,7 +580,7 @@ function renderMarkdown(r) {
     out.push('|---|---|---|---|---:|---|');
     for (const t of r.tiers.tier1) {
       const fwList = r.frameworks.map(fw => (t.frameworks[fw] || []).join('|')).filter(Boolean).join('; ');
-      out.push(`| ${t.scf_id} | ${escapeMd(t.title)} | ${t.family} | ${t.severity} | ${t.failing_resources.length} | ${escapeMd(fwList)} |`);
+      out.push(`| ${t.scf_id} | ${escapeMd(t.title)} | ${t.family} | ${t.severity} | ${failingResourceCount(t)} | ${escapeMd(fwList)} |`);
     }
   }
   out.push('');
@@ -580,7 +590,8 @@ function renderMarkdown(r) {
   if (!r.tiers.tier2.length) out.push('_None._');
   else {
     for (const t of r.tiers.tier2) {
-      out.push(`- **${t.scf_id}** ${escapeMd(t.title)} — ${t.failing_resources.length} failing resources`);
+      const count = failingResourceCount(t);
+      out.push(`- **${t.scf_id}** ${escapeMd(t.title)} — ${count} failing resource${count === 1 ? '' : 's'}`);
     }
   }
   out.push('');
@@ -671,9 +682,20 @@ function severityToSarifLevel(sev) {
 }
 
 function toOscalAssessmentResults(r) {
+  // OSCAL arrays hold at least one item, so a clean run leaves `findings` out.
+  const findings = [...r.tiers.tier1, ...r.tiers.tier2, ...r.tiers.tier3].map(t => ({
+    uuid: crypto.randomUUID(),
+    title: t.title,
+    description: t.failing_resources.map(fr => `${fr.source}:${fr.resource_id} — ${fr.message}`).join('\n'),
+    target: {
+      type: 'statement-id',
+      'target-id': t.scf_id,
+      status: { state: 'not-satisfied' }
+    }
+  }));
   return {
     'assessment-results': {
-      uuid: r.runId,
+      uuid: crypto.randomUUID(),
       metadata: {
         title: `Gap Assessment — ${r.generated_at.slice(0, 10)}`,
         'last-modified': r.generated_at,
@@ -682,21 +704,19 @@ function toOscalAssessmentResults(r) {
       },
       'import-ap': { href: '' },
       results: [{
-        uuid: r.runId,
+        uuid: crypto.randomUUID(),
         title: `Gap Assessment ${r.runId}`,
         description: `Frameworks: ${r.frameworks.join(', ')}`,
         start: r.generated_at,
-        findings: [...r.tiers.tier1, ...r.tiers.tier2, ...r.tiers.tier3].map(t => ({
-          uuid: `${r.runId}-${t.scf_id}`,
-          title: t.title,
-          description: t.failing_resources.map(fr => `${fr.source}:${fr.resource_id} — ${fr.message}`).join('\n'),
-          'related-observations': [],
-          target: {
-            type: 'statement-id',
-            'target-id': t.scf_id,
-            status: { state: 'not-satisfied' }
-          }
-        }))
+        'reviewed-controls': {
+          'control-selections': [{
+            description: 'SCF controls with at least one connector observation in this run.',
+            ...(r.evaluated_scf_controls.length
+              ? { 'include-controls': r.evaluated_scf_controls.map(id => ({ 'control-id': id })) }
+              : {})
+          }]
+        },
+        ...(findings.length ? { findings } : {})
       }]
     }
   };
