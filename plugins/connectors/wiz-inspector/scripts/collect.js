@@ -61,6 +61,9 @@ const QUERIES = {
   }`
 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   let config;
@@ -93,12 +96,15 @@ async function main(argv) {
   const token = await getToken(authUrl, clientId, clientSecret, fixtureDir);
 
   const filterBy = projectId ? { project: [projectId] } : undefined;
+  // Inventory first: "no open findings" only means something where Wiz sees resources.
+  await collectInventory(apiUrl, token, limit, filterBy, ctx, findings, errors);
   await collectConfigurationFindings(apiUrl, token, limit, filterBy, ctx, findings, errors);
   await collectIssues(apiUrl, token, limit, filterBy, ctx, findings, errors);
   await collectVulnerabilities(apiUrl, token, limit, filterBy, ctx, findings, errors);
-  await collectInventory(apiUrl, token, limit, filterBy, ctx, findings, errors);
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2));
   const manifest = summarize(findings, {
@@ -116,7 +122,7 @@ async function main(argv) {
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   else if (args.output !== 'silent') {
-    process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${manifest.counters.fail} failing.\n`);
+    process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${manifest.counters.fail} failing, ${manifest.counters.inconclusive} inconclusive.\n`);
     if (errors.length) process.stdout.write(`(${errors.length} partial errors)\n`);
   }
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
@@ -126,7 +132,7 @@ async function collectConfigurationFindings(apiUrl, token, limit, filterBy, ctx,
   const res = await collectConnection(apiUrl, token, 'configurationFindings', QUERIES.configurationFindings, limit, filterBy, ctx);
   if (!res.ok) return recordError('configurationFindings', 'CFG-01', res.error, ctx, findings, errors);
   if (res.truncated) recordTruncation('configurationFindings', 'CFG-01', res, ctx, findings, errors);
-  else if (res.rows.length === 0) findings.push(tenant(ctx, [pass('CFG-01', 'Wiz returned no open configuration findings for the inspected scope.')], { configurationFindings: [] }, { pages: res.pages, resource_count: 0 }));
+  else if (res.rows.length === 0) findings.push(tenant(ctx, [noneOpen('CFG-01', 'configuration findings', ctx)], { configurationFindings: [] }, { pages: res.pages, resource_count: 0 }));
   for (const row of res.rows) findings.push(wizFinding(ctx, 'wiz_configuration_finding', row.id, row, [openRiskEval(mapControl(row, 'CFG-01'), row, 'configuration finding', 'wiz_configuration_finding')], { pages: res.pages }));
 }
 
@@ -134,7 +140,7 @@ async function collectIssues(apiUrl, token, limit, filterBy, ctx, findings, erro
   const res = await collectConnection(apiUrl, token, 'issues', QUERIES.issues, limit, filterBy, ctx);
   if (!res.ok) return recordError('issues', 'RSK-01', res.error, ctx, findings, errors);
   if (res.truncated) recordTruncation('issues', 'RSK-01', res, ctx, findings, errors);
-  else if (res.rows.length === 0) findings.push(tenant(ctx, [pass('RSK-01', 'Wiz returned no open issues for the inspected scope.')], { issues: [] }, { pages: res.pages, resource_count: 0 }));
+  else if (res.rows.length === 0) findings.push(tenant(ctx, [noneOpen('RSK-01', 'issues', ctx)], { issues: [] }, { pages: res.pages, resource_count: 0 }));
   for (const row of res.rows) findings.push(wizFinding(ctx, 'wiz_issue', row.id, row, [openRiskEval(mapControl(row, 'RSK-01'), row, 'issue', 'wiz_issue')], { pages: res.pages }));
 }
 
@@ -142,7 +148,7 @@ async function collectVulnerabilities(apiUrl, token, limit, filterBy, ctx, findi
   const res = await collectConnection(apiUrl, token, 'vulnerabilities', QUERIES.vulnerabilities, limit, filterBy, ctx);
   if (!res.ok) return recordError('vulnerabilities', 'VPM-02', res.error, ctx, findings, errors);
   if (res.truncated) recordTruncation('vulnerabilities', 'VPM-02', res, ctx, findings, errors);
-  else if (res.rows.length === 0) findings.push(tenant(ctx, [pass('VPM-02', 'Wiz returned no open vulnerabilities for the inspected scope.')], { vulnerabilities: [] }, { pages: res.pages, resource_count: 0 }));
+  else if (res.rows.length === 0) findings.push(tenant(ctx, [noneOpen('VPM-02', 'vulnerabilities', ctx)], { vulnerabilities: [] }, { pages: res.pages, resource_count: 0 }));
   for (const row of res.rows) findings.push(wizFinding(ctx, 'wiz_vulnerability', row.id, row, [openRiskEval(mapControl(row, 'VPM-02'), row, 'vulnerability', 'wiz_vulnerability')], { pages: res.pages }));
 }
 
@@ -151,9 +157,17 @@ async function collectInventory(apiUrl, token, limit, filterBy, ctx, findings, e
   if (!res.ok) return recordError('cloudResources', 'AST-01', res.error, ctx, findings, errors);
   const evals = res.truncated
     ? [inconclusive('AST-01', `Wiz cloud resource inventory pagination stopped after ${res.pages} page(s) without exhausting results; the ${res.rows.length} collected resource(s) are a partial inventory.`)]
-    : res.rows.length ? [pass('AST-01', `Wiz returned cloud resource inventory for ${res.rows.length} resource(s).`)] : [inconclusive('AST-01', 'Wiz cloud resource inventory query returned no resources for the inspected scope.')];
+    : res.rows.length ? [inconclusive('AST-01', `Wiz returned cloud resource inventory for ${res.rows.length} resource(s). Check that every cloud account in scope is connected to Wiz.`)] : [inconclusive('AST-01', 'Wiz cloud resource inventory query returned no resources for the inspected scope.')];
+  ctx.seesResources = res.rows.length > 0;
   if (res.truncated) errors.push({ endpoint: 'cloudResources', error: `pagination truncated after ${res.pages} page(s)` });
   findings.push(tenant(ctx, evals, { cloudResources: res.rows }, { pages: res.pages, resource_count: res.rows.length, truncated: res.truncated }));
+}
+
+// An empty list from a scope without resources, such as a mistyped project ID, proves nothing.
+function noneOpen(controlId, label, ctx) {
+  return ctx.seesResources
+    ? pass(controlId, `Wiz returned no open ${label} for the inspected scope.`)
+    : inconclusive(controlId, `Wiz returned no open ${label}, but no cloud resources for this scope either. Check the project ID and that the service account may read the inventory.`);
 }
 
 function recordTruncation(endpoint, controlId, res, ctx, findings, errors) {
@@ -175,11 +189,12 @@ async function collectConnection(apiUrl, token, endpoint, query, limit, filterBy
     const res = await gql(apiUrl, token, query, variables, endpoint, pages + 1, ctx.fixtureDir);
     if (!res.ok) return { ok: false, rows, pages, error: res.error };
     const connection = res.raw?.[endpoint];
+    if (!nodes(connection)) return { ok: false, rows, pages, error: `Wiz returned no ${endpoint} list` };
     rows.push(...nodes(connection));
     pages++;
     const pageInfo = connection?.pageInfo || {};
     after = pageInfo.hasNextPage ? pageInfo.endCursor : null;
-    if (after && seenCursors.has(after)) {
+    if (pageInfo.hasNextPage && (!after || seenCursors.has(after))) {
       truncated = true;
       break;
     }
@@ -218,7 +233,9 @@ function openRiskEval(controlId, row, label, remediationRef) {
     control_id: controlId,
     status,
     severity,
-    message: `Wiz ${label} '${title}' is open with severity ${row.severity || 'unknown'}.`,
+    message: status === 'fail'
+      ? `Wiz ${label} '${title}' is open with severity ${row.severity || 'unknown'}.`
+      : `Wiz ${label} '${title}' has status ${row.status || row.result || 'unknown'}.`,
     remediation: { summary: `Remediate or accept the Wiz ${label} in accordance with cloud risk management procedures.`, ref: `engineer://generate-implementation/${remediationRef}`, effort_hours: severity === 'critical' ? 4 : 2, automation: 'manual' }
   };
 }
@@ -230,7 +247,8 @@ async function getToken(authUrl, clientId, clientSecret, fixtureDir) {
     return raw.access_token;
   }
   const body = new URLSearchParams({ grant_type: 'client_credentials', audience: 'wiz-api', client_id: clientId, client_secret: clientSecret });
-  const r = await fetch(authUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
+  const r = await fetch(authUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body })
+    .catch(err => fail(1, `could not reach ${authUrl}: ${err.cause?.message || err.message}`));
   const raw = await r.json().catch(() => ({}));
   if (!r.ok || !raw.access_token) fail(EXIT.AUTH, `Wiz token request failed: ${raw.error || raw.message || `http_${r.status}`}`);
   return raw.access_token;
@@ -324,13 +342,13 @@ function normalizeStatus(v) {
   const s = String(v || '').trim().toLowerCase().replace(/[_\s-]+/g, '_');
   if (['resolved', 'closed', 'fixed', 'passed', 'pass', 'ok', 'success', 'succeeded', 'completed'].includes(s)) return 'pass';
   if (['not_applicable', 'not_applicable_due_to_cloud_platform', 'irrelevant'].includes(s)) return 'not_applicable';
-  if (['unknown', 'indeterminate', 'inconclusive'].includes(s)) return 'inconclusive';
+  if (['', 'unknown', 'indeterminate', 'inconclusive', 'error', 'not_assessed'].includes(s)) return 'inconclusive';
   if (['skipped', 'ignored'].includes(s)) return 'skipped';
   return 'fail';
 }
 
 function uriFor(type, id, fallback) { return id && id !== fallback ? `wiz://${type.replace(/^wiz_/, '').replaceAll('_', '-')}/${id}` : fallback; }
-function nodes(v) { return Array.isArray(v?.nodes) ? v.nodes : Array.isArray(v) ? v : []; }
+function nodes(v) { return Array.isArray(v?.nodes) ? v.nodes : Array.isArray(v) ? v : null; }
 function mapSeverity(v, defaultSeverity = 'medium') {
   const s = String(v || '').trim().toLowerCase();
   if (s === 'informational' || s === 'none') return 'info';

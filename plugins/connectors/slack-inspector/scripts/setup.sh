@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/slack-inspector.yaml"
@@ -29,13 +31,14 @@ if [[ -z "$TOKEN" ]]; then
 [slack-inspector:setup] Missing Slack OAuth token.
 
 Pass --token=xoxb-... or set SLACK_TOKEN. Recommended scopes include:
-  team:read users:read admin.users.info:read admin.apps:read admin.conversations:read discovery:read
+  team:read users:read admin.apps:read admin.conversations:read discovery:read
 EOF
   exit 2
 fi
 
-AUTH_JSON=$(node - "$TOKEN" <<'NODE'
-const token = process.argv[2];
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_JSON=$(TOKEN="$TOKEN" node - <<'NODE'
+const token = process.env.TOKEN;
 const body = await fetch('https://slack.com/api/auth.test', {
   headers: { Authorization: `Bearer ${token}` }
 }).then(r => r.json()).catch(err => ({ ok: false, error: err.message }));
@@ -69,8 +72,8 @@ defaults:
 EOF
 
 CRED_FILE="$CONFIG_DIR/slack-inspector.token"
-umask 077
 printf '%s\n' "$TOKEN" > "$CRED_FILE"
+chmod 600 "$CRED_FILE"
 
 CACHE_DIR="$HOME/.cache/claude-grc/findings/slack-inspector"
 mkdir -p "$CACHE_DIR"

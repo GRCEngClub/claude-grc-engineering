@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "LOG-05",
+      "control_id": "MON-10",
       "status": "pass",
       "severity": "info",
       "message": "Splunk index 'main' retention is 90 day(s)."

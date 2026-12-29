@@ -8,7 +8,7 @@ description: "Configure slack-inspector for a Slack workspace"
 Configure `slack-inspector` for a Slack workspace.
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh" --token=xoxb-...
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/setup.sh" --token=xoxp-...
 ```
 
 The setup command is idempotent. Re-running it validates the active token with `auth.test` and rewrites the same connector config at:
@@ -19,13 +19,12 @@ The setup command is idempotent. Re-running it validates the active token with `
 
 ## Required token
 
-Use a Slack OAuth bot token with the least privilege scopes available for your plan. The collector can run with partial coverage and marks unavailable admin-only checks as `inconclusive`.
+Use a Slack OAuth token with the least privilege scopes available for your plan. Slack shows 2FA status and the `admin.*` data only to a user token (`xoxp-`) of an admin. A bot token (`xoxb-`) works too, but leaves those checks `inconclusive`.
 
 Recommended scopes:
 
 - `team:read`
 - `users:read`
-- `admin.users.info:read`
 - `admin.apps:read`
 - `admin.conversations:read`
 - `discovery:read`

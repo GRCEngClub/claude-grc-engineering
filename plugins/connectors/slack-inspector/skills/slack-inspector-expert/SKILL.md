@@ -18,12 +18,13 @@ Use this skill when reviewing output from `slack-inspector` or planning remediat
 
 Each run emits a workspace-level `slack_workspace` resource with SCF evaluations for:
 
-- `IAC-02`: MFA / 2FA evidence
-- `IAC-04`: SSO and session-duration evidence
-- `DCH-07`: message and file retention visibility
-- `TPM-03`: app approval workflow visibility
-- `DLP-01`: DLP or discovery visibility
-- `GOV-03`: workspace metadata inventory
+- `IAC-06`: 2FA of the account the token belongs to
+- `IAC-02`: SSO and session-duration evidence
+- `DCH-18`: message and file retention
+- `TPM-03`: app approval
+- `NET-17`: DLP or discovery
+
+All but `IAC-06` are always `inconclusive`, with what to check in the message.
 
 ## Coverage Limits
 
@@ -31,7 +32,7 @@ Slack exposes many workspace governance controls only through Enterprise Grid or
 
 - `missing_scope`, `not_allowed_token_type`, or `not_authed`: request an admin-approved token with the listed scope.
 - `feature_not_enabled` or `enterprise_required`: verify manually in Slack Enterprise Admin settings or document plan limitations.
-- `channel_not_found` on retention checks: configure a representative channel for retention policy sampling.
+- `channel_not_found` on retention checks: set `retention_channel_id` in the connector config to a channel the token can see.
 
 ## Review Guidance
 

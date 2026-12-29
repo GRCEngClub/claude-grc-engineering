@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 export class WritePathRejected extends Error {}
@@ -10,7 +11,8 @@ export async function resolveWritePathInside(rootDir, input) {
   const root = await realRoot(rootDir);
   await assertOwnerOnlyDirectory(root);
 
-  const resolved = await realpathAllowMissing(path.resolve(input));
+  // Shells leave the ~ in --write-to=~/... alone, so it arrives here unexpanded.
+  const resolved = await realpathAllowMissing(path.resolve(input.replace(/^~(?=\/|$)/, os.homedir())));
   if (!isInside(root, resolved)) {
     throw new WritePathRejected(`--write-to='${input}' is outside the permitted destination root (${root}). Writes are restricted to ${root} and its subdirectories.`);
   }

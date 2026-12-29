@@ -36,8 +36,9 @@ if [[ -z "$TOKEN" ]]; then
   exit 2
 fi
 
-AUTH_JSON=$(node - "$TOKEN" <<'NODE'
-const token = process.argv[2];
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_JSON=$(TOKEN="$TOKEN" node - <<'NODE'
+const token = process.env.TOKEN;
 const body = await fetch('https://slack.com/api/auth.test', {
   headers: { Authorization: `Bearer ${token}` }
 }).then(r => r.json()).catch(err => ({ ok: false, error: err.message }));

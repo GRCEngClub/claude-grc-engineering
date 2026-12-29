@@ -20,6 +20,9 @@ const SOURCE_VERSION = '0.1.0';
 
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, RATE_LIMITED: 3, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -38,6 +41,8 @@ async function main(argv) {
   if (!subscriptionId) fail(EXIT.NOT_CONFIGURED, 'subscription_id missing. Re-run /azure-inspector:setup.');
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const runId = makeRunId();
   const startedAt = Date.now();
   log(`subscription=${subscriptionId} services=${services.join(',')}`);
@@ -86,7 +91,7 @@ async function main(argv) {
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failSev.critical || 0} critical, ${failSev.high || 0} high, ${failSev.medium || 0} medium).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failSev.critical || 0} critical, ${failSev.high || 0} high, ${failSev.medium || 0} medium), ${counters.inconclusive || 0} inconclusive.`;
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   else if (args.output !== 'silent') {
     process.stdout.write(summary + '\n');
@@ -108,26 +113,34 @@ const serviceHandlers = {
     const evaluations = [];
 
     try {
-      const defaults = await azJson(['ad', 'user', 'list', '--filter', "userType eq 'Member' and accountEnabled eq true", '--query', '[0:25].{id:id,userPrincipalName:userPrincipalName}', '--output', 'json']);
-      evaluations.push(defaults.length > 0
-        ? { control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: 'Azure CLI cannot determine per-user MFA or Conditional Access posture from this read-only query. Verify Entra ID authentication methods and Conditional Access policies in Microsoft Graph or the portal.' }
-        : { control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: 'No Entra user data returned.' });
+      const policies = [];
+      for (let url = 'https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies'; url;) {
+        const page = await azJson(['rest', '--method', 'GET', '--url', url]);
+        policies.push(...(page.value || []));
+        url = page['@odata.nextLink'];
+      }
+      const enabled = policies.filter(p => String(p.state).toLowerCase() === 'enabled');
+      const candidates = enabled.filter(requiresMfaEverywhere);
+      const baseline = candidates.find(p => !exclusions(p).length) || candidates[0];
+      // Tenants without Conditional Access licenses can use security defaults instead.
+      const securityDefaults = !enabled.length
+        && (await azJson(['rest', '--method', 'GET', '--url', 'https://graph.microsoft.com/v1.0/policies/identitySecurityDefaultsEnforcementPolicy'])).isEnabled;
+      const excluded = baseline ? exclusions(baseline) : [];
+      evaluations.push(baseline
+        ? excluded.length
+          ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'low', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps except ${excluded.join(', ')}. Check in Entra ID that these are only emergency access accounts, or that another policy covers them.` }
+          : { control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps, without exclusions.` }
+        : enabled.length
+          ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: `${enabled.length} Conditional Access polic${enabled.length === 1 ? 'y is' : 'ies are'} enabled, but none requires MFA for all users and all apps without further conditions. Check in Entra ID that together they cover every sign-in.` }
+          : securityDefaults
+            ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: 'Security defaults are on: administrators need MFA at every sign-in, other users only when Microsoft sees a risk. Check that this meets your requirements, or use Conditional Access.' }
+            : {
+              control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'high',
+              message: 'No enabled Conditional Access policies were found, and security defaults are off.',
+              remediation: { summary: 'Create baseline Conditional Access policies for MFA, risky sign-ins, admin roles, and legacy authentication blocking.', ref: 'engineer://generate-implementation/conditional_access/azure', effort_hours: 3, automation: 'semi_automated' }
+            });
     } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: `Could not query Entra users: ${err.message}` });
-    }
-
-    try {
-      const policies = await azJson(['rest', '--method', 'GET', '--url', 'https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies']);
-      const enabled = (policies.value || []).filter(p => String(p.state).toLowerCase() === 'enabled');
-      evaluations.push(enabled.length
-        ? { control_framework: 'SCF', control_id: 'IAC-04', status: 'pass', severity: 'info', message: `${enabled.length} enabled Conditional Access polic${enabled.length === 1 ? 'y' : 'ies'} found.` }
-        : {
-            control_framework: 'SCF', control_id: 'IAC-04', status: 'fail', severity: 'high',
-            message: 'No enabled Conditional Access policies were found.',
-            remediation: { summary: 'Create baseline Conditional Access policies for MFA, risky sign-ins, admin roles, and legacy authentication blocking.', ref: 'engineer://generate-implementation/conditional_access/azure', effort_hours: 3, automation: 'semi_automated' }
-          });
-    } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-04', status: 'inconclusive', severity: 'medium', message: `Could not query Conditional Access policies through Microsoft Graph: ${err.message}` });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: `Could not query Conditional Access policies or security defaults through Microsoft Graph: ${err.message}` });
     }
 
     return [buildDoc(ctx, resource, evaluations)];
@@ -143,27 +156,29 @@ const serviceHandlers = {
     }
     return accounts.map(a => {
       const evaluations = [];
-      const encrypted = a.encryption?.services?.blob?.enabled !== false && a.encryption?.services?.file?.enabled !== false;
-      evaluations.push(encrypted
-        ? { control_framework: 'SCF', control_id: 'CRY-05', status: 'pass', severity: 'info' }
-        : {
+      const encryption = [a.encryption?.services?.blob?.enabled, a.encryption?.services?.file?.enabled].filter(v => v != null);
+      evaluations.push(encryption.includes(false)
+        ? {
             control_framework: 'SCF', control_id: 'CRY-05', status: 'fail', severity: 'high',
             message: 'Blob or file service encryption is disabled for this storage account.',
             remediation: { summary: 'Enable Azure Storage service encryption for blob and file services.', ref: 'engineer://generate-implementation/storage_encryption/azure', effort_hours: 0.5, automation: 'auto_fixable' }
-          });
+          }
+        : encryption.length
+          ? { control_framework: 'SCF', control_id: 'CRY-05', status: 'pass', severity: 'info' }
+          : { control_framework: 'SCF', control_id: 'CRY-05', status: 'inconclusive', severity: 'medium', message: 'Azure reported no blob or file encryption state for this storage account. Check it with az storage account show.' });
 
       evaluations.push(a.allowBlobPublicAccess === false
-        ? { control_framework: 'SCF', control_id: 'DCH-01.2', status: 'pass', severity: 'info' }
+        ? { control_framework: 'SCF', control_id: 'IAC-20', status: 'pass', severity: 'info' }
         : {
-            control_framework: 'SCF', control_id: 'DCH-01.2', status: 'fail', severity: 'critical',
+            control_framework: 'SCF', control_id: 'IAC-20', status: 'fail', severity: 'critical',
             message: 'Blob public access is allowed at the storage account level.',
             remediation: { summary: 'Set allowBlobPublicAccess=false and review container ACLs.', ref: 'engineer://generate-implementation/storage_public_access/azure', effort_hours: 0.25, automation: 'auto_fixable' }
           });
 
       evaluations.push(a.minimumTlsVersion && a.minimumTlsVersion !== 'TLS1_0' && a.minimumTlsVersion !== 'TLS1_1'
-        ? { control_framework: 'SCF', control_id: 'CRY-06', status: 'pass', severity: 'info' }
+        ? { control_framework: 'SCF', control_id: 'CRY-03', status: 'pass', severity: 'info' }
         : {
-            control_framework: 'SCF', control_id: 'CRY-06', status: 'fail', severity: 'medium',
+            control_framework: 'SCF', control_id: 'CRY-03', status: 'fail', severity: 'medium',
             message: `Minimum TLS version is ${a.minimumTlsVersion || 'unset'}.`,
             remediation: { summary: 'Set the storage account minimum TLS version to TLS1_2 or later.', ref: 'engineer://generate-implementation/storage_tls/azure', effort_hours: 0.25, automation: 'auto_fixable' }
           });
@@ -180,58 +195,77 @@ const serviceHandlers = {
   },
 
   async keyvault(ctx, log) {
-    const vaults = await azJson(['keyvault', 'list', '--subscription', ctx.subscriptionId, '--output', 'json']);
+    const vaults = await azJson(['keyvault', 'list', '--resource-type', 'vault', '--subscription', ctx.subscriptionId, '--output', 'json']);
     log(`keyvault: ${vaults.length} vaults`);
     if (!vaults.length) {
       return [buildDoc(ctx, { type: 'azure_keyvault_subscription', id: ctx.subscriptionId, account_id: ctx.subscriptionId }, [
         { control_framework: 'SCF', control_id: 'BCD-11', status: 'not_applicable', severity: 'info', message: 'No Key Vaults found in subscription.' },
-        { control_framework: 'SCF', control_id: 'IAC-07.2', status: 'not_applicable', severity: 'info', message: 'No Key Vaults found in subscription.' }
+        { control_framework: 'SCF', control_id: 'IAC-08', status: 'not_applicable', severity: 'info', message: 'No Key Vaults found in subscription.' }
       ])];
     }
-    return vaults.map(v => {
-      const evaluations = [];
-      const softDelete = v.properties?.enableSoftDelete !== false;
-      evaluations.push(softDelete
-        ? { control_framework: 'SCF', control_id: 'BCD-11', status: 'pass', severity: 'info' }
-        : {
-            control_framework: 'SCF', control_id: 'BCD-11', status: 'fail', severity: 'high',
-            message: 'Key Vault soft delete is disabled.',
-            remediation: { summary: 'Enable soft delete and purge protection for production Key Vaults.', ref: 'engineer://generate-implementation/keyvault_recovery/azure', effort_hours: 0.5, automation: 'auto_fixable' }
-          });
-      evaluations.push(v.properties?.enablePurgeProtection
-        ? { control_framework: 'SCF', control_id: 'BCD-11', status: 'pass', severity: 'info', message: 'Purge protection is enabled.' }
-        : {
-            control_framework: 'SCF', control_id: 'BCD-11', status: 'fail', severity: 'medium',
-            message: 'Key Vault purge protection is disabled.',
-            remediation: { summary: 'Enable purge protection where regulatory retention or ransomware recovery requirements apply.', ref: 'engineer://generate-implementation/keyvault_purge_protection/azure', effort_hours: 0.5, automation: 'semi_automated' }
-          });
-      evaluations.push(v.properties?.enableRbacAuthorization
-        ? { control_framework: 'SCF', control_id: 'IAC-07.2', status: 'pass', severity: 'info' }
-        : {
-            control_framework: 'SCF', control_id: 'IAC-07.2', status: 'fail', severity: 'medium',
-            message: 'Key Vault uses access policies instead of Azure RBAC authorization.',
-            remediation: { summary: 'Migrate Key Vault authorization to Azure RBAC and remove broad access policies.', ref: 'engineer://generate-implementation/keyvault_rbac/azure', effort_hours: 2, automation: 'semi_automated' }
-          });
-      return buildDoc(ctx, {
+    const findings = [];
+    for (const v of vaults) {
+      const resource = {
         type: 'azure_key_vault',
         id: v.name,
         uri: v.id,
         region: v.location || null,
         account_id: ctx.subscriptionId,
         tags: stringifyTags(v.tags)
-      }, evaluations);
-    });
+      };
+      // The list has names and tags only; the settings come from reading each vault.
+      let properties;
+      try {
+        const group = v.id.match(/\/resourceGroups\/([^/]+)\//i)[1];
+        ({ properties } = await azJson(['keyvault', 'show', '--name', v.name, '--resource-group', group, '--subscription', ctx.subscriptionId, '--output', 'json']));
+        if (!properties) throw new Error('the response has no properties');
+      } catch (err) {
+        findings.push(buildDoc(ctx, resource, ['BCD-11', 'IAC-08'].map(control_id => (
+          { control_framework: 'SCF', control_id, status: 'inconclusive', severity: 'medium', message: `Could not read the Key Vault's settings: ${err.message}` }))));
+        continue;
+      }
+
+      const evaluations = [];
+      evaluations.push(properties.enableSoftDelete === true
+        ? { control_framework: 'SCF', control_id: 'BCD-11', status: 'pass', severity: 'info', message: 'Soft delete is enabled.' }
+        : properties.enableSoftDelete == null
+          ? { control_framework: 'SCF', control_id: 'BCD-11', status: 'inconclusive', severity: 'medium', message: 'Azure reported no soft delete state for this Key Vault. Check it with az keyvault show.' }
+          : {
+              control_framework: 'SCF', control_id: 'BCD-11', status: 'fail', severity: 'high',
+              message: 'Key Vault soft delete is disabled.',
+              remediation: { summary: 'Enable soft delete and purge protection for production Key Vaults.', ref: 'engineer://generate-implementation/keyvault_recovery/azure', effort_hours: 0.5, automation: 'auto_fixable' }
+            });
+      evaluations.push(properties.enablePurgeProtection
+        ? { control_framework: 'SCF', control_id: 'BCD-11', status: 'pass', severity: 'info', message: 'Purge protection is enabled.' }
+        : {
+            control_framework: 'SCF', control_id: 'BCD-11', status: 'fail', severity: 'medium',
+            message: 'Key Vault purge protection is disabled.',
+            remediation: { summary: 'Enable purge protection where regulatory retention or ransomware recovery requirements apply.', ref: 'engineer://generate-implementation/keyvault_purge_protection/azure', effort_hours: 0.5, automation: 'semi_automated' }
+          });
+      evaluations.push(properties.enableRbacAuthorization
+        ? { control_framework: 'SCF', control_id: 'IAC-08', status: 'pass', severity: 'info' }
+        : {
+            control_framework: 'SCF', control_id: 'IAC-08', status: 'fail', severity: 'medium',
+            message: 'Key Vault uses access policies instead of Azure RBAC authorization.',
+            remediation: { summary: 'Migrate Key Vault authorization to Azure RBAC and remove broad access policies.', ref: 'engineer://generate-implementation/keyvault_rbac/azure', effort_hours: 2, automation: 'semi_automated' }
+          });
+      findings.push(buildDoc(ctx, resource, evaluations));
+    }
+    return findings;
   },
 
   async monitor(ctx) {
     const settings = await azJson(['monitor', 'diagnostic-settings', 'subscription', 'list', '--subscription', ctx.subscriptionId, '--output', 'json']);
     const values = settings.value || settings || [];
     const resource = { type: 'azure_subscription_monitor', id: ctx.subscriptionId, uri: `/subscriptions/${ctx.subscriptionId}`, region: null, account_id: ctx.subscriptionId };
-    const evaluations = [values.length
-      ? { control_framework: 'SCF', control_id: 'MON-02', status: 'pass', severity: 'info', message: `${values.length} subscription diagnostic setting(s) found.` }
+    const exporting = values.filter(s => (s.logs || []).some(l => l.enabled && (l.category === 'Administrative' || l.categoryGroup)));
+    const evaluations = [exporting.length
+      ? { control_framework: 'SCF', control_id: 'MON-02', status: 'pass', severity: 'info', message: `Administrative activity is exported by: ${exporting.map(s => s.name).join(', ')}.` }
       : {
           control_framework: 'SCF', control_id: 'MON-02', status: 'fail', severity: 'high',
-          message: 'No subscription diagnostic settings were found for activity log export.',
+          message: values.length
+            ? `None of the ${values.length} subscription diagnostic setting(s) exports the Administrative activity log category.`
+            : 'No subscription diagnostic settings were found for activity log export.',
           remediation: { summary: 'Create subscription diagnostic settings to export Activity Logs to Log Analytics, Event Hub, or Storage.', ref: 'engineer://generate-implementation/activity_log_export/azure', effort_hours: 1, automation: 'auto_fixable' }
         }];
     return [buildDoc(ctx, resource, evaluations)];
@@ -240,18 +274,58 @@ const serviceHandlers = {
   async defender(ctx) {
     const plans = await azJson(['security', 'pricing', 'list', '--subscription', ctx.subscriptionId, '--output', 'json']);
     const values = plans.value || plans || [];
-    const enabled = values.filter(p => String(p.pricingTier).toLowerCase() === 'standard');
+    // Foundational CSPM and Discovery cost nothing and protect no workload; deprecated plans have a replacement in the list.
+    const plansThatCount = values.filter(p => !p.deprecated && !['FoundationalCspm', 'Discovery'].includes(p.name));
+    const enabled = plansThatCount.filter(p => String(p.pricingTier).toLowerCase() === 'standard');
+    const free = plansThatCount.filter(p => !enabled.includes(p)).map(p => p.name);
     const resource = { type: 'azure_defender_for_cloud', id: ctx.subscriptionId, uri: `/subscriptions/${ctx.subscriptionId}/providers/Microsoft.Security/pricings`, region: null, account_id: ctx.subscriptionId };
-    const evaluations = [enabled.length
-      ? { control_framework: 'SCF', control_id: 'MON-01.2', status: 'pass', severity: 'info', message: `${enabled.length} Defender for Cloud plan(s) are Standard.` }
-      : {
+    const evaluations = [!enabled.length
+      ? {
           control_framework: 'SCF', control_id: 'MON-01.2', status: 'fail', severity: 'high',
           message: 'No Defender for Cloud plans are set to Standard.',
           remediation: { summary: 'Enable Microsoft Defender for Cloud Standard plans for regulated workload resource types.', ref: 'engineer://generate-implementation/defender_for_cloud/azure', effort_hours: 1, automation: 'semi_automated' }
-        }];
+        }
+      : free.length
+        ? { control_framework: 'SCF', control_id: 'MON-01.2', status: 'inconclusive', severity: 'medium', message: `Defender for Cloud is Standard for ${enabled.map(p => p.name).join(', ')} but Free for ${free.join(', ')}. Check whether the subscription uses those resource types.` }
+        : { control_framework: 'SCF', control_id: 'MON-01.2', status: 'pass', severity: 'info', message: `All ${enabled.length} Defender for Cloud plan(s) are Standard.` }];
     return [buildDoc(ctx, resource, evaluations)];
   }
 };
+
+const CLIENT_APP_TYPES = ['browser', 'mobileAppsAndDesktopClients', 'exchangeActiveSync', 'other'];
+
+// True only for a policy that asks every user for MFA in every app at every sign-in.
+function requiresMfaEverywhere(policy) {
+  const grant = policy.grantControls || {};
+  const conditions = policy.conditions || {};
+  const controls = [grant.builtInControls, grant.customAuthenticationFactors, grant.termsOfUse].flatMap(c => c || []);
+  // A custom strength can allow a password alone. Entra says whether a strength amounts to MFA.
+  if (grant.authenticationStrength) controls.push(grant.authenticationStrength.requirementsSatisfied === 'mfa' ? 'mfa' : 'authenticationStrength');
+  // With OR, any other control in the list can stand in for MFA.
+  const mfa = controls.includes('mfa') && (grant.operator !== 'OR' || controls.length === 1);
+  // A location or platform condition can also say "all of them".
+  const partly = (included, excluded, all) => !included?.includes(all) || Boolean(excluded?.length);
+  const { locations, platforms } = conditions;
+  const clientAppTypes = conditions.clientAppTypes || [];
+  const narrowed = ['devices', 'signInRiskLevels', 'userRiskLevels', 'insiderRiskLevels', 'authenticationFlows']
+    .some(k => conditions[k] && conditions[k].length !== 0)
+    || Boolean(locations && partly(locations.includeLocations, locations.excludeLocations, 'All'))
+    || Boolean(platforms && partly(platforms.includePlatforms, platforms.excludePlatforms, 'all'))
+    || conditions.applications?.applicationFilter?.mode === 'include';
+  return mfa && !narrowed
+    && Boolean(conditions.users?.includeUsers?.includes('All'))
+    && Boolean(conditions.applications?.includeApplications?.includes('All'))
+    && (clientAppTypes.includes('all') || CLIENT_APP_TYPES.every(type => clientAppTypes.includes(type)));
+}
+
+// Who and what a policy leaves out, in words.
+function exclusions({ conditions: { users, applications } }) {
+  const left = [['user', users.excludeUsers], ['group', users.excludeGroups], ['role', users.excludeRoles], ['app', applications.excludeApplications]]
+    .filter(([, ids]) => ids?.length).map(([kind, ids]) => `${ids.length} ${kind}(s)`);
+  if (users.excludeGuestsOrExternalUsers) left.push('guests or external users');
+  if (applications.applicationFilter?.mode === 'exclude') left.push('apps matching a filter');
+  return left;
+}
 
 function buildDoc(ctx, resource, evaluations, rawAttributes = undefined) {
   const doc = {
@@ -278,8 +352,8 @@ async function az(args) {
     return await execFileP('az', args, { timeout: 60000, maxBuffer: 20 * 1024 * 1024 });
   } catch (err) {
     const msg = (err.stderr || err.stdout || err.message || '').trim();
-    if (/Please run 'az login'|az login|AADSTS|expired|not logged in/i.test(msg)) fail(EXIT.AUTH, msg || 'Azure authentication is invalid.');
-    if (/Too many requests|throttl|rate/i.test(msg)) fail(EXIT.RATE_LIMITED, msg);
+    if (/Please run 'az login'|az login|AADSTS|expired|not logged in|Subscription '[^']*' not found/i.test(msg)) fail(EXIT.AUTH, msg || 'Azure authentication is invalid.');
+    if (/Too many ?requests|throttl|\b429\b|rate.?limit/i.test(msg)) fail(EXIT.RATE_LIMITED, msg);
     throw new Error(msg || err.message);
   }
 }

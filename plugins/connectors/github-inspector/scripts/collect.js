@@ -20,6 +20,9 @@ const SOURCE_VERSION = '0.1.0';
 
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, RATE_LIMITED: 3, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
@@ -36,6 +39,8 @@ async function main(argv) {
   const includeForks = args.includeForks ?? config?.defaults?.include_forks ?? false;
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const runId = makeRunId();
   const startedAt = Date.now();
 
@@ -45,8 +50,7 @@ async function main(argv) {
   try {
     repos = await enumerateRepos(scope, { includeArchived, includeForks, limit: args.limit });
   } catch (err) {
-    if (err.code === 'AUTH_FAILED') fail(EXIT.AUTH, err.message);
-    throw err;
+    fail([403, 404].includes(err.status) ? EXIT.USAGE : 1, `Could not read the repositories of '${scope}': ${err.message}. Check the name and that your token may see it.`);
   }
   log(`repos to scan: ${repos.length}`);
 
@@ -61,6 +65,10 @@ async function main(argv) {
     try {
       const doc = await evaluateRepo(repo, runId);
       findings.push(doc);
+      if (doc.evaluations.every(e => e.status === 'inconclusive')) {
+        errors.push({ repo: repo.full_name, error: 'nothing could be read' });
+        log(`${repo.full_name}: nothing could be read`);
+      }
       for (const e of doc.evaluations) {
         counters[e.status] = (counters[e.status] || 0) + 1;
         if (e.severity) sevCounters[e.severity] = (sevCounters[e.severity] || 0) + 1;
@@ -98,7 +106,7 @@ async function main(argv) {
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSeverities.high || 0} high, ${failingSeverities.medium || 0} medium, ${failingSeverities.low || 0} low).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSeverities.high || 0} high, ${failingSeverities.medium || 0} medium, ${failingSeverities.low || 0} low), ${counters.inconclusive || 0} inconclusive.`;
   if (args.output === 'json') {
     process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
   } else if (args.output !== 'silent') {
@@ -153,15 +161,20 @@ async function enumerateRepos(scope, { includeArchived, includeForks, limit }) {
 function parseConcatenatedJsonArrays(s) {
   // gh --paginate returns e.g. "[{...},{...}][{...}]" across page boundaries.
   // Parse by tracking bracket depth and then JSON.parse the slices.
+  // Brackets inside strings, such as a repo description, do not count.
   const out = [];
-  let depth = 0, start = -1;
+  let depth = 0, start = -1, inString = false;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
-    if (ch === '[') { if (depth === 0) start = i; depth++; }
+    if (inString) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === '[') { if (depth === 0) start = i; depth++; }
     else if (ch === ']') {
       depth--;
       if (depth === 0 && start !== -1) {
-        try { out.push(...JSON.parse(s.slice(start, i + 1))); } catch { }
+        out.push(...JSON.parse(s.slice(start, i + 1)));
         start = -1;
       }
     }
@@ -177,50 +190,44 @@ async function evaluateRepo(repo, runId) {
   const evaluations = [];
   const rawAttributes = { owner: repo.owner?.login, visibility: repo.visibility, default_branch: defaultBranch, pushed_at: repo.pushed_at };
 
-  try {
-    const { stdout, branchNotProtected } = await gh(['api', `/repos/${fullName}/branches/${defaultBranch}/protection`], { okIf404: true, recognizeBranchNotProtected: true });
-    if (branchNotProtected || stdout.trim() === '' || stdout.includes('"message":"Branch not protected"')) {
-      evaluations.push({
-        control_framework: 'SCF', control_id: 'CHG-02',
-        status: 'fail', severity: 'high',
-        message: `Default branch '${defaultBranch}' has no protection rule; direct pushes are permitted.`,
-        remediation: {
-          summary: 'Enable branch protection with required PR reviews and status checks.',
-          ref: 'engineer://generate-implementation/change_management/github',
-          effort_hours: 0.25,
-          automation: 'auto_fixable'
-        }
-      });
-      evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.1', status: 'not_applicable', severity: 'info', message: 'No branch protection exists; required-status-checks cannot be evaluated.' });
-    } else {
-      const protection = JSON.parse(stdout);
-      const requiredReviews = protection.required_pull_request_reviews?.required_approving_review_count ?? 0;
-      if (requiredReviews < 1) {
-        evaluations.push({
-          control_framework: 'SCF', control_id: 'CHG-02',
-          status: 'fail', severity: 'medium',
-          message: `Branch protection exists but requires 0 approving reviews.`,
-          remediation: { summary: 'Set required_approving_review_count >= 1.', ref: 'engineer://generate-implementation/change_management/github', effort_hours: 0.1, automation: 'auto_fixable' }
-        });
-      } else {
-        evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02', status: 'pass', severity: 'info' });
-      }
-      if (protection.required_status_checks?.checks?.length) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.1', status: 'pass', severity: 'info' });
-      } else {
-        evaluations.push({
-          control_framework: 'SCF', control_id: 'CHG-02.1',
-          status: 'fail', severity: 'medium',
-          message: 'No required status checks configured on default branch.',
-          remediation: { summary: 'Require at least one passing status check before merge.', ref: 'engineer://generate-implementation/change_management/github', effort_hours: 0.2, automation: 'semi_automated' }
-        });
-      }
-    }
-  } catch (err) {
+  const rules = await readBranchRules(fullName, defaultBranch);
+  const unread = `Could not read all branch rules, which takes admin access to the repository: ${rules.unreadable}`;
+  if (rules.reviews >= 1) {
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02', status: 'pass', severity: 'info' });
+  } else if (rules.unreadable) {
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02', status: 'inconclusive', severity: 'medium', message: unread });
+  } else if (!rules.exist) {
     evaluations.push({
       control_framework: 'SCF', control_id: 'CHG-02',
-      status: 'inconclusive', severity: 'medium',
-      message: `Could not read branch protection: ${err.message.split('\n')[0]}`
+      status: 'fail', severity: 'high',
+      message: `Default branch '${defaultBranch}' has no protection rule or ruleset; direct pushes are permitted.`,
+      remediation: {
+        summary: 'Enable branch protection with required PR reviews and status checks.',
+        ref: 'engineer://generate-implementation/change_management/github',
+        effort_hours: 0.25,
+        automation: 'auto_fixable'
+      }
+    });
+  } else {
+    evaluations.push({
+      control_framework: 'SCF', control_id: 'CHG-02',
+      status: 'fail', severity: 'medium',
+      message: `Branch protection exists but requires 0 approving reviews.`,
+      remediation: { summary: 'Set required_approving_review_count >= 1.', ref: 'engineer://generate-implementation/change_management/github', effort_hours: 0.1, automation: 'auto_fixable' }
+    });
+  }
+  if (rules.checks) {
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.2', status: 'pass', severity: 'info' });
+  } else if (rules.unreadable) {
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.2', status: 'inconclusive', severity: 'medium', message: unread });
+  } else if (!rules.exist) {
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.2', status: 'not_applicable', severity: 'info', message: 'No branch protection exists; required-status-checks cannot be evaluated.' });
+  } else {
+    evaluations.push({
+      control_framework: 'SCF', control_id: 'CHG-02.2',
+      status: 'fail', severity: 'medium',
+      message: 'No required status checks configured on default branch.',
+      remediation: { summary: 'Require at least one passing status check before merge.', ref: 'engineer://generate-implementation/change_management/github', effort_hours: 0.2, automation: 'semi_automated' }
     });
   }
 
@@ -230,8 +237,7 @@ async function evaluateRepo(repo, runId) {
     try {
       const { stdout } = await gh(['api', `/repos/${fullName}`]);
       securityAndAnalysis = JSON.parse(stdout).security_and_analysis;
-    } catch (err) {
-      if (err.code === 'AUTH_FAILED') throw err;
+    } catch {
       // leave undefined: reported as inconclusive below
     }
   }
@@ -250,39 +256,37 @@ async function evaluateRepo(repo, runId) {
   }
 
   try {
-    const { stdout } = await gh(['api', `/repos/${fullName}/vulnerability-alerts`, '-i'], { okIf404: true, okIf204: true });
-    if (stdout.includes('204') || stdout.includes('Status: 204')) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.4', status: 'pass', severity: 'info' });
-    } else if (stdout.includes('404') || stdout.includes('Status: 404')) {
+    // Answers 204 when alerts are on, and 404 when they are off or the caller is not an admin.
+    await gh(['api', `/repos/${fullName}/vulnerability-alerts`]);
+    evaluations.push({ control_framework: 'SCF', control_id: 'VPM-06', status: 'pass', severity: 'info' });
+  } catch (err) {
+    if (err.status === 404 && (repo.permissions?.admin || /disabled/i.test(err.message))) {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'MON-01.4',
+        control_framework: 'SCF', control_id: 'VPM-06',
         status: 'fail', severity: 'medium',
         message: 'Dependabot vulnerability alerts are not enabled.',
         remediation: { summary: 'Enable Dependabot alerts in repo Security settings.', ref: 'engineer://generate-implementation/vulnerability_management/github', effort_hours: 0.1, automation: 'auto_fixable' }
       });
     } else {
-      evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.4', status: 'inconclusive', severity: 'low', message: 'Could not determine Dependabot status.' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'VPM-06', status: 'inconclusive', severity: 'low', message: `Could not determine Dependabot status, which takes admin access to the repository: ${err.message}` });
     }
-  } catch {
-    evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.4', status: 'inconclusive', severity: 'low', message: 'Dependabot check failed.' });
   }
 
   try {
-    const { stdout } = await gh(['api', `/repos/${fullName}/code-scanning/alerts?per_page=1`], { okIf404: true });
-    if (stdout.includes('"message":"Code scanning is not enabled"') || stdout.includes('"message":"no analysis found"')) {
+    const alerts = JSON.parse((await gh(['api', `/repos/${fullName}/code-scanning/alerts?per_page=1`])).stdout);
+    if (!Array.isArray(alerts)) throw new Error('unexpected response');
+    evaluations.push({ control_framework: 'SCF', control_id: 'IAO-04', status: 'pass', severity: 'info' });
+  } catch (err) {
+    if (/no analysis found|code scanning is not enabled/i.test(err.message)) {
       evaluations.push({
         control_framework: 'SCF', control_id: 'IAO-04',
         status: 'fail', severity: 'medium',
         message: 'Code scanning is not enabled.',
         remediation: { summary: 'Enable CodeQL via Actions or a third-party SAST.', ref: 'engineer://generate-implementation/secure_coding/github', effort_hours: 0.5, automation: 'semi_automated' }
       });
-    } else if (stdout.trim() === '' || stdout.includes('Not Found')) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAO-04', status: 'fail', severity: 'medium', message: 'Code scanning appears not configured.', remediation: { summary: 'Enable CodeQL.', ref: 'engineer://generate-implementation/secure_coding/github', effort_hours: 0.5, automation: 'semi_automated' } });
     } else {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAO-04', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAO-04', status: 'inconclusive', severity: 'low', message: `Code scanning check failed — missing security_events scope? ${err.message}` });
     }
-  } catch {
-    evaluations.push({ control_framework: 'SCF', control_id: 'IAO-04', status: 'inconclusive', severity: 'low', message: 'Code scanning check failed — missing security_events scope?' });
   }
 
   return {
@@ -303,42 +307,52 @@ async function evaluateRepo(repo, runId) {
   };
 }
 
-async function gh(args, opts = {}) {
+// A branch can have a classic protection rule, rulesets, or both; GitHub enforces all of them together.
+async function readBranchRules(fullName, branch) {
+  const encoded = encodeURIComponent(branch);
+  let classic = null, active = [], unreadable = '';
   try {
-    const res = await execFileP('gh', args, { maxBuffer: 64 * 1024 * 1024 });
-    return res;
+    classic = JSON.parse((await gh(['api', `/repos/${fullName}/branches/${encoded}/protection`])).stdout);
+  } catch (err) {
+    // Any other 404 means the caller may not look, not that the branch is unprotected.
+    if (!/Branch not protected/i.test(err.message)) unreadable = err.message;
+  }
+  try {
+    active = JSON.parse((await gh(['api', `/repos/${fullName}/rules/branches/${encoded}?per_page=100`])).stdout);
+  } catch (err) {
+    unreadable ||= err.message;
+  }
+  const parameters = type => active.filter(r => r.type === type).map(r => r.parameters || {});
+  return {
+    exist: Boolean(classic || active.length),
+    reviews: Math.max(0, ...[classic?.required_pull_request_reviews, ...parameters('pull_request')].map(r => r?.required_approving_review_count ?? 0)),
+    checks: [classic?.required_status_checks?.checks, ...parameters('required_status_checks').map(p => p.required_status_checks)].flatMap(c => c || []).length,
+    unreadable
+  };
+}
+
+async function gh(args) {
+  try {
+    return await execFileP('gh', args, { maxBuffer: 64 * 1024 * 1024 });
   } catch (err) {
     const stderr = String(err.stderr || '');
-    const stdout = String(err.stdout || '');
-    const combined = stderr + stdout;
-    if (/401|authentication required|not authenticated/i.test(stderr)) {
-      const e = new Error('gh is not authenticated. Run gh auth login.');
-      e.code = 'AUTH_FAILED';
-      throw e;
-    }
-    if (opts.recognizeBranchNotProtected && /Branch not protected/i.test(combined)) {
-      return { stdout, stderr, branchNotProtected: true };
-    }
-    if (opts.okIf404 && /Not Found|HTTP 404/.test(combined)) return { stdout: stdout || '', stderr, notFound: true };
-    if (opts.okIf204 && /204/.test(combined)) return { stdout: '204', stderr, noContent: true };
-    throw new Error(stderr.split('\n').slice(0, 3).join(' ') || err.message);
+    if (/HTTP 401|gh auth login/i.test(stderr)) fail(EXIT.AUTH, 'gh is not authenticated. Run gh auth login.');
+    if (/rate limit exceeded|secondary rate limit|HTTP 429/i.test(stderr)) fail(EXIT.RATE_LIMITED, `GitHub rate limited the scan: ${stderr.split('\n')[0]} Retry later.`);
+    const e = new Error(stderr.split('\n').slice(0, 3).join(' ').trim() || err.message);
+    e.status = Number(stderr.match(/HTTP (\d{3})/)?.[1]);
+    throw e;
   }
 }
 
 async function runPool(items, concurrency, worker) {
   let idx = 0;
-  const running = new Set();
-  async function next() {
-    const i = idx++;
-    if (i >= items.length) return;
-    const p = worker(items[i], i).finally(() => running.delete(p));
-    running.add(p);
-    if (running.size >= concurrency) await Promise.race(running);
-    return next();
-  }
-  const starters = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
-  await Promise.all(starters);
-  await Promise.all(running);
+  const lane = async () => {
+    while (idx < items.length) {
+      const i = idx++;
+      await worker(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, lane));
 }
 
 function makeRunId() {

@@ -30,17 +30,23 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
 fi
 
 BASE_URL=$(awk -F'"' '/^base_url:/ {print $2; exit}' "$CONFIG_FILE")
+# Exported credentials win over saved ones, as in collect. Saved values are read, not run: a password may hold $ or quotes.
 if [[ -f "$ENV_FILE" ]]; then
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Z0-9_]+)=\"?(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]%\"}"
+    [[ -n "${!key:-}" ]] || printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
 fi
 if [[ -z "${FALCON_CLIENT_ID:-}" || -z "${FALCON_CLIENT_SECRET:-}" ]]; then
   printf '  status:        credentials-expired\n'
   exit 2
 fi
 
-AUTH_STATUS=$(node - "$BASE_URL" "$FALCON_CLIENT_ID" "$FALCON_CLIENT_SECRET" <<'NODE'
-const [baseUrl, id, secret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_STATUS=$(CLIENT_ID="$FALCON_CLIENT_ID" CLIENT_SECRET="$FALCON_CLIENT_SECRET" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { CLIENT_ID: id, CLIENT_SECRET: secret } = process.env;
 const body = new URLSearchParams({ client_id: id, client_secret: secret });
 const result = await fetch(`${baseUrl.replace(/\/$/, '')}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body }).then(r => r.status).catch(() => 0);
 console.log(result);

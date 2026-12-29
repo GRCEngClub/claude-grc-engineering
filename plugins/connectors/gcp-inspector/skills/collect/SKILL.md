@@ -27,27 +27,28 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-07.2 | No user accounts with primitive roles (`roles/owner`, `roles/editor`) | high |
-| IAC-15.1 | Service account key rotation (< 90 days) | medium |
-| IAC-15.1 | No unused service account keys | medium |
-| IAC-01.2 | Organization policy service enabled | low |
+| IAC-21 | No user accounts with primitive roles (`roles/owner`, `roles/editor`) | high |
+| IAC-10 | User-managed service account keys are at most 90 days old | medium |
+
+IAC-10 is `inconclusive`, naming the accounts, when the keys of some accounts could not be listed and no old key was found in the others.
 
 **Storage (Cloud Storage)**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| CRY-05 | Bucket encryption (default or CMEK) | pass if any encryption; medium if only Google-managed for sensitive buckets |
-| DCH-01.2 | Uniform bucket-level access enabled | medium |
-| DCH-01.2 | Public access prevention enforced | critical if bucket is public |
-| MON-01.2 | Bucket logging enabled | low |
+| CRY-05 | Bucket encryption (default or CMEK) | always passes: Google encrypts every bucket. The message suggests CMEK when there is none |
+| IAC-20 | Uniform bucket-level access enabled | medium |
+| IAC-20 | Public access prevention enforced on the bucket | critical if not. Prevention set only by an organization policy also fails, because the bucket reports `inherited` |
+| MON-03 | Bucket logging enabled | low |
 
 **Audit logs (Logging)**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | Admin Activity logs going to a retained sink | high |
-| MON-02 | Data Access logs enabled for sensitive services (Storage, IAM) | medium |
-| MON-02.1 | Log sink destination is not publicly accessible | high |
+| MON-02 | A log sink of the project exports audit logs | high if the project has no sink of its own |
+| MON-08 | Log sink destination is not publicly accessible | always `inconclusive`: the message lists the destinations to check |
+
+The built-in `_Default` and `_Required` sinks do not count, because every project has them. A sink counts when it has no exclusions and either no filter or one that only picks logs by name, `cloudaudit.googleapis.com` among them; with only other sinks MON-02 is `inconclusive`. Sinks on a folder or the organization are not visible to a project scan.
 
 **KMS**:
 
@@ -55,30 +56,33 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 |---|---|---|
 | CRY-09 | All CMEK keys have rotation period ≤ 90 days | medium |
 
+Key rings are looked up in `global`, `us`, `us-central1`, `us-east1`, `us-west1`, `europe`, `europe-west1` and `asia`; keys in other locations are not seen. Locations that cannot be read are `inconclusive`.
+
 **Compute**:
 
 | SCF | Check | Severity |
 |---|---|---|
 | IAC-02 | OS Login enabled at project level | medium |
-| CFG-03 | Default encryption on disks (usually automatic but verified) | low |
+
+KMS and Compute checks are `not_applicable` when their API is not enabled in the project.
 
 ## Output
 
 - `~/.cache/claude-grc/findings/gcp-inspector/<run_id>.json` — array of Findings
 - `~/.cache/claude-grc/runs.log` — run manifest appended
 - With explicit `--services=secret-manager`, `~/.cache/claude-grc/evidence/gcp-inspector/<run_id>.json` contains a separate metadata-only inventory and version history. JSON output and the run log include `secret_manager_evidence_path`. This is not a Finding or compliance evaluation; a rotation schedule is not proof a rotation occurred. Names and timestamps can be sensitive; protect and retain the evidence accordingly. New files are mode 0600.
-- stdout summary unless `--quiet`:
+- stdout summary unless `--output=silent` or `--output=json`:
 
   ```
-  gcp-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium).
+  gcp-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium), 3 inconclusive.
   ```
 
 ## Exit codes
 
 - `0` success
 - `2` usage error or credentials invalid
-- `3` rate-limited (GCP quota exhausted)
-- `4` partial (some services inaccessible; report still written)
+- `3` rate-limited (GCP quota exhausted). No report is written
+- `4` partial (a whole service was inaccessible; report still written)
 - `5` config missing — run setup
 
 ## Minimum IAM role
@@ -88,7 +92,7 @@ roles/iam.securityReviewer        # IAM policies, service accounts
 roles/cloudkms.viewer             # KMS keys + rotation
 roles/logging.viewer              # log sinks
 roles/compute.viewer              # instance + metadata
-roles/storage.objectViewer        # bucket settings
+roles/storage.bucketViewer        # bucket settings
 roles/resourcemanager.folderViewer  # (optional; multi-project)
 ```
 

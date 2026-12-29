@@ -12,8 +12,8 @@ Findings are written to `~/.cache/claude-grc/findings/tenable-inspector/<run_id>
 
 Key mappings:
 
-- `VPM-02`: vulnerability scan coverage
-- `VPM-03`: credentialed/authenticated scan evidence
+- `VPM-06`: recurring vulnerability scans
+- `VPM-06.3`: credentialed/authenticated scans, always `inconclusive`
 - `VPM-04`: vulnerability remediation timeliness
 
-Treat inconclusive credentialed-scan signals as a coverage gap that should be verified in Tenable.
+`inconclusive` is not a pass. The message says what to verify in Tenable.

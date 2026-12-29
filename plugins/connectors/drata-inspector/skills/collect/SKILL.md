@@ -28,13 +28,19 @@ This connector adapts `drata-cli` workflow commands:
 - `drata personnel issues --json --compact`
 - `drata evidence expiring --json --compact`
 
+A workflow that fails, is cut short by `--limit`, or has nothing to report on (an empty tenant, no monitors, no connections) gives an `inconclusive` finding, not a pass. Personnel findings carry the Drata ID, not the name or email address.
+
 ## Options
 
 - `--output=summary|json|silent` controls stdout. Default: `summary`.
 - `--quiet` suppresses progress logs on stderr.
-- `--limit=<n>` passes a display cap through to workflow commands. Default: `50`.
+- `--limit=<n>` caps how many items each workflow lists. Default: `50`.
 - `--max-pages=<n>` bounds Drata API pagination. Default: `20`.
 - `--evidence-days=<n>` marks evidence older than this as expiring/stale. Default: `60`.
+
+## Exit codes
+
+`0` complete, `2` bad flag, or API key missing or rejected, `4` a workflow did not complete, `5` not set up or `drata` not installed.
 
 ## Notes
 

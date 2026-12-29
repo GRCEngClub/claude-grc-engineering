@@ -36,11 +36,11 @@ aws-secrets-inspector
 - `not-configured` — setup not run
 - `credentials-expired` — STS call fails; refresh SSO or rotate keys
 - `stale` — last run > 7 days
-- `no-cache` — configured but no runs yet
+- `ready (no runs yet)` — configured, credentials work, never collected
 - `aws-not-installed` — the `aws` CLI is missing
 
 ## What the `list-secrets` line means
 
-`/aws-secrets-inspector:status` runs `aws secretsmanager list-secrets --max-results 1` to confirm the IAM action resolves. If it returns `denied`, the line says so and notes that **retrieve mode may still work** if the role has `secretsmanager:GetSecretValue` but lacks `ListSecrets` — a common least-privilege split. The connector does NOT fail on this line; it surfaces the gap for the operator to act on.
+`/aws-secrets-inspector:status` runs `aws secretsmanager list-secrets --max-results 1` in the configured `default_region` to confirm the IAM action resolves. If it returns `denied`, the line says so and notes that **retrieve mode may still work** if the role has `secretsmanager:GetSecretValue` but lacks `ListSecrets` — a common least-privilege split. The connector does NOT fail on this line; it surfaces the gap for the operator to act on.
 
 The secrets directory mode is reported from `stat` output. If the mode is anything other than `700` (or `0700` octal), the operator should run `/aws-secrets-inspector:setup` again to restore it.

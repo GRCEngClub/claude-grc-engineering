@@ -17,25 +17,25 @@ You are the interpretation layer between raw AWS configuration data and complian
 
 | SCF ID | Check | Source of truth | Severity |
 |---|---|---|---|
-| IAC-01.1 | Root MFA enabled | `iam get-account-summary → AccountMFAEnabled` | critical |
-| IAC-15.1 | No root access keys | `iam get-account-summary → AccountAccessKeysPresent` | critical |
-| IAC-02 | Password policy meets baseline | `iam get-account-password-policy` | high |
+| IAC-06 | Root MFA enabled | `iam get-account-summary → AccountMFAEnabled` | critical |
+| IAC-16 | No root access keys | `iam get-account-summary → AccountAccessKeysPresent` | critical |
+| IAC-10.1 | Password policy meets baseline | `iam get-account-password-policy` | high |
 
 **S3 (per bucket)**:
 
 | SCF ID | Check | Severity |
 |---|---|---|
 | CRY-05 | Default server-side encryption | high if missing |
-| DCH-01.2 | All four public access block flags on | critical |
-| AST-05 | Versioning enabled | medium |
+| IAC-20 | All four public access block flags on | critical |
+| BCD-11 | Versioning enabled | medium |
 
-**CloudTrail (per home region)**:
+**CloudTrail (per home region; a region with no trail of its own is judged by the multi-region trail that covers it)**:
 
 | SCF ID | Check | Severity |
 |---|---|---|
 | MON-02 | Multi-region trail exists | high |
-| MON-02.1 | Log file validation enabled | medium |
-| MON-02.2 | Trail is actively logging | high |
+| MON-08 | Log file validation enabled | medium |
+| MON-03 | Trail is actively logging | high |
 
 **EBS (per region)**:
 
@@ -47,11 +47,11 @@ You are the interpretation layer between raw AWS configuration data and complian
 
 `/engineer:gap-assessment` handles these automatically. For quick reference:
 
-- **IAC-01.1 (root MFA)** → SOC 2 CC6.1, CC6.2 · NIST 800-53 IA-02(01), IA-05(01) · FedRAMP IA-02(01) (mandatory) · PCI 8.4.2 · CIS 1.13
-- **IAC-02 (password policy)** → SOC 2 CC6.1 · NIST 800-53 IA-05 · PCI 8.3 · CIS 1.8
-- **CRY-05 (encryption at rest)** → SOC 2 CC6.1, CC6.7 · NIST 800-53 SC-28 · ISO 27002 A.8.24 · PCI 3.5 · FedRAMP SC-28
-- **DCH-01.2 (S3 public access)** → SOC 2 CC6.7, CC8.1 · NIST 800-53 SC-7, AC-06 · PCI 1.3.1
-- **MON-02 (CloudTrail multi-region)** → SOC 2 CC7.2, CC7.3 · NIST 800-53 AU-02, AU-12 · FedRAMP AU-02 · PCI 10.2
+- **IAC-06 (root MFA)** → NIST 800-53 r5 IA-02(01), IA-02(02) · PCI DSS 8.2.3, 8.4, 8.5.1
+- **IAC-10.1 (password policy)** → NIST 800-53 r5 IA-05(01) · ISO 27002 5.17 · PCI DSS 8.3, 8.6.3
+- **CRY-05 (encryption at rest)** → SOC 2 CC6.1, CC6.7 · NIST 800-53 r5 SC-13, SC-28, SC-28(01) · ISO 27002 8.24 · PCI DSS 3.3.2, 3.5, 8.3.2, 9.4
+- **IAC-20 (S3 public access)** → SOC 2 CC6.1 · NIST 800-53 r5 AC-03, AC-06 · ISO 27002 5.18 · PCI DSS 7.2.1, 7.2.2, 7.2.5, 7.2.6
+- **MON-02 (CloudTrail multi-region)** → SOC 2 CC7.2, CC7.3 · NIST 800-53 r5 AU-02, AU-06, IR-04(04), SI-04 · ISO 27002 8.15 · PCI DSS 10.3.3, 10.4
 
 ## Interpreting output
 
@@ -67,7 +67,7 @@ Blocks most audits but isn't a "stop everything" moment. Encryption-at-rest defa
 
 Almost always means the caller lacks the IAM permission. Common culprits:
 
-- `s3:GetBucketEncryption` denied on buckets owned by other accounts in an organization.
+- `s3:GetEncryptionConfiguration` (the permission behind `get-bucket-encryption`) denied on buckets owned by other accounts in an organization.
 - `cloudtrail:GetTrailStatus` requires `cloudtrail:GetTrailStatus`, separate from `DescribeTrails`.
 - Cross-account roles with read-only policies but missing the specific read action.
 

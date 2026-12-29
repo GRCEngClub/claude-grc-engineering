@@ -27,30 +27,35 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-01.1 | MFA posture requires Graph/authentication-method verification | inconclusive if CLI cannot determine |
-| IAC-04 | Conditional Access policies enabled | high if absent |
+| IAC-06 | An enabled Conditional Access policy requires MFA for all users and all apps | high if no policy is enabled and security defaults are off |
+
+Enabled policies that ask for MFA only for some users, apps, locations or risk levels make IAC-06 `inconclusive`: together they may cover every sign-in, which the connector cannot tell. A policy for all users and apps with exclusions is `inconclusive` too, because the connector cannot tell an emergency access account from any other. The same goes for security defaults, which ask administrators for MFA at every sign-in but other users only when Microsoft sees a risk.
 
 **Storage accounts**:
 
 | SCF | Check | Severity |
 |---|---|---|
 | CRY-05 | Blob/file service encryption enabled | high if disabled |
-| DCH-01.2 | Blob public access disabled | critical if allowed |
-| CRY-06 | Minimum TLS version is TLS 1.2 or later | medium |
+| IAC-20 | Blob public access disabled | critical if allowed |
+| CRY-03 | Minimum TLS version is TLS 1.2 or later | medium |
 
 **Key Vault**:
 
 | SCF | Check | Severity |
 |---|---|---|
 | BCD-11 | Soft delete and purge protection | high/medium if disabled |
-| IAC-07.2 | Azure RBAC authorization preferred over access policies | medium |
+| IAC-08 | Azure RBAC authorization preferred over access policies | medium |
+
+Each vault is read with `az keyvault show`; a vault that cannot be read is `inconclusive` for both controls.
 
 **Monitor + Defender for Cloud**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | Subscription Activity Log diagnostic export configured | high |
-| MON-01.2 | Defender for Cloud Standard plan enabled | high |
+| MON-02 | A subscription diagnostic setting exports the Administrative activity log | high |
+| MON-01.2 | Defender for Cloud plans are Standard | high if none is |
+
+MON-01.2 passes when every plan is Standard and is `inconclusive`, naming the Free ones, when only some are. Deprecated plans and the free Foundational CSPM and Discovery plans do not count.
 
 ## Output
 
@@ -59,7 +64,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 - stdout summary unless `--output=silent`:
 
   ```
-  azure-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium).
+  azure-inspector: 18 resources, 64 evaluations, 7 failing (1 critical, 3 high, 3 medium), 3 inconclusive.
   ```
 
 ## Exit codes

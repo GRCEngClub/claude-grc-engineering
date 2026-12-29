@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "GOV-08",
+      "control_id": "CPL-02",
       "status": "fail",
       "severity": "high",
       "message": "Drata control DCF-71 needs evidence.",

@@ -33,7 +33,14 @@ CLIENT_SECRET_ENV=$(awk -F'"' '/^client_secret_env:/ {print $2; exit}' "$CONFIG_
 PROJECT_ID=$(awk -F'"' '/^project_id:/ {print $2; exit}' "$CONFIG_FILE")
 CLIENT_ID_ENV="${CLIENT_ID_ENV:-WIZ_CLIENT_ID}"
 CLIENT_SECRET_ENV="${CLIENT_SECRET_ENV:-WIZ_CLIENT_SECRET}"
-if [[ -f "$ENV_FILE" ]]; then source "$ENV_FILE"; fi
+# Exported credentials win over saved ones, as in collect. Saved values are read, not run: a password may hold $ or quotes.
+if [[ -f "$ENV_FILE" ]]; then
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Z0-9_]+)=\"?(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]%\"}"
+    [[ -n "${!key:-}" ]] || printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
+fi
 CLIENT_ID="${!CLIENT_ID_ENV:-${WIZ_CLIENT_ID:-}}"
 CLIENT_SECRET="${!CLIENT_SECRET_ENV:-${WIZ_CLIENT_SECRET:-}}"
 if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" || -z "$API_URL" ]]; then
@@ -42,8 +49,10 @@ if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" || -z "$API_URL" ]]; then
   exit 2
 fi
 
-CODE=$(node - "$AUTH_URL" "$API_URL" "$CLIENT_ID" "$CLIENT_SECRET" <<'NODE'
-const [authUrl, apiUrl, clientId, clientSecret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+CODE=$(CLIENT_ID="$CLIENT_ID" CLIENT_SECRET="$CLIENT_SECRET" node - "$AUTH_URL" "$API_URL" <<'NODE'
+const [authUrl, apiUrl] = process.argv.slice(2);
+const { CLIENT_ID: clientId, CLIENT_SECRET: clientSecret } = process.env;
 async function check() {
   const body = new URLSearchParams({ grant_type: 'client_credentials', audience: 'wiz-api', client_id: clientId, client_secret: clientSecret });
   const r = await fetch(authUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });

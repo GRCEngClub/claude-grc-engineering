@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/tenable-inspector.yaml"
 ENV_FILE="$CONFIG_DIR/tenable-inspector.env"
@@ -23,8 +25,10 @@ EOF
   esac
 done
 if [[ -z "$ACCESS_KEY" || -z "$SECRET_KEY" ]]; then echo "[tenable-inspector:setup] missing access/secret key." >&2; exit 2; fi
-STATUS=$(node - "$BASE_URL" "$ACCESS_KEY" "$SECRET_KEY" <<'NODE'
-const [baseUrl, access, secret] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+STATUS=$(ACCESS_KEY="$ACCESS_KEY" SECRET_KEY="$SECRET_KEY" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { ACCESS_KEY: access, SECRET_KEY: secret } = process.env;
 const r = await fetch(`${baseUrl.replace(/\/$/, '')}/scans?limit=1`, { headers: { Accept: 'application/json', 'X-ApiKeys': `accessKey=${access}; secretKey=${secret}` } }).then(r => r.status).catch(() => 0);
 console.log(r);
 NODE
@@ -40,11 +44,11 @@ defaults:
   limit: 100
   max_vulnerability_age_days: 30
 EOF
-umask 077
 cat > "$ENV_FILE" <<EOF
 TENABLE_ACCESS_KEY="$ACCESS_KEY"
 TENABLE_SECRET_KEY="$SECRET_KEY"
 EOF
+chmod 600 "$ENV_FILE"
 mkdir -p "$HOME/.cache/claude-grc/findings/tenable-inspector"
 touch "$HOME/.cache/claude-grc/runs.log"
 printf 'tenable-inspector:setup ok\n  base_url: %s\n  config:   %s\n' "$BASE_URL" "$CONFIG_FILE"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/azure-inspector.yaml"

@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-04",
+      "control_id": "IAC-02",
       "status": "inconclusive",
       "severity": "info",
       "message": "Splunk users/auth methods could not be evaluated: insufficient permissions."

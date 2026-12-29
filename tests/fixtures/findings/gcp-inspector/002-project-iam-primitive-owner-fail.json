@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-07.2",
+      "control_id": "IAC-21",
       "status": "fail",
       "severity": "high",
       "message": "2 user account(s) hold primitive role(s): user:alice@example.com (roles/owner); user:bob@example.com (roles/editor).",

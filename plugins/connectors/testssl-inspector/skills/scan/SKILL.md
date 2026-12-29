@@ -32,10 +32,10 @@ Each testssl.sh finding is mapped first to one or more **SCF (Secure Controls Fr
 | testssl finding family | SCF anchors |
 |---|---|
 | Weak protocols (SSLv2/3, TLS 1.0/1.1) | `CRY-01`, `CRY-03`, `NET-09` |
-| Weak ciphers (NULL, EXPORT, 3DES, RC4, anon) | `CRY-01.2`, `CRY-05` |
+| Weak ciphers (NULL, EXPORT, 3DES, RC4, anon) | `CRY-01`, `CRY-03` |
 | Certificate posture (expiry, signature, chain, key size, OCSP, CT) | `CRY-08` |
 | Known CVEs (Heartbleed, ROBOT, POODLE, SWEET32, FREAK, LOGJAM, DROWN, BEAST, LUCKY13, …) | `VPM-01`, `VPM-06` |
-| HTTP transport headers (HSTS, HPKP, cookie flags) | `CRY-03`, `WEB-03`, `NET-09` |
+| HTTP transport headers (HSTS, HPKP, cookie flags) | `CRY-03`, `WEB-10`, `NET-09` |
 
 The SCF crosswalk fan-out resolves each anchor to its equivalent controls in:
 
@@ -46,26 +46,35 @@ The SCF crosswalk fan-out resolves each anchor to its equivalent controls in:
 
 If the SCF mirror is unreachable (network error, `--offline` with no cache), the script falls back to a curated hardcoded table that covers the same five frameworks at one canonical control per family. This is the v0 behavior; you'll see a `(scf expansion unavailable; framework fallback used)` note in the summary line when it kicks in.
 
-Severity translation: testssl `FATAL`/`CRITICAL` → `critical`; `HIGH` → `high`; `WARN`/`MEDIUM` → `medium`; `LOW` → `low`; `OK`/`INFO` → `info` (and `pass` for status). Anything else → `inconclusive`.
+How testssl's rating becomes a status:
+
+| testssl | Status | Severity |
+|---|---|---|
+| `OK` | `pass` | `info` |
+| `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` | `fail` | the same |
+| `WARN`, `FATAL` | `inconclusive`: the test itself could not be done | `medium` |
+| `INFO`, `DEBUG` | no evaluation: testssl reports a fact without judging it | |
+
+An endpoint that could not be scanned at all gets one `inconclusive` evaluation with testssl's reason, and counts as a scan error.
 
 ## Output
 
 - `~/.cache/claude-grc/findings/testssl-inspector/<run_id>.json`
 - One Finding doc per target with `resource.type = "tls_endpoint"`, `resource.id = "<host>:<port>"`, and `resource.uri = "https://<host>:<port>/"` for HTTPS or `resource.uri = "starttls+<proto>://<host>:<port>/"` for STARTTLS scans.
-- Critical findings and any with a CVE are also lifted into a `findings[]` narrative array for quick triage.
+- Failures that are critical or have a CVE are also lifted into a `findings[]` narrative array for quick triage.
 - Summary printed to stdout unless `--output=silent`:
 
   ```
-  testssl-inspector: 2 targets, 2 resources, 47 evaluations, 9 failing (1 critical, 3 high, 4 medium, 1 low). → /home/.../<run_id>.json
+  testssl-inspector: 2 targets, 2 resources, 47 evaluations, 9 failing (1 critical, 3 high, 4 medium, 1 low), 3 inconclusive. → /home/.../<run_id>.json
   ```
 
 ## Exit codes
 
 - `0` — clean run, no scan errors
-- `2` — usage error (missing target)
+- `2` — usage error (unknown flag, or a config without targets and no `--target`)
 - `3` — testssl.sh / docker unavailable (or every target failed)
 - `4` — partial run (some targets failed but at least one succeeded)
-- `5` — not configured (no config file and no `--target` provided)
+- `5` — not configured (no config file and no target provided)
 
 ## Examples
 

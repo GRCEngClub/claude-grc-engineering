@@ -55,6 +55,8 @@ const manual = (summary, hours) => ({ summary, effort_hours: hours, automation: 
 const daysBetween = (later, earlier) => Math.floor((later - earlier) / DAY_MS);
 const parseTime = value => (typeof value === 'string' ? Date.parse(value) : NaN);
 
+const NO_WORKERS = 'Rippling returned no workers, so nothing was checked. Check what the token owner can see in Rippling.';
+
 function latestEnd(records) {
   const ends = records.map(r => parseTime(r.end_date)).filter(Number.isFinite);
   return ends.length ? Math.max(...ends) : null;
@@ -77,6 +79,7 @@ export function evaluateOffboarding(workers, { now, windowDays, redacted = new S
     return [{ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'medium',
       'The token owner cannot read worker status or the linked user account, so offboarding could not be checked.')] }];
   }
+  if (!workers.length) return [{ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'medium', NO_WORKERS)] }];
   const byUser = new Map();
   for (const worker of workers) {
     if (typeof worker.user_id !== 'string' || !worker.user_id) continue;
@@ -105,14 +108,19 @@ export function evaluateOffboarding(workers, { now, windowDays, redacted = new S
       docs.push({ resource, evaluations: [scf('IAC-07.2', 'pass', 'info', `User account is inactive; employment ended ${when}.`)] });
     }
   }
-  if (terminated > 0 && unreadable === terminated) {
-    return [{ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'medium',
-      `Found ${terminated} terminated user(s) but could not read any linked user account. Add the users.read scope to the token.`)] }];
+  // Without a status or a linked user, a record cannot be matched to an account.
+  const unlinked = workers.filter(w => !w.status || (w.status === 'TERMINATED' && !w.user_id)).length;
+  if (unlinked > 0) {
+    docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'medium',
+      `${unlinked} worker record(s) have no readable status, or are terminated without a linked user account, and were not checked. Check them in Rippling.`)] });
   }
-  if (unreadable > 0) {
+  if (terminated > 0 && unreadable === terminated) {
+    docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'medium',
+      `Found ${terminated} terminated user(s) but could not read any linked user account. Add the users.read scope to the token.`)] });
+  } else if (unreadable > 0) {
     docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'low',
       `${unreadable} of ${terminated} terminated user(s) had no readable user account and were not checked.`)] });
-  } else if (failing === 0) {
+  } else if (failing === 0 && unlinked === 0) {
     docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'pass', 'info',
       `${terminated} terminated user(s) visible to this token; none has an active user account.`)] });
   }
@@ -134,6 +142,10 @@ export function evaluateManagers(workers, { topLevelWorkers, redacted = new Set(
       'The token owner cannot read worker managers, so reporting lines could not be checked.')] }];
   }
   const active = workers.filter(w => w.status === 'ACTIVE');
+  if (!active.length) {
+    return [{ resource, evaluations: [scf('IAC-17', 'inconclusive', 'low',
+      workers.length ? 'Rippling returned no active workers, so reporting lines could not be checked.' : NO_WORKERS)] }];
+  }
   const missing = active.filter(w => !w.manager_id);
   if (missing.length <= topLevelWorkers) {
     return [{ resource, evaluations: [scf('IAC-17', 'pass', 'info',
@@ -296,7 +308,8 @@ function inconclusiveService(service, err) {
     activity: ['rippling_activity_log', 'activity-log', 'MON-01', 'activity-log.read, owned by a full admin or Activity Log admin'],
   };
   const [type, id, controlId, scopes] = map[service];
-  return { resource: { type, id }, evaluations: [scf(controlId, 'inconclusive', 'low', `Could not read this data: ${err.message} The token needs ${scopes}.`)] };
+  const hint = [400, 403].includes(err.status) ? ` The token needs ${scopes}.` : '';
+  return { resource: { type, id }, evaluations: [scf(controlId, 'inconclusive', 'low', `Could not read this data: ${err.message}${hint}`)] };
 }
 
 export async function collect({ client, options, now, log = () => {} }) {
@@ -310,8 +323,8 @@ export async function collect({ client, options, now, log = () => {} }) {
     if (!want.has(service)) return;
     try { await fn(); } catch (err) {
       if (!(err instanceof ApiError) || err.code === 'AUTH' || err.code === 'BAD_LINK') throw err;
+      docs.push(inconclusiveService(service, err));
       if (err.code === 'FORBIDDEN' || (err.code === 'HTTP' && err.status === 400)) {
-        docs.push(inconclusiveService(service, err));
         notes.push(`${service}: not readable with this token`);
         return;
       }
@@ -354,6 +367,10 @@ export async function collect({ client, options, now, log = () => {} }) {
   await run('apps', async () => {
     const { results, redacted, truncated } = await loadWorkers();
     const posture = { type: 'rippling_app_access', id: 'app-users' };
+    if (!results.length) {
+      docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'medium', NO_WORKERS)] });
+      return;
+    }
     if (redacted.has('status') || redacted.has('end_date')) {
       // Without status and end date, recently terminated workers cannot be
       // picked out, and an empty selection would read as a clean result.
@@ -375,15 +392,20 @@ export async function collect({ client, options, now, log = () => {} }) {
         `App accounts were checked for ${recent.length} terminated worker(s) only: ${gaps.join('; ')}.`)] });
     }
     log(`apps: looking up app accounts for ${recent.length} terminated worker(s)`);
-    let accounts = 0;
+    const unseen = [];
     for (const worker of recent) {
       const page = await client.list(query('/app-users/', { limit: 100, filter: `worker_id eq '${worker.id.replace(/'/g, '')}'` }), { maxPages: 10 });
-      accounts += page.results.length;
-      docs.push(...evaluateAppUsers(page.results, { daysSinceEnd: daysBetween(now, worker.end) }));
+      const evaluated = evaluateAppUsers(page.results, { daysSinceEnd: daysBetween(now, worker.end) });
+      if (!evaluated.length) unseen.push(worker.id);
+      docs.push(...evaluated);
     }
-    if (accounts === 0 && !gaps.length) {
+    if (unseen.length) {
+      // Rippling has a state for removed accounts (DELETE_CONFIRMED), so an empty list does not prove removal.
+      docs.push({ resource: posture, raw_attributes: { worker_ids: unseen }, evaluations: [scf('IAC-07.2', 'inconclusive', 'low',
+        `Rippling lists no app accounts, not even removed ones, for ${unseen.length} of the ${recent.length} terminated worker(s) looked up. The company may not manage apps in Rippling, or the token owner cannot see them. Check their access in the apps themselves.`)] });
+    } else if (!recent.length && !gaps.length) {
       docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'pass', 'info',
-        `No app accounts are recorded for the ${recent.length} worker(s) terminated in the last ${options.offboardingWindowDays} days.`)] });
+        `No worker visible to this token was terminated in the last ${options.offboardingWindowDays} days.`)] });
     }
   });
 
@@ -488,6 +510,8 @@ async function main(argv) {
   }));
 
   await fs.mkdir(CACHE_DIR, { recursive: true, mode: 0o700 });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2), { mode: 0o600 });
 

@@ -26,6 +26,26 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
   - JSON output: `class_a`, `class_b` and `class_c` of a KSI are all `required` or `optional`. In the engineer plugin's `fedramp-20x-ksi.yaml`, `classes.a` uses the same words in place of `named` and `not_named`, and `statements_by_class` is gone, because FedRAMP now gives each KSI one statement.
 - **`scan-iac` report fields.** The JSON report adds `resourcesChecked`, `notEvaluated`, `uncheckedResources`, `skippedFiles`, `unmappedFrameworks` and, under `summary`, `evaluated`, `failed`, `notEvaluated` and `hiddenBySeverity`. `summary.partial` is gone; it was always 0. `summary.compliancePercentage` and the values in `complianceByFramework` are `null` when nothing was evaluated, so a script that compares them with a threshold has to handle `null` as a failure. The CI examples do.
 - **`map-control` reports evidence, not compliance.** It matches text, so an open security group used to be listed as "Satisfied". Matches now read "Evidence found, review needed". Comments of any kind no longer match, `storage_encrypted = true` is listed once instead of twice, and a file that is not Terraform or Kubernetes is an error instead of an empty report. Its two skills no longer list formats and frameworks the script rejects.
+- **Connector findings use the SCF control they are about.** Some findings were reported under an unrelated control or under an ID the SCF does not have, so `gap-assessment` left them out or listed them under the wrong requirement. Run your connectors again, and update exceptions or saved reports that name an old ID:
+
+  | Connector | Old → new |
+  |---|---|
+  | `aws-inspector` | IAC-01.1 → IAC-06, IAC-02 → IAC-10.1, IAC-15.1 → IAC-16, DCH-01.2 → IAC-20, AST-05 → BCD-11, MON-02.1 → MON-08, MON-02.2 → MON-03 |
+  | `azure-inspector` | IAC-01.1 and IAC-04 → IAC-06, IAC-07.2 → IAC-08, DCH-01.2 → IAC-20, CRY-06 → CRY-03 |
+  | `gcp-inspector` | IAC-07.2 → IAC-21, IAC-15.1 → IAC-10, IAC-10 and DCH-01.2 → IAC-20, MON-01.2 → MON-03, MON-02.1 → MON-08 |
+  | `github-inspector` | CHG-02.1 → CHG-02.2, MON-01.4 → VPM-06 |
+  | `okta-inspector` | IAC-01.2 → IAC-06, IAC-01.3 → IAC-10, IAC-06 → IAC-10.1, IAC-07.1 → IAC-16, IAC-15 → IAC-14, IAC-15.1 → IAC-25 (idle timeout) and IAC-15.3 (inactive users) |
+  | `slack-inspector` | IAC-02 → IAC-06, IAC-04 → IAC-02, DCH-07 → DCH-18, DLP-01 → NET-17 |
+  | `datadog-inspector` | IAC-04 → IAC-02, IAC-07 → IAC-08, DCH-07 → MON-10, LOG-08 → MON-03 |
+  | `splunk-inspector` | IAC-04 → IAC-02, IAC-07 → IAC-21, LOG-05 → MON-10, LOG-08 → MON-03 |
+  | `snowflake-inspector` | IAC-02 → IAC-06, IAC-04 → IAC-25, NET-06 → NET-04, DCH-06 → DCH-03.2, DCH-07 → IAC-20.1, DCH-09 → BCD-11 |
+  | `drata-inspector` | DCH-04 and GOV-08 → CPL-02, IAC-02 → END-02 |
+  | `crowdstrike-inspector` | END-03 → END-04 |
+  | `tenable-inspector` | VPM-02 → VPM-06, VPM-03 → VPM-06.3 |
+  | `testssl-inspector` | CRY-01.2 → CRY-01, CRY-05 → CRY-03, WEB-03 → WEB-10 |
+
+- **Connectors say "inconclusive" when they cannot know.** Many checks passed because an API answered or a list was empty. They now check the real setting, or report `inconclusive` with what a person has to look at, so expect fewer passes than before. The summary line shows the number of inconclusive evaluations. Checks that could never say more are gone: GOV-03 in `slack-inspector` and `datadog-inspector`, and per-user MFA in `azure-inspector`.
+- **Connector exit codes.** More connectors now exit 2 for rejected or expired credentials, 3 for a rate limit and 4 when part of a scan could not be read, as their docs say.
 
 ### Fixed
 
@@ -59,6 +79,18 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
   `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
 - **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction, and prints `INCOMPLETE` for what it could not read. The ISMAP mapping no longer asks for regions in Japan, which the program does not require, and lists resource locations the same way.
+- **Connector credentials could be seen by other users of the computer.** Setup and status scripts passed keys, tokens and passwords as arguments to `node` and `curl`, which `ps` shows to everyone. Findings and the run log were readable by everyone too. Both are now private to the user who runs the connector, including those that earlier versions wrote. Personal data that no check needs, such as email addresses, is no longer cached.
+- **`splunk-inspector:status` ran the saved password file as a shell script**, so a password with `$` or a backtick failed or ran a command. The connectors that save credentials now read them as text.
+- **`aws-inspector`**: a multi-region trail counts for every region it covers, `--profile` uses that profile's account, throttling and unreadable services are no longer reported as findings, and a misspelt `--services` is an error.
+- **`aws-secrets-inspector`**: a public resource policy is found when it uses wildcards, `NotAction` or `NotPrincipal`, and one narrowed by a condition is `inconclusive` instead of critical. The AWS-managed key no longer passes as a customer key when it is given as an alias ARN. Secret names containing `=` and `~` in `--write-to` work.
+- **`azure-inspector`**: Key Vault settings are read from each vault (the list never contains them). Conditional Access passes only when a policy requires MFA for all users and apps without exclusions, and an authentication strength counts as MFA only if Entra says it is. Activity log export passes only when it includes administrative events, and Defender for Cloud only when every plan is on.
+- **`gcp-inspector`**: bucket settings are read under the names `gcloud` uses, the log sinks every project has no longer pass the export check, and APIs that are switched off are `not_applicable`.
+- **`github-inspector`**: rulesets count as branch protection, protection the token may not see is `inconclusive` instead of missing, and a bracket in a repository description no longer drops a page of repositories.
+- **`okta-inspector`**: the super admin checks work, Identity Engine policies are understood, and every page of a list is read. Security questions and email no longer count as MFA, and a super admin without any factor also fails the check for a backup factor.
+- **`snowflake-inspector`**: a timing line in the `snowsql` output broke every check, and only the first 500 users were read.
+- **`crowdstrike-inspector`, `datadog-inspector`, `drata-inspector`, `rippling-inspector`, `slack-inspector`, `splunk-inspector`, `tenable-inspector`, `wiz-inspector`**: lists cut short by a limit, empty tenants and failed requests are reported instead of passing. `rippling-inspector` also reports terminated workers for whom Rippling lists no app accounts. `tenable-inspector` counts a vulnerability's age from when it was first found.
+- **`testssl-inspector`**: only results that testssl.sh judged are pass or fail, an unreachable endpoint is `inconclusive`, and setup works with current versions and with Docker.
+- **`vdr-automation`** never checked the KEV catalog or EPSS, because setup left out a Python package the upstream tool needs. Run `/vdr-automation:setup` again to install it. Reports that earlier versions left among the findings are moved to the evidence folder.
 
 ## [0.2.0] — 2026-11-27
 

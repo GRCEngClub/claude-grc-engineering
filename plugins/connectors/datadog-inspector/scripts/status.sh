@@ -34,9 +34,13 @@ fi
 SITE=$(awk -F'"' '/^site:/ {print $2; exit}' "$CONFIG_FILE")
 [[ -z "$SITE" ]] && SITE="datadoghq.com"
 
+# Exported credentials win over saved ones, as in collect. Saved values are read, not run: a password may hold $ or quotes.
 if [[ -f "$ENV_FILE" ]]; then
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Z0-9_]+)=\"?(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]%\"}"
+    [[ -n "${!key:-}" ]] || printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
 fi
 
 if [[ -z "${DD_API_KEY:-}" || -z "${DD_APP_KEY:-}" ]]; then
@@ -45,8 +49,10 @@ if [[ -z "${DD_API_KEY:-}" || -z "${DD_APP_KEY:-}" ]]; then
   exit 2
 fi
 
-VALIDATE_JSON=$(node - "$DD_API_KEY" "$DD_APP_KEY" "$SITE" <<'NODE'
-const [apiKey, appKey, site] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+VALIDATE_JSON=$(API_KEY="$DD_API_KEY" APP_KEY="$DD_APP_KEY" node - "$SITE" <<'NODE'
+const [site] = process.argv.slice(2);
+const { API_KEY: apiKey, APP_KEY: appKey } = process.env;
 const body = await fetch(`https://api.${site}/api/v1/validate`, {
   headers: { 'DD-API-KEY': apiKey, 'DD-APPLICATION-KEY': appKey, Accept: 'application/json' }
 }).then(r => r.json().then(j => ({ status: r.status, body: j }))).catch(err => ({ status: 0, body: { valid: false, error: err.message } }));

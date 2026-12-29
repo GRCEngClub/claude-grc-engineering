@@ -30,9 +30,13 @@ fi
 
 BASE_URL=$(awk -F'"' '/^base_url:/ {print $2; exit}' "$CONFIG_FILE")
 INSECURE=$(awk '/^insecure:/ {print $2; exit}' "$CONFIG_FILE")
+# Exported credentials win over saved ones, as in collect. Saved values are read, not run: a password may hold $ or quotes.
 if [[ -f "$ENV_FILE" ]]; then
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Z0-9_]+)=\"?(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]%\"}"
+    [[ -n "${!key:-}" ]] || printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
 fi
 
 if [[ -z "${SPLUNK_TOKEN:-}" && ( -z "${SPLUNK_USERNAME:-}" || -z "${SPLUNK_PASSWORD:-}" ) ]]; then
@@ -41,8 +45,10 @@ if [[ -z "${SPLUNK_TOKEN:-}" && ( -z "${SPLUNK_USERNAME:-}" || -z "${SPLUNK_PASS
   exit 2
 fi
 
-AUTH_JSON=$(NODE_TLS_REJECT_UNAUTHORIZED=$([[ "$INSECURE" == "true" ]] && echo 0 || echo 1) node - "$BASE_URL" "${SPLUNK_TOKEN:-}" "${SPLUNK_USERNAME:-}" "${SPLUNK_PASSWORD:-}" <<'NODE'
-const [baseUrl, token, username, password] = process.argv.slice(2);
+# Credentials go to node in its environment: command-line arguments are visible to every user in ps.
+AUTH_JSON=$(NODE_TLS_REJECT_UNAUTHORIZED=$([[ "$INSECURE" == "true" ]] && echo 0 || echo 1) TOKEN="${SPLUNK_TOKEN:-}" USERNAME="${SPLUNK_USERNAME:-}" PASSWORD="${SPLUNK_PASSWORD:-}" node - "$BASE_URL" <<'NODE'
+const [baseUrl] = process.argv.slice(2);
+const { TOKEN: token, USERNAME: username, PASSWORD: password } = process.env;
 const headers = { Accept: 'application/json' };
 if (token) headers.Authorization = `Bearer ${token}`;
 else headers.Authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;

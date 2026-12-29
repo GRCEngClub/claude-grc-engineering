@@ -13,24 +13,24 @@ You are the interpretation layer between raw GCP configuration data and complian
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-07.2 | No user accounts with primitive roles (owner/editor) | high |
-| IAC-15.1 | Service-account user-managed keys < 90 days old | medium |
+| IAC-21 | No user accounts with primitive roles (owner/editor) | high |
+| IAC-10 | Service-account user-managed keys < 90 days old | medium |
 
 **Cloud Storage (per bucket)**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| DCH-01.2 | Public access prevention enforced | critical |
-| IAC-10 | Uniform bucket-level access enabled | medium |
+| IAC-20 | Public access prevention enforced | critical |
+| IAC-20 | Uniform bucket-level access enabled | medium |
 | CRY-05 | Encryption at rest (Google-managed is default; CMEK for regulated data) | info (pass) |
-| MON-01.2 | Access logging to a log bucket | low |
+| MON-03 | Access logging to a log bucket | low |
 
 **Audit logging (project)**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | At least one log sink exists | high |
-| MON-02.1 | Log sink destination isn't publicly readable | high |
+| MON-02 | A log sink of the project (not `_Default` or `_Required`) exports audit logs | high |
+| MON-08 | Log sink destination isn't publicly readable | always inconclusive; lists what to check |
 
 **KMS (per key)**:
 
@@ -46,24 +46,24 @@ You are the interpretation layer between raw GCP configuration data and complian
 
 ## Framework mappings (auto-expanded by gap-assessment)
 
-- **IAC-07.2 (primitive role ban)** → SOC 2 CC6.3 · NIST 800-53 AC-06(01), AC-06(02) · FedRAMP AC-06 · CIS GCP 1.4
-- **IAC-15.1 (key rotation)** → NIST 800-53 IA-05(01) · PCI 8.6.3 · FedRAMP IA-05
-- **DCH-01.2 (public access)** → SOC 2 CC6.7 · NIST 800-53 AC-03, SC-07 · PCI 1.3 · FedRAMP AC-03
-- **CRY-09 (KMS rotation)** → NIST 800-53 SC-12(01) · PCI 3.7.4 · FedRAMP SC-12
+- **IAC-21 (primitive role ban)** → SOC 2 CC6.1 · NIST 800-53 r5 AC-06, SA-08(14) · ISO 27002 5.15, 5.18, 8.3, 8.12 · PCI DSS 1.3, 3.4, 7.1, 7.2, 7.3, 8.6
+- **IAC-10 (key rotation)** → SOC 2 CC6.1 · NIST 800-53 r5 IA-05, IA-05(01) · ISO 27002 5.17, 5.18 · PCI DSS 8.2.4, 8.3, 8.6.3
+- **IAC-20 (public access)** → SOC 2 CC6.1 · NIST 800-53 r5 AC-03, AC-06 · ISO 27002 5.18 · PCI DSS 7.2.1, 7.2.2, 7.2.5, 7.2.6
+- **CRY-09 (KMS rotation)** → SOC 2 CC6.1 · NIST 800-53 r5 SC-28(03) · ISO 27002 8.24 · PCI DSS 3.5.1.1, 3.6, 3.7, 4.2.1.1
 
 ## Interpreting output
 
-### Primitive roles on user accounts (IAC-07.2 fail)
+### Primitive roles on user accounts (IAC-21 fail)
 
 `roles/owner` and `roles/editor` are over-broad. A user with `roles/editor` can delete almost anything except IAM. FedRAMP auditors flag any human user with primitive roles. Service accounts are evaluated separately because automation sometimes needs broader roles (though even then, custom roles are preferred).
 
 **Fix pattern**: custom roles or predefined roles scoped to the specific service. See the Terraform template `/engineer:generate-implementation least_privilege gcp`.
 
-### Service account key age (IAC-15.1 fail)
+### Service account key age (IAC-10 fail)
 
 Google recommends keys ≤ 90 days. Even better: use Workload Identity Federation or IAM conditions to avoid long-lived keys entirely. The connector evaluates only *user-managed* keys (`--managed-by=user`) — Google-managed keys rotate automatically.
 
-### Public access prevention on buckets (DCH-01.2 fail)
+### Public access prevention on buckets (IAC-20 fail)
 
 `publicAccessPrevention=enforced` is the bucket-level safeguard that prevents even IAM misconfigurations from exposing the bucket. Without it, an accidental `allUsers:storage.objectViewer` binding would make the bucket public.
 
@@ -93,6 +93,6 @@ When a user asks about these, say "v0.2 roadmap" and point at `gcloud security c
 ## Common pitfalls
 
 - **Multi-project environments**: this connector runs per-project. Automate by looping over your project list.
-- **Org-level policies**: checks see project-effective state, not where the policy is set. A project may pass because an org policy enforces public-access-prevention even though the bucket config itself is silent.
+- **Org-level settings**: checks see the project's own settings. A bucket that is protected only by an organization policy reports public access prevention as `inherited` and fails IAC-20, and a project whose logs are exported by a folder or organization sink fails MON-02. Confirm those with the organization's administrators.
 - **Workload Identity**: if the caller is a service account running in GKE or Cloud Run with Workload Identity, `gcloud auth list` may show it indirectly. Setup still works.
 - **Long key lists**: projects with 100+ service accounts can take 30-60s to scan. Use `--services=storage,logging,kms,compute` if you want a faster run and will do IAM separately.

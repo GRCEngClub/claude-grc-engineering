@@ -18,16 +18,15 @@ Findings are written to:
 
 The connector emits a `datadog_organization` resource with SCF evaluations for:
 
-- `DCH-07`: log retention
-- `LOG-08`: audit log availability
+- `MON-10`: log retention
+- `MON-03`: Audit Trail is recording
 - `MON-01.2`: critical monitor coverage
-- `IAC-04`: SSO enforcement visibility
-- `IAC-07`: RBAC role inventory visibility
-- `GOV-03`: organization/API inventory
+- `IAC-02`: SAML single sign-on is required
+- `IAC-08`: role inventory, always `inconclusive`
 
 ## Review Guidance
 
-- Treat `inconclusive` as a permission or plan-coverage gap, not a pass.
+- `inconclusive` is not a pass: the API could not be read, or the setting needs a person to look at it. The message says which.
 - Confirm monitor coverage against the user's actual critical service inventory; the collector can only infer criticality from Datadog monitor metadata.
 - Pair API output with Datadog org settings screenshots when SSO or audit APIs are unavailable.
 

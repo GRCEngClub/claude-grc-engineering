@@ -19,13 +19,17 @@ The collector appends a run manifest to:
 
 ## Coverage
 
-- Workspace authentication posture: 2FA and SSO signals
-- Session duration policy visibility
-- Message/file retention policy visibility
-- App install approval workflow visibility
-- DLP and discovery visibility
+Slack's API can prove one of these. The rest are always `inconclusive`: the finding says what Slack returned and what a person should check.
 
-Slack exposes several of these controls only to Enterprise Grid or admin-scoped tokens. Missing privileges are emitted as `inconclusive` evaluations with a clear message.
+| Control | Result |
+|---|---|
+| `IAC-06` | passes when the account the token belongs to has 2FA on, fails when it has not. It covers that account only, not the workspace |
+| `IAC-02` | SSO and session duration: not available from the API |
+| `DCH-18` | retention: one channel's own policy, when `retention_channel_id` is set under `defaults:` in the connector config |
+| `TPM-03` | number of approved apps |
+| `NET-17` | whether the token may use the Discovery API |
+
+Slack exposes several of these only to Enterprise plans or admin-scoped tokens. The message names the missing scope.
 
 ## Options
 
@@ -37,3 +41,5 @@ Slack exposes several of these controls only to Enterprise Grid or admin-scoped 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" --output=json
 ```
+
+Exit codes: `0` complete, `2` bad flag, or token missing or rejected, `4` workspace details could not be read, `5` not set up.

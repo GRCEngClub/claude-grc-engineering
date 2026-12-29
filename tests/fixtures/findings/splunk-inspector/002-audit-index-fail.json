@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "LOG-08",
+      "control_id": "MON-03",
       "status": "fail",
       "severity": "high",
       "message": "No Splunk _audit or audit index was detected.",

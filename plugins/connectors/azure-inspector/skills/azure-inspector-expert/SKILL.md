@@ -13,30 +13,29 @@ Use this skill when interpreting `azure-inspector` findings or explaining Azure 
 
 | SCF | Check | Typical outcome |
 |---|---|---|
-| IAC-01.1 | MFA posture needs Graph/authentication-method verification | inconclusive when Azure CLI cannot prove coverage |
-| IAC-04 | Enabled Conditional Access policies exist | high fail if none found |
+| IAC-06 | An enabled Conditional Access policy requires MFA for all users and all apps, with the MFA control or an authentication strength that Entra reports as MFA | high fail if no policy is enabled and security defaults are off; inconclusive when the enabled policies are narrower or have exclusions, or only security defaults are on |
 
 **Storage accounts**
 
 | SCF | Check | Severity |
 |---|---|---|
 | CRY-05 | Blob/file encryption enabled | high if disabled |
-| DCH-01.2 | Blob public access disabled | critical if allowed |
-| CRY-06 | Minimum TLS version is TLS 1.2 or later | medium |
+| IAC-20 | Blob public access disabled | critical if allowed |
+| CRY-03 | Minimum TLS version is TLS 1.2 or later | medium |
 
 **Key Vault**
 
 | SCF | Check | Severity |
 |---|---|---|
 | BCD-11 | Soft delete and purge protection | high/medium |
-| IAC-07.2 | Azure RBAC authorization preferred over access policies | medium |
+| IAC-08 | Azure RBAC authorization preferred over access policies | medium |
 
 **Monitor + Defender for Cloud**
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | Subscription Activity Log diagnostic export configured | high |
-| MON-01.2 | Defender for Cloud Standard plan enabled | high |
+| MON-02 | A subscription diagnostic setting exports the Administrative activity log | high |
+| MON-01.2 | Defender for Cloud plans are Standard | high fail if none is; inconclusive when only some are |
 
 ## Interpretation Rules
 
@@ -49,7 +48,7 @@ Use this skill when interpreting `azure-inspector` findings or explaining Azure 
 ## Common Failure Modes
 
 - `az login` is valid but the principal lacks subscription Reader.
-- Conditional Access queries require Microsoft Graph permissions such as `Policy.Read.All`.
+- Conditional Access and security defaults queries require Microsoft Graph permissions such as `Policy.Read.All`.
 - Defender pricing reads require Security Reader or equivalent permissions in some tenants.
 - Diagnostic settings can exist at resource scope even if subscription Activity Log export is missing. The connector checks subscription-level export for v0.1.0.
 

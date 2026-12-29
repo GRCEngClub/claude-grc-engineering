@@ -53,7 +53,7 @@ FedRAMP no longer takes a POA&M from providers, and vulnerability reports are no
 
 ## JSON Output
 
-`scripts/collect.sh --poam <path>` runs the `vdr` command into the cache directory, `~/.cache/claude-grc/findings/vdr-automation/`, and converts the resulting `vdr_run.json` into one file per run, `vdr-automation-<unix-epoch>.json`. That file is a JSON array with one entry per active or accepted vulnerability, each conforming to the GRC Engineering finding schema.
+`scripts/collect.sh --poam <path>` runs the `vdr` command and converts its report into one file per run, `~/.cache/claude-grc/findings/vdr-automation/vdr-automation-<unix-epoch>.json`. The upstream report itself (Excel and JSON) is kept under the same name in `~/.cache/claude-grc/evidence/vdr-automation/`. Without `--baseline` it uses `default_baseline` from the connector config, which setup writes as `moderate`. The findings file is a JSON array with one entry per active or accepted vulnerability, each conforming to the GRC Engineering finding schema.
 
 `findings[].id` holds the tracking ID from the findings workbook. The evaluation object has:
 
@@ -63,3 +63,5 @@ FedRAMP no longer takes a POA&M from providers, and vulnerability reports are no
 - `severity`: mapped from N-rating (N5=critical, N4=high, N3=medium, N2=low, N1 and N0=info). This mapping is this connector's own, not FedRAMP's
 - `message`: weakness name and CVE
 - `remediation`: overall remediation plan with EPSS and KEV context
+
+If the CISA KEV catalog could not be read, the script prints a warning and each finding says `CISA KEV: not checked`. The tool then rates vulnerabilities without the KEV floor, so severities may be too low. Run it again with network access before you rely on them.

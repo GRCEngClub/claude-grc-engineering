@@ -14,10 +14,10 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-01.1",
+      "control_id": "IAC-06",
       "status": "inconclusive",
       "severity": "medium",
-      "message": "Azure CLI cannot determine per-user MFA or Conditional Access posture from this read-only query."
+      "message": "2 Conditional Access policies are enabled, but none requires MFA for all users and all apps without further conditions. Check in Entra ID that together they cover every sign-in."
     }
   ]
 }

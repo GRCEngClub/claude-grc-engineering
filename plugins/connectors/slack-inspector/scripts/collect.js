@@ -16,6 +16,9 @@ const SOURCE = 'slack-inspector';
 const SOURCE_VERSION = '0.1.0';
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
@@ -53,46 +56,50 @@ async function main(argv) {
 
   try {
     raw.team = await slack('team.info', {}, token);
-    workspaceEvaluations.push(pass('GOV-03', 'Slack workspace metadata is readable for this connector run.'));
   } catch (err) {
-    workspaceEvaluations.push(inconclusive('GOV-03', `Slack team.info was unavailable: ${err.message}`));
     errors.push({ check: 'team.info', error: err.message });
   }
 
-  const twoFa = await adminProbe('admin.users.info', { user_id: auth.user_id }, token);
-  raw.admins.user_info = twoFa.raw;
-  if (twoFa.ok && typeof twoFa.raw?.user?.has_2fa === 'boolean') {
-    if (twoFa.raw.user.has_2fa) workspaceEvaluations.push(pass('IAC-02', 'The inspected principal has 2FA enabled.'));
-    else workspaceEvaluations.push(failHigh('IAC-02', 'The inspected Slack principal does not have 2FA enabled.', 'Require 2FA for Slack users and administrators.'));
+  // Slack shows has_2fa only to admins, and a bot has none.
+  const twoFa = await adminProbe('users.info', { user: auth.user_id }, token);
+  const { id, is_bot, has_2fa } = twoFa.raw?.user || {};
+  raw.admins.user_info = twoFa.ok ? { id, is_bot, has_2fa } : twoFa.raw;
+  if (!twoFa.ok) workspaceEvaluations.push(inconclusive('IAC-06', `Slack 2FA enforcement requires admin visibility: ${twoFa.error}`));
+  else if (is_bot || typeof has_2fa !== 'boolean') workspaceEvaluations.push(inconclusive('IAC-06', `Slack does not report 2FA ${is_bot ? 'for a bot token' : 'to this token'}. Use the user token of an admin, or check in Slack's workspace settings that 2FA is required.`));
+  else if (has_2fa) workspaceEvaluations.push(pass('IAC-06', 'The inspected principal has 2FA enabled.'));
+  else workspaceEvaluations.push(failHigh('IAC-06', 'The inspected Slack principal does not have 2FA enabled.', 'Require 2FA for Slack users and administrators.'));
+
+  // The API shows retention for one channel, never the workspace default, so a person has to look.
+  const channel = config.defaults?.retention_channel_id;
+  const checkRetention = 'Check the retention settings for messages and files in Slack\'s workspace settings against your policy.';
+  if (channel) {
+    const retention = await adminProbe('admin.conversations.getCustomRetention', { channel_id: channel }, token, 'POST');
+    raw.retention = retention.raw;
+    if (!retention.ok) workspaceEvaluations.push(inconclusive('DCH-18', `Slack retention policy requires admin or channel-specific visibility: ${retention.error}`));
+    else workspaceEvaluations.push(inconclusive('DCH-18', `Channel ${channel} ${retention.raw.is_policy_enabled ? `keeps messages for ${retention.raw.duration_days} days` : 'has no retention policy of its own'}. ${checkRetention}`));
   } else {
-    workspaceEvaluations.push(inconclusive('IAC-02', `Slack 2FA enforcement requires admin visibility: ${twoFa.error}`));
+    workspaceEvaluations.push(inconclusive('DCH-18', `Slack's API does not show the workspace retention policy. ${checkRetention}`));
   }
 
-  const retention = await adminProbe('admin.conversations.getConversationPrefs', { channel_id: config.defaults?.retention_channel_id || '' }, token);
-  raw.retention = retention.raw;
-  if (retention.ok && retention.raw?.prefs) {
-    workspaceEvaluations.push(pass('DCH-07', 'Slack retention preferences were available for review.'));
-  } else {
-    workspaceEvaluations.push(inconclusive('DCH-07', `Slack retention policy requires admin or channel-specific visibility: ${retention.error}`));
-  }
-
-  const apps = await adminProbe('admin.apps.approved.list', { limit: 1 }, token);
-  raw.apps = apps.raw;
+  const apps = await adminProbe('admin.apps.approved.list', { limit: 100 }, token);
   if (apps.ok) {
-    workspaceEvaluations.push(pass('TPM-03', 'Slack app approval data is available for review.'));
+    const approved = apps.raw.approved_apps || [];
+    raw.apps = approved.map(({ app }) => ({ id: app?.id, name: app?.name }));
+    workspaceEvaluations.push(inconclusive('TPM-03', `Approved Slack apps found: ${approved.length}${apps.raw.response_metadata?.next_cursor ? ' or more' : ''}. Check that members need approval to install an app and that each approved app is still needed.`));
   } else {
+    raw.apps = apps.raw;
     workspaceEvaluations.push(inconclusive('TPM-03', `Slack app approval data requires admin app scopes: ${apps.error}`));
   }
 
   const dlp = await adminProbe('discovery.enterprise.info', {}, token);
-  raw.dlp = dlp.raw;
   if (dlp.ok) {
-    workspaceEvaluations.push(pass('DLP-01', 'Slack discovery/DLP integration visibility is available.'));
+    workspaceEvaluations.push(inconclusive('NET-17', 'This token may use Slack\'s Discovery API, which does not show that anything uses it to prevent data loss. Check that a DLP tool is connected and covers this workspace.'));
   } else {
-    workspaceEvaluations.push(inconclusive('DLP-01', `Slack DLP/discovery visibility requires Enterprise Grid or discovery scopes: ${dlp.error}`));
+    raw.dlp = dlp.raw;
+    workspaceEvaluations.push(inconclusive('NET-17', `Slack DLP/discovery visibility requires Enterprise Grid or discovery scopes: ${dlp.error}`));
   }
 
-  workspaceEvaluations.push(inconclusive('IAC-04', 'Slack SSO and session-duration enforcement are not exposed by the standard bot token API; verify in Enterprise Admin settings or provide an admin-scoped integration.'));
+  workspaceEvaluations.push(inconclusive('IAC-02', 'Slack SSO and session-duration enforcement are not exposed by the standard bot token API; verify in Enterprise Admin settings or provide an admin-scoped integration.'));
 
   findings.push({
     schema_version: '1.0.0',
@@ -117,6 +124,8 @@ async function main(argv) {
   });
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2));
 
@@ -146,7 +155,7 @@ async function main(argv) {
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSeverities.high || 0} high, ${failingSeverities.medium || 0} medium, ${failingSeverities.low || 0} low).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSeverities.high || 0} high, ${failingSeverities.medium || 0} medium, ${failingSeverities.low || 0} low), ${counters.inconclusive || 0} inconclusive.`;
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
   else if (args.output !== 'silent') process.stdout.write(summary + '\n');
 
@@ -191,13 +200,13 @@ async function getToken() {
   }
 }
 
-async function slack(method, params, token) {
-  const url = new URL(`https://slack.com/api/${method}`);
-  for (const [key, value] of Object.entries(params || {})) {
-    if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, String(value));
-  }
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+async function slack(method, params, token, httpMethod = 'GET') {
+  const search = new URLSearchParams(Object.entries(params || {}).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+  const isGet = httpMethod === 'GET';
+  const response = await fetch(`https://slack.com/api/${method}${isGet && search.size ? `?${search}` : ''}`, {
+    method: httpMethod,
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+    ...(isGet ? {} : { body: search })
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || !body.ok) {
@@ -208,9 +217,9 @@ async function slack(method, params, token) {
   return body;
 }
 
-async function adminProbe(method, params, token) {
+async function adminProbe(method, params, token, httpMethod) {
   try {
-    const raw = await slack(method, params, token);
+    const raw = await slack(method, params, token, httpMethod);
     return { ok: true, raw, error: null };
   } catch (err) {
     return { ok: false, raw: err.body || null, error: err.message };

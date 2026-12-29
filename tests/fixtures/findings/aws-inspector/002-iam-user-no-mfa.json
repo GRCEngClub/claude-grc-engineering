@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-02",
+      "control_id": "IAC-06",
       "status": "fail",
       "severity": "medium",
       "message": "IAM user has an active console password but no MFA device configured.",

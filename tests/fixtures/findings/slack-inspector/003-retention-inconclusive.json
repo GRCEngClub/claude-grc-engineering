@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "DCH-07",
+      "control_id": "DCH-18",
       "status": "inconclusive",
       "severity": "info",
       "message": "Slack retention policy requires admin or channel-specific visibility: missing_scope."

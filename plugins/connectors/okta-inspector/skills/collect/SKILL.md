@@ -15,7 +15,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 ## Arguments
 
-- `--services=<csv>` — subset of `policies,users,factors,logs` (default: all)
+- `--services=<csv>` — subset of `policies,users,factors` (default: all)
 - `--output=<fmt>` — `silent` | `summary` (default) | `json`
 - `--include-deactivated` — include deactivated users in the scan (default: no)
 - `--inactive-threshold-days=<n>` — flag users inactive beyond this many days (default: 90)
@@ -27,30 +27,26 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-01.2 | MFA required for all users | high |
-| IAC-06 | Password policy meets baseline (length ≥14, complexity, age ≤90d, history ≥24) | high |
-| IAC-15 | Session maximum duration ≤ 12 hours | medium |
-| IAC-15 | Session idle timeout ≤ 15 minutes | medium |
+| IAC-06 | At least one active enrollment policy requires a factor other than a password, security question or email | high |
+| IAC-10.1 | Password policy meets baseline (length ≥14, complexity, age ≤90d, history ≥24) | high |
+| IAC-14 | Session maximum duration ≤ 12 hours | medium |
+| IAC-25 | Session idle timeout ≤ 15 minutes | medium |
 
-**MFA enrollment (per user, sampled)**:
+**Super admins**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-01.2 | All admin users have MFA enrolled | critical |
-| IAC-01.2 | At least 2 factors enrolled per admin (no single-factor fallback) | high |
+| IAC-16 | At most 5 super admins | medium |
+| IAC-06 | Every super admin has an MFA factor other than a security question or email | critical |
+| IAC-10 | Every super admin has at least 2 such factors (a backup) | high |
 
 **Users**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-15.1 | No users inactive > N days (default 90) still active | medium |
-| IAC-07.1 | Super-admin count is reasonable (<5 super admins) | medium |
+| IAC-15.3 | No users inactive > N days (default 90) still active | medium |
 
-**Audit logs**:
-
-| SCF | Check | Severity |
-|---|---|---|
-| MON-02 | System log retention reachable (logs fetched successfully) | info |
+Whatever the token may not read, or Okta returns empty, is `inconclusive` for the controls above, never a pass.
 
 ## Output
 
@@ -58,32 +54,31 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 - Summary to stdout unless `--quiet`:
 
   ```
-  okta-inspector: 12 resources, 38 evaluations, 4 failing (0 critical, 2 high, 2 medium).
+  okta-inspector: 12 resources, 38 evaluations, 4 failing (0 critical, 2 high, 2 medium), 3 inconclusive.
   ```
 
 ## Exit codes
 
 - `0` success
-- `2` auth invalid
-- `3` rate-limited (Okta has tight per-token limits — the connector waits then retries once)
-- `4` partial
+- `2` bad flag, or token missing or rejected
+- `3` rate-limited (Okta has tight per-token limits — the connector waits up to 90 seconds for the limit to reset, then retries once)
+- `4` partial: something could not be read
 - `5` config missing — run setup
 
 ## Token permissions
 
 A **Read-only** API token created in Okta admin is sufficient. The connector never calls write endpoints. Required scopes (all covered by Read-only):
 
-- Users: read, admins read
+- Users: read, admin roles: read (without it the super admin checks are `inconclusive`)
 - Policies: read
 - Groups: read (optional, enhances admin scope analysis)
-- System log: read
 
 ## Example output narrative
 
 When policies miss the baseline, findings include specific remediation:
 
 ```
-IAC-06 — Password policy
+IAC-10.1 — Password policy
   fail (high): Okta default password policy 'Default Policy' has minLength=8 (<14),
                no history (<24), maxAgeDays=0 (unset).
   remediation: Tighten the policy for /api/v1/policies/{id} with {settings.password: {...}}.

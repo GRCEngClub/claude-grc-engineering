@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/testssl-inspector.yaml"
@@ -43,6 +45,11 @@ resolve_binary() {
   return 1
 }
 
+# The banner reads "testssl.sh version 3.2 from ...", in bold even when piped.
+parse_version() {
+  sed $'s/\033\\[[0-9;]*m//g' | sed -nE 's/.*testssl\.sh +(version +)?([0-9][^ ,]*).*/\2/p' | head -1
+}
+
 TESTSSL_BIN=""
 VERSION="unknown"
 RUNNER="native"
@@ -54,20 +61,17 @@ if [[ "$USE_DOCKER" == "true" ]]; then
   fi
   RUNNER="docker"
   if docker image inspect drwetter/testssl.sh:latest >/dev/null 2>&1; then
-    VERSION=$(docker run --rm drwetter/testssl.sh:latest --version 2>/dev/null \
-      | grep -Eo 'testssl\.sh +[0-9][^ ,]*' | awk '{print $2}' | head -1)
+    VERSION=$(docker run --rm drwetter/testssl.sh:latest --version 2>/dev/null | parse_version || true)
     VERSION="${VERSION:-unknown}"
   else
     echo "[$SOURCE:setup] drwetter/testssl.sh image not pulled yet. Pulling..."
     docker pull drwetter/testssl.sh:latest >/dev/null
-    VERSION=$(docker run --rm drwetter/testssl.sh:latest --version 2>/dev/null \
-      | grep -Eo 'testssl\.sh +[0-9][^ ,]*' | awk '{print $2}' | head -1)
+    VERSION=$(docker run --rm drwetter/testssl.sh:latest --version 2>/dev/null | parse_version || true)
     VERSION="${VERSION:-unknown}"
   fi
 else
   if TESTSSL_BIN=$(resolve_binary); then
-    VERSION=$("$TESTSSL_BIN" --version 2>/dev/null \
-      | grep -Eo 'testssl\.sh +[0-9][^ ,]*' | awk '{print $2}' | head -1)
+    VERSION=$("$TESTSSL_BIN" --version 2>/dev/null | parse_version || true)
     VERSION="${VERSION:-unknown}"
   else
     cat >&2 <<EOF

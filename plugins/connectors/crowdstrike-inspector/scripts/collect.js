@@ -16,6 +16,9 @@ const SOURCE = 'crowdstrike-inspector';
 const SOURCE_VERSION = '0.1.0';
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
+// Findings and the run log say where the organization is weak: only this user may read them.
+process.umask(0o077);
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
@@ -42,31 +45,47 @@ async function main(argv) {
   const hostIds = await probe(baseUrl, `/devices/queries/devices/v1?limit=${limit}`, token);
   if (hostIds.ok) {
     const ids = hostIds.raw?.resources || [];
-    const details = ids.length ? await probe(baseUrl, `/devices/entities/devices/v2?ids=${ids.map(encodeURIComponent).join('&ids=')}`, token) : { ok: true, raw: { resources: [] } };
-    if (details.ok) {
-      for (const host of details.raw?.resources || []) findings.push(hostFinding(host, { runId, collectedAt, baseUrl }));
-    } else {
-      errors.push({ endpoint: 'host-details', error: details.error });
-      findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-03', `Falcon host details could not be read: ${details.error}`)], { hostIds: ids }));
+    const total = Math.max(ids.length, hostIds.raw?.meta?.pagination?.total || 0);
+    let read = 0;
+    let detailsError = null;
+    // The details endpoint takes at most 100 IDs per request.
+    for (let i = 0; i < ids.length && !detailsError; i += 100) {
+      const details = await probe(baseUrl, `/devices/entities/devices/v2?ids=${ids.slice(i, i + 100).map(encodeURIComponent).join('&ids=')}`, token);
+      detailsError = details.error;
+      for (const host of details.raw?.resources || []) {
+        findings.push(hostFinding(host, { runId, collectedAt, baseUrl }));
+        read++;
+      }
     }
+    if (detailsError) errors.push({ endpoint: 'host-details', error: detailsError });
+    const gap = detailsError ? `Falcon host details could not be read: ${detailsError}`
+      : total === 0 ? 'Falcon returned no hosts. Check that the sensor is deployed and that the API client may read hosts.'
+        : read < total ? `Only ${read} of ${total} Falcon hosts were checked. Raise --limit to check the rest.` : null;
+    if (gap) findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-04', gap)], { hosts_total: total, hosts_read: read }));
   } else {
     errors.push({ endpoint: 'host-ids', error: hostIds.error });
-    findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-03', `Falcon host inventory could not be read: ${hostIds.error}`)], { hostIds: hostIds.raw }));
+    findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-04', `Falcon host inventory could not be read: ${hostIds.error}`)], { hostIds: hostIds.raw }));
   }
 
-  for (const [name, endpoint, control] of [
-    ['prevention policies', '/policy/queries/prevention/v1?limit=1', 'CFG-02'],
-    ['detection policies', '/policy/queries/detection-suppression/v1?limit=1', 'MON-01.2'],
-    ['host groups', '/devices/queries/host-groups/v1?limit=1', 'AST-02']
+  // These lists say what exists, not whether it is set up well, so a person has to look.
+  for (const [name, endpoint, control, check] of [
+    ['prevention policies', '/policy/queries/prevention/v1?limit=1', 'CFG-02', 'Check in the Falcon console that every host group has an enabled prevention policy with the settings you require.'],
+    ['host groups', '/devices/queries/host-groups/v1?limit=1', 'AST-02', 'Check in the Falcon console that every host belongs to the right host group.']
   ]) {
     const res = await probe(baseUrl, endpoint, token);
+    const total = res.raw?.meta?.pagination?.total ?? null;
     findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [
-      res.ok ? pass(control, `CrowdStrike ${name} endpoint is available for review.`) : inconclusive(control, `CrowdStrike ${name} could not be evaluated: ${res.error}`)
-    ], { [name.replaceAll(' ', '_')]: res.raw }));
+      inconclusive(control, res.ok ? `CrowdStrike ${name} found: ${total ?? 'unknown'}. ${check}` : `CrowdStrike ${name} could not be evaluated: ${res.error}`)
+    ], { [name.replaceAll(' ', '_')]: { total } }));
     if (!res.ok) errors.push({ endpoint: name, error: res.error });
   }
+  findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [
+    inconclusive('MON-01.2', 'This connector does not read Falcon detection settings. Check in the Falcon console that detections are on, that someone reviews them, and that exclusions are justified.')
+  ], {}));
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2));
   const counters = { pass: 0, fail: 0, inconclusive: 0, not_applicable: 0, skipped: 0 };
@@ -80,17 +99,22 @@ async function main(argv) {
   const manifest = { source: SOURCE, run_id: runId, started_at: new Date(startedAt).toISOString(), duration_ms: Date.now() - startedAt, scope: baseUrl, resources: findings.length, evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0), counters, severities, failing_severities: failingSeverities, errors: errors.length };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
-  else if (args.output !== 'silent') process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing.\n`);
+  else if (args.output !== 'silent') process.stdout.write(`${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing, ${counters.inconclusive || 0} inconclusive.\n`);
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 
 function hostFinding(host, ctx) {
-  const stale = host.last_seen ? (Date.now() - Date.parse(host.last_seen)) / 86400000 > 7 : true;
+  const ageDays = (Date.now() - Date.parse(host.last_seen)) / 86400000;
   const status = String(host.status || '').toLowerCase();
-  const ev = stale || status.includes('offline')
-    ? failHigh('END-03', `Falcon host '${host.hostname || host.device_id}' has stale/offline sensor telemetry.`, 'Restore Falcon sensor coverage or formally retire the endpoint from inventory.')
-    : pass('END-03', `Falcon host '${host.hostname || host.device_id}' has recent sensor telemetry.`);
-  return doc(ctx, 'crowdstrike_host', host.device_id || host.id || host.hostname, [ev], { host }, { hostname: host.hostname || null, platform: host.platform_name || null });
+  const ev = Number.isNaN(ageDays) && !status.includes('offline')
+    ? inconclusive('END-04', `Falcon did not say when host '${host.hostname || host.device_id}' was last seen.`)
+    : ageDays > 7 || status.includes('offline')
+    ? failHigh('END-04', `Falcon host '${host.hostname || host.device_id}' has stale/offline sensor telemetry.`, 'Restore Falcon sensor coverage or formally retire the endpoint from inventory.')
+    : pass('END-04', `Falcon host '${host.hostname || host.device_id}' has recent sensor telemetry.`);
+  // The full record also names the last user who signed in; keep only what the check used.
+  const { device_id, hostname, platform_name, os_version, agent_version, last_seen } = host;
+  const raw = { host: { device_id, hostname, platform_name, os_version, agent_version, last_seen, status: host.status } };
+  return doc(ctx, 'crowdstrike_host', host.device_id || host.id || host.hostname, [ev], raw, { hostname: host.hostname || null, platform: host.platform_name || null });
 }
 
 function tenantFinding(ctx, evaluations, raw) {
@@ -103,7 +127,8 @@ function doc(ctx, type, id, evaluations, raw, metadata) {
 
 async function getToken(baseUrl, clientId, clientSecret) {
   const body = new URLSearchParams({ client_id: clientId, client_secret: clientSecret });
-  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  const response = await fetch(`${baseUrl.replace(/\/$/, '')}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
+    .catch(err => fail(1, `could not reach ${baseUrl}: ${err.cause?.message || err.message}`));
   const json = await response.json().catch(() => ({}));
   if (!response.ok || !json.access_token) fail(EXIT.AUTH, json.errors?.[0]?.message || json.error || `Falcon auth failed: ${response.status}`);
   return json.access_token;

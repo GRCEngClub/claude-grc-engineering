@@ -10,6 +10,7 @@ const { matches, respond, record } = createRequire(import.meta.url)('./routes.cj
 const routes = process.env.GRC_TEST_FETCH ? JSON.parse(fs.readFileSync(process.env.GRC_TEST_FETCH, 'utf8')) : [];
 const callsFile = process.env.GRC_TEST_CALLS;
 const hits = new Map();
+record(process.env.GRC_TEST_ARGV, process.argv.slice(1));
 
 const refusal = what => Object.assign(new Error(`network blocked in tests: ${what}`), { code: 'ENETUNREACH' });
 const blocked = what => {

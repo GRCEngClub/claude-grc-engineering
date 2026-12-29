@@ -16,7 +16,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 ## Arguments
 
 - `--regions=<csv>` — regions to scan (default: the config's `default_region` or `defaults.regions`)
-- `--profile=<name>` — override the configured AWS profile
+- `--profile=<name>` — override the configured AWS profile. Findings carry the account that profile belongs to
 - `--output=<fmt>` — `silent` | `summary` (default) | `json`
 - `--refresh` — ignore cache; re-query AWS (always refreshes for now)
 - `--quiet` — no stderr progress
@@ -28,11 +28,11 @@ One Finding per secret, with four SCF-mapped evaluations. The SCF IDs were verif
 | SCF | Check | Severity if failing | Source of truth |
 |---|---|---|---|
 | CRY-09 | Rotation enabled | high | `describe-secret` → `RotationEnabled`, `RotationRules` |
-| CRY-09 | Customer-managed KMS key | high | `describe-secret` → `KmsKeyId` (must not be `alias/aws/secretsmanager`) |
-| IAC-21 | Resource policy excludes public access | critical | `get-resource-policy` → policy statements with `Principal: "*"` granting `secretsmanager:GetSecretValue` (or `secretsmanager:*` / `*`) |
+| CRY-09 | Customer-managed KMS key | high | `describe-secret` → `KmsKeyId` (must not be `alias/aws/secretsmanager`, as a name or an ARN) |
+| IAC-21 | Resource policy excludes public access | critical | `get-resource-policy` → no `Allow` statement for everyone (`Principal: "*"` or `NotPrincipal`), whatever its actions |
 | IAC-15.3 | Access pattern (LastAccessedDate ≤ 180d) | medium | `describe-secret` → `LastAccessedDate` |
 
-If a `get-resource-policy` call returns `ResourcePolicyNotFoundException`, the secret relies on IAM only and IAC-21 is recorded as `pass` with a note. If the call fails for any other reason, IAC-21 is `inconclusive`.
+If a `get-resource-policy` call returns `ResourcePolicyNotFoundException`, the secret relies on IAM only and IAC-21 is recorded as `pass` with a note. If the call fails for any other reason, or the policy cannot be parsed, IAC-21 is `inconclusive`.
 
 If `LastAccessedDate` is absent (never accessed or tracking disabled), IAC-15.3 is `inconclusive`; the operator can rely on the rotation-age signal recorded in `raw_attributes.RotationAgeDays` and on their consumer inventory.
 
@@ -40,10 +40,10 @@ If `LastAccessedDate` is absent (never accessed or tracking disabled), IAC-15.3 
 
 - Writes `~/.cache/claude-grc/findings/aws-secrets-inspector/<run_id>.json` — array of Findings
 - Appends a run manifest to `~/.cache/claude-grc/runs.log`
-- One-line summary unless `--quiet` or `--output=json`:
+- One-line summary unless `--output=silent` or `--output=json`:
 
   ```
-  aws-secrets-inspector: 12 resources, 48 evaluations, 7 failing (1 critical, 4 high, 2 medium).
+  aws-secrets-inspector: 12 resources, 48 evaluations, 7 failing (1 critical, 4 high, 2 medium), 3 inconclusive.
   ```
 
 The `raw_attributes` block on each Finding carries everything needed for downstream triage without a re-query: `Name`, `ARN`, `RotationEnabled`, `RotationRules`, `LastRotatedDate`, `LastChangedDate`, `LastAccessedDate`, `KmsKeyId`, `OwningService`, `PrimaryRegion`, `Description`, `InactiveDays`, `RotationAgeDays`. `resource.tags` carries the secret's tag set.
@@ -51,8 +51,8 @@ The `raw_attributes` block on each Finding carries everything needed for downstr
 ## Exit codes
 
 - `0` success
-- `2` credentials invalid or expired; usage error in retrieval mode
-- `3` rate-limited (AWS throttling; retry later)
+- `2` credentials invalid or expired (checked with `aws sts get-caller-identity` before the scan); usage error
+- `3` rate-limited (AWS throttling; retry later). No report is written
 - `4` partial (some regions inaccessible; report still written)
 - `5` config missing — run setup
 - `6` retrieval mode: secret not found in this account/region

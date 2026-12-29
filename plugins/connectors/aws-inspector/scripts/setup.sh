@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+# Config, credentials and findings are for this user only.
+umask 077
 
 CONFIG_DIR="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors"
 CONFIG_FILE="$CONFIG_DIR/aws-inspector.yaml"
@@ -59,11 +61,14 @@ fi
 AWS_BIN=$(command -v aws)
 AWS_VERSION=$(aws --version 2>&1 | awk '{print $1}' | sed 's|aws-cli/||')
 
-if ! IDENT_JSON=$(aws_ sts get-caller-identity --output json 2>/tmp/aws-setup.err); then
+ERR_FILE=$(mktemp "${TMPDIR:-/tmp}/aws-inspector-setup.XXXXXX")
+trap 'rm -f "$ERR_FILE"' EXIT
+
+if ! IDENT_JSON=$(aws_ sts get-caller-identity --output json 2>"$ERR_FILE"); then
   cat <<EOF >&2
 [aws-inspector:setup] AWS credentials did not resolve.
 
-$(cat /tmp/aws-setup.err)
+$(cat "$ERR_FILE")
 
 Credential sources tried (in order):
   1. --profile flag (${PROFILE:-none})
