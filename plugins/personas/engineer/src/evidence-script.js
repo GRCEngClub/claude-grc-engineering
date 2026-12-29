@@ -23,7 +23,8 @@ const oneLine = value => String(value).replace(/\s+/g, ' ').trim();
  * @param {Object} options
  * @param {string} options.title - What the evidence is for, e.g. "NIST 800-53 AC-2"
  * @param {string} options.provider - aws, azure, gcp or kubernetes
- * @param {Object[]} options.controls - Controls with `id`, `title`, and `commands`, `evidence_script` or both
+ * @param {Object[]} options.controls - Controls with `id`, `title`, and `commands`, `evidence_script` or both.
+ *   One that no command can answer has `manual` instead, the text that says how to get the evidence
  * @param {string[]} [options.manual] - IDs of controls in scope that have no commands for the provider
  * @param {string} [options.generated] - Timestamp for the header
  * @returns {Promise<{script: string, checks: number, settings: Object}>} The script, how many checks
@@ -57,6 +58,7 @@ export async function buildEvidenceScript({ title, provider, controls, manual = 
     body.push('# ============================================', `# ${heading}`, '# ============================================', `echo ${quote(`=== ${heading} ===`)}`, '');
     if (control.evidence_script) addCheck({ cmd: control.evidence_script.replace(/^#!.*\n/, ''), description: `Overview for ${control.id}` });
     for (const command of control.commands || []) addCheck(command);
+    if (control.manual) body.push(`echo ${quote(`BY HAND: ${oneLine(control.manual)}`)}`, 'echo ""', '');
   }
 
   const programs = [PROVIDER_CLIS[provider]];

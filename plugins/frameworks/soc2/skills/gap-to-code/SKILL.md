@@ -723,7 +723,7 @@ terraform apply
 
 # Step 7: Collect evidence
 /soc2:evidence-checklist CC6.7
-/engineer:collect-evidence CC6.7 ./evidence
+/engineer:collect-evidence SC-8 aws
 ```
 
 ## Cloud Provider Support

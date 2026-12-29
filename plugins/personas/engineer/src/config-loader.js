@@ -74,7 +74,7 @@ export async function loadFramework(name) {
 /**
  * Load a provider configuration
  * @param {string} name - Provider name (aws, azure, gcp, kubernetes)
- * @returns {Promise<Object>} Provider configuration with templates
+ * @returns {Promise<Object>} Provider configuration with `topics`
  */
 export async function loadProvider(name) {
   return loadConfig('providers', name);
@@ -123,29 +123,22 @@ export async function listProviders() {
 }
 
 /**
- * Find a matching template in provider config based on keywords
- * @param {string} control - The control requirement string
- * @param {Object} providerConfig - The provider configuration
- * @returns {Object} The matching template or default template
+ * Find the evidence topics that a description is about: the ones with the most
+ * keywords in it, then the ones with the longest keywords. A keyword matches the
+ * start of a word, so "encrypt" matches "encrypted".
+ * @param {string} description - e.g. "All S3 buckets encrypted"
+ * @param {Object} topics - The topics of a provider
+ * @returns {Object[]} The topics that fit best, more than one when they fit equally well
  */
-export function findMatchingTemplate(control, providerConfig) {
-  const normalizedControl = control.toLowerCase();
-  const templates = providerConfig.templates;
-
-  for (const [key, template] of Object.entries(templates)) {
-    if (key === 'default') continue;
-
-    const keywords = template.keywords || [];
-    const hasMatch = keywords.some(keyword =>
-      normalizedControl.includes(keyword.toLowerCase())
-    );
-
-    if (hasMatch) {
-      return { key, template };
-    }
-  }
-
-  return { key: 'default', template: templates.default };
+export function findEvidenceTopics(description, topics) {
+  const text = description.toLowerCase().replace(/[\s_]+/g, ' ');
+  const startsWord = keyword => new RegExp(`(?<![a-z0-9])${keyword.replace(/[^a-z0-9 ]/g, '\\$&')}`).test(text);
+  const scored = Object.values(topics).map(topic => {
+    const found = topic.keywords.filter(startsWord);
+    return { topic, score: found.length * 1000 + found.join('').length };
+  });
+  const best = Math.max(...scored.map(({ score }) => score));
+  return best ? scored.filter(({ score }) => score === best).map(({ topic }) => topic) : [];
 }
 
 export function clearCache() {
@@ -640,7 +633,7 @@ export default {
   listConfigs,
   listFrameworks,
   listProviders,
-  findMatchingTemplate,
+  findEvidenceTopics,
   clearCache,
   getControlsByCategory,
 

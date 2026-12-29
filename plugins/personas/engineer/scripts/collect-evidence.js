@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
-import { generateEvidenceScript, generateFrameworkEvidence, getAvailableProviders } from '../src/evidence-collector.js';
+import { generateFrameworkEvidence, generateTopicEvidence, getAvailableProviders } from '../src/evidence-collector.js';
 import fs from 'fs/promises';
 
 function usageText(providersText = 'aws, azure, gcp, kubernetes') {
   return [
-    'Usage: node scripts/collect-evidence.js "<control>" [provider] [format]',
+    'Usage: node scripts/collect-evidence.js "<control>" [provider]',
     '',
     'The control is one of:',
     '  a NIST 800-53 control            AC-2, "IA-2(1)"',
@@ -17,27 +17,27 @@ function usageText(providersText = 'aws, azure, gcp, kubernetes') {
     'Examples:',
     '  node scripts/collect-evidence.js AC-2 aws',
     '  node scripts/collect-evidence.js fedramp-moderate azure',
-    '  node scripts/collect-evidence.js "MFA for all root users" aws python',
-    '  node scripts/collect-evidence.js "All S3 buckets encrypted" aws bash',
-    '  node scripts/collect-evidence.js "Storage accounts encrypted" azure bash',
-    '  node scripts/collect-evidence.js "2-step verification" gcp python',
-    '  node scripts/collect-evidence.js "RBAC roles configured" kubernetes bash',
+    '  node scripts/collect-evidence.js "MFA for all root users" aws',
+    '  node scripts/collect-evidence.js "Storage accounts encrypted" azure',
+    '  node scripts/collect-evidence.js "Service account keys" gcp',
+    '  node scripts/collect-evidence.js "RBAC roles configured" kubernetes',
     '',
     `Supported providers: ${providersText}`,
-    'Supported formats: python, bash. A control ID or framework gives bash; a description gives python by default.',
+    'The result is a bash script that calls the CLI of the provider.',
     '',
     'Options:',
     '  -h, --help   Show this help text'
   ].join('\n');
 }
 
-async function writeFrameworkEvidence(control, result) {
+async function writeEvidence(control, result) {
   const filename = `evidence_${Date.now()}.sh`;
   await fs.writeFile(filename, result.script, { encoding: 'utf-8', mode: 0o755 });
 
-  const { metadata, settings, provider } = result;
+  const { metadata, settings, provider, byHand = [] } = result;
   console.log(`Evidence script generated: ${filename}`);
   console.log(`\nControl: ${result.controlId ? `${result.controlId} ${result.controlTitle}` : control}`);
+  if (result.topic) console.log(`Topic: ${result.topic}`);
   console.log(`Provider: ${provider}`);
   console.log(`Checks: ${metadata.checks}`);
   if (metadata.totalControls) {
@@ -47,46 +47,15 @@ async function writeFrameworkEvidence(control, result) {
     console.log('\nChecks that need one of these variables are skipped until you set it:');
     for (const [name, description] of Object.entries(settings)) console.log(`  ${name}: ${description}`);
   }
+  if (byHand.length) {
+    console.log('\nNo command can read this evidence, so collect it by hand:');
+    for (const instructions of byHand) console.log(`  ${instructions}`);
+  }
   console.log('\nNext steps:');
   console.log('  1. Review the generated script');
   console.log(`  2. Sign in to ${provider} with a read-only identity`);
   console.log(`  3. Run: bash ${filename} > evidence_report.txt`);
   console.log('  4. Fix any check that the report marks INCOMPLETE, and run the script again');
-}
-
-async function writeTemplateEvidence(control, provider, format) {
-  const result = await generateEvidenceScript(control, provider, format);
-
-  const ext = format === 'python' ? '.py' : '.sh';
-  const filename = `evidence_${Date.now()}${ext}`;
-
-  await fs.writeFile(filename, result.script, 'utf-8');
-
-  if (format === 'bash') {
-    await fs.chmod(filename, 0o755);
-  }
-
-  console.log(`Evidence script generated: ${filename}`);
-  console.log('');
-  console.log('---');
-  console.log(result.script);
-  console.log('---');
-
-  if (result.instructions) {
-    const instructionsFile = filename.replace(ext, '_instructions.md');
-    await fs.writeFile(instructionsFile, result.instructions, 'utf-8');
-    console.log(`\nInstructions saved: ${instructionsFile}`);
-  }
-
-  console.log(`\nControl: ${control}`);
-  console.log(`Provider: ${provider}`);
-  console.log(`Format: ${format}`);
-  console.log(`Generated: ${result.metadata.generated}`);
-  console.log(`\nNext steps:`);
-  console.log(`  1. Review the generated script`);
-  console.log(`  2. Configure credentials for ${provider}`);
-  console.log(`  3. Run: ${format === 'python' ? `python3 ${filename}` : `./${filename}`}`);
-  console.log(`  4. Save output for audit documentation`);
 }
 
 async function main() {
@@ -105,15 +74,10 @@ async function main() {
   }
 
   try {
-    const frameworkEvidence = await generateFrameworkEvidence(control, provider);
-    if (!frameworkEvidence) {
-      await writeTemplateEvidence(control, provider, format || 'python');
-      return;
-    }
     if (format && format.toLowerCase() !== 'bash') {
       throw new Error(`Evidence for ${control} is only available as a bash script, not ${format}`);
     }
-    await writeFrameworkEvidence(control, frameworkEvidence);
+    await writeEvidence(control, await (generateFrameworkEvidence(control, provider) ?? generateTopicEvidence(control, provider)));
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);

@@ -1,4 +1,4 @@
-// The evidence commands in config/frameworks/ run in someone's production
+// The evidence commands in config/frameworks/ and config/providers/ run in someone's production
 // account, and their output goes to an auditor. These tests read all of them.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -7,15 +7,20 @@ import path from 'node:path';
 import test, { describe } from 'node:test';
 import yaml from '../../plugins/personas/engineer/vendor/js-yaml.cjs';
 import { buildEvidenceScript, EVIDENCE_PROVIDERS } from '../../plugins/personas/engineer/src/evidence-script.js';
+import { findEvidenceTopics } from '../../plugins/personas/engineer/src/config-loader.js';
 import { createSandbox, repoPath } from '../helpers/sandbox.mjs';
 
 const CONFIG = repoPath('plugins/personas/engineer/config');
 const { settings, ...inputs } = yaml.load(fs.readFileSync(path.join(CONFIG, 'evidence-inputs.yaml'), 'utf8'));
 
-// Every control with commands: { id, provider, title, commands, evidence_script }.
+const topics = EVIDENCE_PROVIDERS.flatMap(provider => Object.entries(yaml.load(fs.readFileSync(path.join(CONFIG, 'providers', `${provider}.yaml`), 'utf8')).topics)
+  .map(([key, topic]) => ({ id: `topic ${key}`, provider, title: topic.name, ...topic })));
+
+// Every control and topic with commands: { id, provider, title, commands, evidence_script }.
 const tests = ['nist800-53', 'fedramp', 'export-control'].flatMap(dir => fs.readdirSync(path.join(CONFIG, 'frameworks', dir))
   .flatMap(file => Object.entries(yaml.load(fs.readFileSync(path.join(CONFIG, 'frameworks', dir, file), 'utf8')).controls ?? {})))
-  .flatMap(([id, control]) => Object.entries(control?.cloud_tests ?? {}).map(([provider, commands]) => ({ id, provider, title: control.title, ...commands })));
+  .flatMap(([id, control]) => Object.entries(control?.cloud_tests ?? {}).map(([provider, commands]) => ({ id, provider, title: control.title, ...commands })))
+  .concat(topics.filter(topic => topic.commands));
 const commands = tests.flatMap(({ id, provider, commands: list = [] }) => list.map(command => ({ where: `${id} ${provider}`, provider, ...command })));
 const lists = Object.entries(inputs).flatMap(([provider, all]) => Object.entries(all).map(([name, input]) => ({ where: `${provider}.${name}`, provider, name, ...input })));
 const shell = [
@@ -43,6 +48,17 @@ test('every variable a command uses is one that its for_each or needs provides',
       ...used.filter(name => !known.includes(name)).map(name => `${where}: nothing sets $${name}`),
       ...(input && !used.some(name => variables.includes(name)) ? [`${where}: runs once per ${input} but does not use it`] : []),
       ...needs.filter(name => !used.includes(name)).map(name => `${where}: asks for ${name} but does not use it`),
+    ];
+  }));
+});
+
+test('every topic can be found by its own name, and has commands or says how to get the evidence', () => {
+  none(topics.flatMap(({ id, provider, name, keywords, commands: list, manual }) => {
+    const siblings = Object.fromEntries(topics.filter(t => t.provider === provider).map(t => [t.id, t]));
+    return [
+      ...(findEvidenceTopics(name, siblings).map(t => t.name).join() === name ? [] : [`${provider} ${id}: "${name}" finds ${findEvidenceTopics(name, siblings).map(t => t.name).join(', ') || 'nothing'}`]),
+      ...(Boolean(list?.length) === Boolean(manual) ? [`${provider} ${id}: needs either commands or manual`] : []),
+      ...keywords.filter(word => word !== word.toLowerCase()).map(word => `${provider} ${id}: ${word} never matches, because descriptions are compared in lower case`),
     ];
   }));
 });
@@ -135,6 +151,11 @@ test('no command has one of these known mistakes', () => {
     [/--show-occurrences\b(?!-from)(?![^|\n]*--occurrence-filter)/, 'leaves vulnerabilities out by default'],
     [/--show-occurrences\b(?!-from)(?![^|\n]*--show-occurrences-from=)/, 'covers only the ten newest images by default'],
     [/\bartifacts docker images list\b(?=[^|\n]*--sort-by)(?=[^|\n]*--limit)/, 'takes the limit before it sorts'],
+    // Open to the internet is 0.0.0.0/0 and ::/0. A port can also be open as part of a range.
+    [/^(?!.*\becho\b)(?=.*0\.0\.0\.0\/0)(?!.*::\/0)/m, 'misses rules that are open to every IPv6 address'],
+    [/Name=ip-permission\.(from|to)-port/, 'misses port ranges, and matches the port and the address in different rules'],
+    [/\|\| \(FromPort<=/, 'finds UDP rules too, so name the protocol next to the port'],
+    [/\bfirewall-rules list\b[^|\n]*--filter=[^|\n]*(sourceRanges|allowed|ports)/, 'filter with jq, because gcloud leaves this to an API with other rules'],
   ].filter(([pattern]) => pattern.test(text)).map(([, problem]) => `${where}: ${problem}`)));
 });
 
@@ -142,7 +163,7 @@ test('the commands print no secrets', () => {
   const secrets = /get-session-token|get-secret-value|with-decryption|print-(access|identity)-token|get-access-token|get-authorization-token|versions access|\bkeys list\b[^|\n]*(storage|cosmosdb|redis)|storage account keys|appsettings list(?![^|\n]*--query '\[\]\.name')|list-connection-strings|admin user show/;
   none(shell.filter(({ text }) => secrets.test(text)).map(({ where }) => where));
   // Names and types of Kubernetes secrets are evidence. The data in them is not.
-  none(shell.filter(({ text }) => /kubectl get secrets?\b(?![^\n]*\| (jq '[^']*\{|jq '[^']*\.metadata\.name|wc|grep -c))/.test(text) || /\.data\b/.test(text)).map(({ where }) => where));
+  none(shell.filter(({ text }) => /kubectl get secrets?\b(?![^\n]*\| (jq (-\w+ )*'[^']*\{|jq (-\w+ )*'[^']*\.metadata\.name|wc|grep -c))/.test(text) || /\.data\b/.test(text)).map(({ where }) => where));
   none(shell.filter(({ text }) => /\bcompute (instances|project-info) describe\b(?![^|\n]*(--format=['"]?(value|json|table)\((?!metadata|commonInstanceMetadata)|\| metadata_items))/.test(text)).map(({ where }) => `${where}: prints startup scripts`));
   none(shell.filter(({ text }) => /\b(get-function-configuration|list-functions|functions describe)\b/.test(text) && !/--query|--format/.test(text)).map(({ where }) => `${where}: prints environment variables`));
 });
@@ -159,6 +180,88 @@ test('SC-7(5) kubernetes: only a policy that covers every pod and allows nothing
   const { cmd } = commands.find(c => c.where === 'SC-7(5) kubernetes' && /deny all traffic/.test(c.description));
   const { stdout } = await sandbox.run(sandbox.write('check.sh', cmd));
   assert.deepEqual([...stdout.matchAll(/"name": "([^"]+)",\s+"denies": \[\s+"(\w+)"\s+\]/g)].map(m => [m[1], m[2]]), [['deny-in', 'Ingress'], ['deny-out-allow-in', 'Egress']]);
+});
+
+test('the checks for ports open to the internet find ranges and IPv6, and leave private and deny rules out', async t => {
+  const rule = (name, more) => ({ name, direction: 'INGRESS', disabled: false, sourceRanges: ['0.0.0.0/0'], allowed: [{ IPProtocol: 'tcp', ports: ['22'] }], ...more });
+  const sandbox = createSandbox(t);
+  sandbox.stubCommand('gcloud', [{ args: ['firewall-rules', 'list'], json: [
+    rule('ssh'), rule('ipv6', { sourceRanges: ['::/0'] }), rule('range', { allowed: [{ IPProtocol: 'tcp', ports: ['80', '20-30'] }] }),
+    rule('any-port', { allowed: [{ IPProtocol: 'tcp' }] }), rule('all', { allowed: [{ IPProtocol: 'all' }] }), rule('web', { allowed: [{ IPProtocol: 'tcp', ports: ['443', '1000-2200'] }] }),
+    rule('private', { sourceRanges: ['10.0.0.0/8'] }), rule('tagged', { sourceRanges: undefined, sourceTags: ['web'] }), rule('off', { disabled: true }),
+    rule('out', { direction: 'EGRESS', sourceRanges: undefined }), rule('deny', { allowed: undefined, denied: [{ IPProtocol: 'all' }] }),
+  ] }]);
+  const names = async where => {
+    const { cmd } = commands.find(c => c.where === where && /firewall-rules list/.test(c.cmd) && /0\.0\.0\.0/.test(c.cmd));
+    const { stdout } = await sandbox.run(sandbox.write('check.sh', cmd));
+    return stdout.trim().split('\n').map(line => JSON.parse(line).name);
+  };
+  const ssh = ['ssh', 'ipv6', 'range', 'any-port', 'all'];
+  assert.deepEqual(await names('AC-17 gcp'), ssh);
+  assert.deepEqual(await names('SC-7 gcp'), [...ssh, 'web']);
+  assert.deepEqual(await names('topic network_security gcp'), [...ssh, 'web']);
+});
+
+test('the pod checks read the container, the pod and the init containers', async t => {
+  const sandbox = createSandbox(t);
+  const pod = (name, spec) => ({ metadata: { namespace: 'shop', name }, spec });
+  sandbox.stubCommand('kubectl', [{ args: ['get', 'pods'], json: { items: [
+    pod('inherits', { securityContext: { runAsNonRoot: true }, containers: [{ name: 'a' }] }),
+    pod('overrides', { securityContext: { runAsUser: 1000, runAsNonRoot: true }, containers: [{ name: 'a', securityContext: { runAsUser: 0, runAsNonRoot: false } }] }),
+    pod('user', { containers: [{ name: 'a', securityContext: { runAsUser: 1000 } }] }),
+    pod('init', { securityContext: { runAsUser: 1000 }, containers: [{ name: 'a' }], initContainers: [{ name: 'setup', securityContext: { privileged: true, runAsUser: 0 } }] }),
+    pod('unset', { containers: [{ name: 'a', env: [{ name: 'API_TOKEN', value: 'hunter2' }, { name: 'DB_KEY', valueFrom: { secretKeyRef: { name: 'db', key: 'x' } } }] }] }),
+  ] } }]);
+  const run = async (topic, description) => {
+    const { cmd } = commands.find(c => c.where === `topic ${topic} kubernetes` && description.test(c.description));
+    const { stdout } = await sandbox.run(sandbox.write('check.sh', cmd));
+    assert.doesNotMatch(stdout, /hunter2/);
+    return stdout.trim().split('\n').map(line => JSON.parse(line)).map(({ pod: name, container }) => `${name}/${container}`);
+  };
+  assert.deepEqual(await run('pod_security', /can run as root/), ['overrides/a', 'init/setup', 'unset/a']);
+  assert.deepEqual(await run('pod_security', /privileged/), ['init/setup']);
+  assert.deepEqual(await run('secrets', /hold a plain value/), ['unset/a']);
+});
+
+test('the API server check finds the encryption option however it is passed', async t => {
+  const sandbox = createSandbox(t);
+  const server = (name, container) => ({ metadata: { name }, spec: { containers: [{ name, ...container }] } });
+  sandbox.stubCommand('kubectl', [{ args: ['get', 'pods'], json: { items: [
+    server('one-word', { command: ['kube-apiserver', '--encryption-provider-config=/a.yaml', '--v=2'] }),
+    server('two-words', { command: ['kube-apiserver', '--encryption-provider-config', '/b.yaml'] }),
+    server('args', { command: ['kube-apiserver'], args: ['--v=2', '--encryption-provider-config=/c.yaml'] }),
+    server('shell', { command: ['/bin/sh', '-c', 'exec kube-apiserver --encryption-provider-config=/d.yaml --v=2'] }),
+    server('off', { command: ['kube-apiserver', '--encryption-provider-config-automatic-reload=true'] }),
+  ] } }]);
+  const { cmd } = commands.find(c => c.where === 'topic secrets kubernetes' && /encrypts secrets at rest/.test(c.description));
+  const { stdout } = await sandbox.run(sandbox.write('check.sh', cmd));
+  assert.deepEqual(stdout.match(/\/\w\.yaml$/gm), ['/a.yaml', '/b.yaml', '/c.yaml', '/d.yaml']);
+  assert.equal(stdout.trim().split('\n').length, 4);
+});
+
+// KMS answers UnsupportedOperationException for the others, which says nothing about their setup.
+test('key rotation is checked only for keys that KMS can rotate', async t => {
+  const keys = { symmetric: ['SYMMETRIC_DEFAULT', 'AWS_KMS'], signing: ['RSA_4096', 'AWS_KMS'], hmac: ['HMAC_256', 'AWS_KMS'], imported: ['SYMMETRIC_DEFAULT', 'EXTERNAL'] };
+  const refused = { code: 254, stderr: 'An error occurred (UnsupportedOperationException) when calling the GetKeyRotationStatus operation:\n' };
+  for (const { id, title, commands: list, evidence_script } of tests.filter(({ id, provider }) => provider === 'aws' && ['SC-12', 'topic kms_keys'].includes(id))) {
+    const sandbox = createSandbox(t);
+    sandbox.stubCommand('aws', [
+      { args: ['sts', 'get-caller-identity'], stdout: '111122223333\tauditor\n' }, { args: ['configure', 'get', 'region'], stdout: 'eu-central-1\n' },
+      { args: ['kms', 'list-keys'], stdout: `${Object.keys(keys).join('\n')}\n` },
+      ...Object.entries(keys).flatMap(([key, [spec, origin]]) => [
+        { args: ['describe-key', '--key-id', key, '--query', 'KeyMetadata.[KeySpec,Origin,KeyId]'], stdout: `${spec}\t${origin}\t${key}\n` },
+        { args: ['describe-key', '--key-id', key, '--query', 'KeyMetadata.[KeyState,KeyManager,KeySpec,Origin]'], stdout: `Enabled\tCUSTOMER\t${spec}\t${origin}\n` },
+        { args: ['describe-key', '--key-id', key], stdout: '{}\n' },
+        { args: ['get-key-rotation-status', '--key-id', key], ...(key === 'symmetric' ? { stdout: '{"KeyRotationEnabled": true}\n' } : refused) },
+      ]),
+    ]);
+    const { script } = await buildEvidenceScript({ title: id, provider: 'aws', controls: [{ id, title, commands: list, evidence_script }] });
+    const { code, stdout } = await sandbox.run(sandbox.write('collect.sh', script));
+    assert.equal(code, 0, stdout);
+    assert.doesNotMatch(stdout, /NOT CONFIGURED/);
+    assert.match(stdout, /automatic rotation of each key that supports it\n.*\n-- KEY_ID: symmetric\n\{"KeyRotationEnabled": true\}\n\n/);
+    if (evidence_script) assert.equal(stdout.match(/KMS cannot rotate this kind of key automatically/g).length, 3);
+  }
 });
 
 // Every control with commands is in one of these scripts, so they cover all the commands.

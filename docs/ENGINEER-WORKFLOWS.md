@@ -574,16 +574,15 @@ controls:
     keywords: [iam, access control, authentication]
 ```
 
-**Provider templates** (`config/providers/*.yaml`):
+**Evidence topics** (`config/providers/*.yaml`), which `/engineer:collect-evidence` uses for a description instead of a control ID:
 
 ```yaml
-templates:
-  mfa_root:
-    keywords: [mfa, root]
-    formats:
-      python: |
-        import boto3
-        # Evidence collection script
-      bash: |
-        aws iam get-account-summary
+topics:
+  s3_encryption:
+    name: S3 bucket encryption
+    keywords: [s3, bucket, storage, encrypt]
+    commands:
+      - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET"
+        for_each: bucket   # defined in config/evidence-inputs.yaml
+        description: "Check the default encryption of each bucket"
 ```

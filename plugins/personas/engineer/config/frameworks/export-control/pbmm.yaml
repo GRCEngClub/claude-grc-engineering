@@ -356,7 +356,7 @@ controls:
           aws ec2 describe-vpcs --query 'Vpcs[*].{VpcId:VpcId,CidrBlock:CidrBlock,IsDefault:IsDefault,Tags:Tags}' --output table
           echo ""
           echo "=== Security Groups with Open Ingress ==="
-          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`]]].{GroupId:GroupId,GroupName:GroupName}' --output table
+          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`]]].{GroupId:GroupId,GroupName:GroupName}' --output table
           echo ""
           echo "=== Network ACLs ==="
           aws ec2 describe-network-acls --query 'NetworkAcls[*].{AclId:NetworkAclId,VpcId:VpcId,IsDefault:IsDefault}' --output table

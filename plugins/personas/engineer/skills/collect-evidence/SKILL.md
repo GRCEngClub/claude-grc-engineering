@@ -5,13 +5,12 @@ description: Generate a script that collects audit evidence from AWS, Azure, Goo
 
 # Collect Evidence
 
-Generates a script that collects point-in-time audit evidence with the cloud provider's CLI or SDK. The user reviews and runs the script. This skill does not run it.
+Generates a bash script that collects point-in-time audit evidence with the cloud provider's CLI. The user reviews and runs the script. This skill does not run it.
 
 ## Arguments
 
 - Argument 1 - What to collect evidence for (required, see below)
 - Argument 2 - Cloud provider: `aws` (default), `azure`, `gcp` or `kubernetes`
-- Argument 3 - Output format: `bash` or `python` (only for a description, where `python` is the default)
 
 | What to collect evidence for | Argument 1 |
 |---|---|
@@ -22,7 +21,7 @@ Generates a script that collects point-in-time audit evidence with the cloud pro
 | One control of those frameworks | `EAR-3`, `IRAP-ISM-2`, `PBMM-SC-1` |
 | Anything else | A description in quotes, such as `"MFA for all root users"` |
 
-Prefer a control ID when the user names one. A description only picks the closest of a few built-in templates, or an empty one to fill in.
+Prefer a control ID when the user names one. A description picks the closest of a few built-in topics, such as MFA, storage encryption, audit logging, keys, network rules and access rights. The output names the topic. Check that it is what the user meant. When none fits, the error lists the topics.
 
 ## Instructions
 
@@ -40,7 +39,7 @@ Prefer a control ID when the user names one. A description only picks the closes
 
 4. Read the report with the user. See the next section.
 
-## Reading the report of a control ID or framework script
+## Reading the report
 
 The script finds the resources itself and runs each command for every one of them. Each check ends in one of these states:
 
@@ -50,9 +49,10 @@ The script finds the resources itself and runs each command for every one of the
 | `NONE FOUND` | The command ran and there was nothing to return, or no resource to check |
 | `NOT CONFIGURED` | The cloud answered that the setting or feature is absent, for example a bucket without a policy |
 | `INCOMPLETE` | A command failed, for example for lack of permission, or read only part of a list. This is not evidence. Fix the cause and run the script again |
-| `SKIPPED` | The check needs a variable that is not set |
+| `SKIPPED` | The check needs a variable that is not set. Its evidence is missing from the report |
+| `BY HAND` | No command can read this evidence. The line says where to get it |
 
-The script exits with status 1 when any check is incomplete, and with 2 when it could not start.
+The script exits with status 1 when any check is incomplete, and with 2 when it could not start. Status 0 does not mean that the evidence is complete: also look for `SKIPPED` and `BY HAND`.
 
 - **Scope.** A run covers one AWS account and Region, one Azure subscription, one Google Cloud project or one Kubernetes context. The top of the report names it. Run the script again for each other one in scope.
 - **Microsoft Entra ID.** Some Azure checks call Microsoft Graph through `az rest`, and the usual `az login` token does not have every permission they need. Depending on the check that is `Policy.Read.All`, `AuditLog.Read.All`, `AttackSimulation.Read.All`, `Agreement.Read.All`, `EntitlementManagement.Read.All` or `IdentityProvider.Read.All`. Such a check is `INCOMPLETE` until you sign in with an application that has the permission.
@@ -71,14 +71,14 @@ The script exits with status 1 when any check is incomplete, and with 2 when it 
 /engineer:collect-evidence fedramp-moderate azure
 
 # Collect AWS MFA evidence for SOC 2
-/engineer:collect-evidence "MFA for all root users" aws python
+/engineer:collect-evidence "MFA for all root users" aws
 
 # Collect PCI-DSS Requirement 8.4.2 evidence (MFA for CDE access)
-/engineer:collect-evidence "MFA for cardholder data environment access" aws bash
+/engineer:collect-evidence "MFA for cardholder data environment access" aws
 
 # Collect Azure access control evidence
-/engineer:collect-evidence "Role-based access controls" azure python
+/engineer:collect-evidence "Role-based access controls" azure
 
 # Collect Kubernetes RBAC evidence
-/engineer:collect-evidence "RBAC roles configured" kubernetes bash
+/engineer:collect-evidence "RBAC roles configured" kubernetes
 ```

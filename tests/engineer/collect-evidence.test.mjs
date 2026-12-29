@@ -43,6 +43,14 @@ test('the report names the account and Region it covers', async t => {
   assert.match(stdout, /Region: eu-central-1\./);
 });
 
+test('every version of the AWS CLI reads the Region that the report names', async t => {
+  const commands = [{ cmd: 'echo "$AWS_REGION $AWS_DEFAULT_REGION"', description: 'Show both variables' }];
+  for (const [env, region] of [[{ AWS_REGION: 'eu-west-1' }, 'eu-west-1'], [{ AWS_DEFAULT_REGION: 'eu-west-2' }, 'eu-west-2'], [{ AWS_REGION: 'eu-west-1', AWS_DEFAULT_REGION: 'eu-west-2' }, 'eu-west-1'], [{}, 'eu-central-1']]) {
+    const { stdout } = await collect(t, commands, [], { env });
+    assert.ok(stdout.includes(`Region: ${region}. `) && stdout.includes(`\n${region} ${region}\n`), stdout);
+  }
+});
+
 test('one refused resource makes the check incomplete, and the others still run', async t => {
   const { code, stdout } = await collect(t, [
     { cmd: 'aws s3api get-bucket-policy --bucket "$BUCKET"', for_each: 'bucket', description: 'Check policies' },
@@ -65,6 +73,15 @@ test('nothing to check is different from a list that failed', async t => {
   assert.equal(failed.code, 1);
   assert.match(failed.stdout, /INCOMPLETE: could not list all S3 buckets\nINCOMPLETE: aws s3api list-buckets failed/);
   assert.doesNotMatch(failed.stdout, /NONE FOUND/);
+});
+
+test('a call that AWS does not support is a failure, not a setting that is missing', async t => {
+  const { code, stdout } = await collect(t, [{ cmd: 'aws cloudtrail describe-trails', description: 'List trails' }], [
+    { args: ['describe-trails'], code: 254, stderr: 'An error occurred (UnsupportedOperationException) when calling the DescribeTrails operation: not supported\n' },
+  ]);
+  assert.equal(code, 1);
+  assert.match(stdout, /INCOMPLETE: aws cloudtrail describe-trails failed with exit status 254: .*UnsupportedOperationException/);
+  assert.doesNotMatch(stdout, /NOT CONFIGURED/);
 });
 
 test('a list is fetched once, however many commands use it', async t => {
@@ -352,16 +369,85 @@ for (const [args, message] of [
   });
 }
 
-// "CC-6" looks like a control ID but no NIST family is called CC.
-for (const [description, format, extension] of [['MFA for all root users', [], 'py'], ['All S3 buckets encrypted', ['aws', 'bash'], 'sh'], ['CC-6', ['aws'], 'py']]) {
-  test(`the description "${description}" still gives a ${extension} template with instructions`, async t => {
+for (const [description, provider, topic] of [
+  ['MFA for all root users', 'aws', 'Multi-factor authentication'],
+  ['All S3 buckets encrypted', 'aws', 'S3 bucket encryption'],
+  ['Database encryption at rest', 'aws', 'Database encryption'],
+  ['encryption at rest', 'aws', 'S3 bucket encryption, Database encryption'],
+  ['Security groups restrict access', 'aws', 'Security groups and network ACLs'],
+  ['Role-based access controls', 'azure', 'Role-based access control'],
+  ['Azure Key Vault secrets', 'azure', 'Key vaults'],
+  ['IAM bindings audit', 'gcp', 'IAM bindings and service accounts'],
+  ['RBAC roles configured', 'kubernetes', 'RBAC roles and bindings'],
+]) {
+  test(`the description "${description}" gives the ${provider} commands for: ${topic}`, async t => {
     const sandbox = createSandbox(t);
-    const { code, stdout } = await sandbox.run(SCRIPT, [description, ...format]);
-    assert.equal(code, 0);
-    assert.match(stdout, /Next steps:/);
-    const files = sandbox.files();
-    assert.equal(files.length, 2);
-    assert.ok(files.some(file => file.endsWith(`.${extension}`)));
-    assert.ok(files.some(file => file.endsWith('_instructions.md')));
+    const { code, stdout, stderr } = await sandbox.run(SCRIPT, [description, provider]);
+    assert.equal(code, 0, stderr);
+    assert.ok(stdout.includes(`Control: ${description}\nTopic: ${topic}\nProvider: ${provider}\n`), stdout);
+    const [file, ...others] = sandbox.files();
+    assert.deepEqual(others, []);
+    const script = sandbox.read(file);
+    assert.deepEqual([...script.matchAll(/^echo '=== Topic: (.*) ==='$/gm)].map(m => m[1]).join(', '), topic);
+    assert.match(script, /^run_check /m);
   });
 }
+
+test('a topic that no command can read says how to collect it by hand, next to the commands of the others', async t => {
+  const sandbox = createSandbox(t);
+  sandbox.stubCommand('gcloud', [{ args: [], stdout: 'example\n' }]);
+  const { code, stdout } = await sandbox.run(SCRIPT, ['MFA and KMS', 'gcp']);
+  assert.equal(code, 0);
+  assert.match(stdout, /^Topic: 2-Step Verification, Cloud KMS keys$/m);
+  assert.match(stdout, /collect it by hand:\n {2}2-Step Verification: gcloud cannot read .*Google Admin console/);
+
+  const report = await sandbox.run(path.join(sandbox.work, sandbox.files()[0]));
+  assert.equal(report.code, 0);
+  assert.match(report.stdout, /=== Topic: 2-Step Verification ===\nBY HAND: gcloud cannot read .*Google Admin console/);
+  assert.match(report.stdout, /=== Topic: Cloud KMS keys ===\n\n?>> /);
+});
+
+test('/loop:evidence-sweep decides on words that the report uses', async t => {
+  const [, complete, byHand] = /last lines of the report say "([^"]+)", and no line of the report starts with "([^"]+)"/
+    .exec(fs.readFileSync(new URL('../../plugins/workflows/loop/skills/evidence-sweep/SKILL.md', import.meta.url), 'utf8'));
+  const command = { cmd: 'aws s3api list-buckets', description: 'List buckets' };
+  const lastLines = ({ stdout }) => stdout.trimEnd().split('\n').slice(-3).join('\n');
+
+  const done = await collect(t, [command], [BUCKETS]);
+  assert.equal(done.code, 0);
+  assert.ok(lastLines(done).includes(complete));
+  const skipped = await collect(t, [{ ...command, needs: ['TRAINING_BUCKET'] }], [BUCKETS]);
+  assert.equal(skipped.code, 0);
+  assert.ok(!lastLines(skipped).includes(complete));
+  const manual = await collect(t, [command], [BUCKETS], { control: { manual: "Export the owner's list" } });
+  assert.ok(manual.stdout.includes(`\n${byHand}: Export the owner's list\n`));
+  assert.ok(!done.stdout.includes(byHand));
+});
+
+// A script that checks nothing must not look like evidence.
+for (const [args, message] of [
+  [['CC-6'], /No aws commands fit "CC-6"\. Use a control ID such as AC-2, or name one of these topics: Multi-factor authentication, S3 bucket encryption, /],
+  [['Visitors sign in at reception', 'azure'], /No azure commands fit/],
+  [['2-step verification', 'gcp'], /gcloud cannot read 2-Step Verification[^]*Google Admin console/],
+  [['MFA for all root users', 'aws', 'python'], /only available as a bash script, not python/],
+  [['MFA for all root users', './evidence'], /Unknown cloud provider: \.\/evidence/],
+]) {
+  test(`collect-evidence ${args.join(' ')} is an error, not an empty script`, async t => {
+    const sandbox = createSandbox(t);
+    const { code, stderr } = await sandbox.run(SCRIPT, args);
+    assert.equal(code, 1);
+    assert.match(stderr, message);
+    assert.deepEqual(sandbox.files(), []);
+  });
+}
+
+test('a description is text in the script, never a command', async t => {
+  const sandbox = createSandbox(t);
+  sandbox.stubCommand('aws', SIGNED_IN);
+  const description = 'MFA "$(touch pwned)" `touch pwned`\ntouch pwned';
+  assert.equal((await sandbox.run(SCRIPT, [description])).code, 0);
+  const [file] = sandbox.files();
+  const { stdout } = await sandbox.run(path.join(sandbox.work, file));
+  assert.ok(stdout.includes('MFA "$(touch pwned)" `touch pwned` touch pwned evidence collection'));
+  assert.deepEqual(sandbox.files(), [file]);
+});

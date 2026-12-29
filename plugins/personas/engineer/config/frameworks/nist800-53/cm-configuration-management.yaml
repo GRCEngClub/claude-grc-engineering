@@ -402,8 +402,8 @@ controls:
           echo "=== CM-7 Least Functionality ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
-          echo "=== Open Ports (Security Groups with 0.0.0.0/0) ==="
-          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`]]].{GroupId:GroupId,GroupName:GroupName,Ports:IpPermissions[*].{From:FromPort,To:ToPort,Protocol:IpProtocol}}' --output json
+          echo "=== Open Ports (Security Groups with 0.0.0.0/0 or ::/0) ==="
+          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`]]].{GroupId:GroupId,GroupName:GroupName,Ports:IpPermissions[*].{From:FromPort,To:ToPort,Protocol:IpProtocol}}' --output json
           echo ""
           echo "=== Running Services ==="
           for cluster in $(aws ecs list-clusters --query 'clusterArns[*]' --output text); do
