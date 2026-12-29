@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const RULES_URL = 'https://raw.githubusercontent.com/FedRAMP/rules/2026/fedramp-consolidated-rules.json';
+export const RULES_URL = 'https://raw.githubusercontent.com/FedRAMP/rules/main/fedramp-consolidated-rules.json';
 export const CACHE_DIR = path.join(os.homedir(), '.cache', 'claude-grc', 'fedramp');
 export const CACHE_FILE = path.join(CACHE_DIR, 'fedramp-consolidated-rules.json');
 export const CACHE_META = path.join(CACHE_DIR, 'meta.json');
@@ -22,6 +22,11 @@ export const CLASSES = ['a', 'b', 'c', 'd'];
 export const DAY_MS = 86_400_000;
 
 export class UsageError extends Error {}
+
+// The name FedRAMP gives a release. Since CR26.v33 the dataset carries the
+// baseline and a revision number ("CR26" and "33"); older files carry one
+// date-based string.
+export const releaseName = info => (info.meta?.baseline ? `${info.meta.baseline}.v${info.version}` : info.version);
 
 export async function loadIndex() {
   return JSON.parse(await fs.readFile(INDEX_FILE, 'utf8'));
@@ -67,31 +72,16 @@ export function allRules(index) {
   return index.rulesets.flatMap(set => set.rules.map(rule => ({ ...rule, ruleset: set.key, ruleset_name: set.name })));
 }
 
-// How a KSI applies to a 20x class: 'required', 'optional' or null (not applicable).
-// FedRAMP has not published the Class D set, so D returns null.
-export function ksiApplicability(ksi, klass) {
-  if (klass === 'a') return ksi.class_a ? 'required' : null;
-  if (klass === 'b') return ksi.class_b;
-  if (klass === 'c') return ksi.class_c;
-  return null;
-}
+// How a KSI applies to a 20x class: 'required', 'optional' or null when FedRAMP
+// has not published the class (20x Class D).
+export const ksiApplicability = (ksi, klass) => ksi[`class_${klass}`] ?? null;
 
-// How a rule applies to a certification type and class. Class A obligations are
-// the three lists in FRC-CLA-MFR, -RFR and -OFR plus the FRC-CLA subset itself.
-export function ruleApplicability(rule, index, { type, klass }) {
-  const wanted = type === 'rev5' ? 'Rev5' : '20x';
-  if (rule.types.length && !rule.types.includes(wanted)) return null;
-  if (klass === 'a') {
-    // The Class A lists describe provider obligations. Rules for agencies,
-    // assessors and FedRAMP follow the ordinary class check.
-    if (!rule.affects.includes('Providers')) return rule.classes.includes('a') ? 'applies' : null;
-    if (index.class_a.mandatory.includes(rule.id)) return 'mandatory';
-    if (index.class_a.recommended.includes(rule.id)) return 'recommended';
-    if (index.class_a.optional.includes(rule.id)) return 'optional';
-    return rule.classes.includes('a') && rule.subset === 'CLA' ? 'mandatory' : null;
-  }
-  return rule.classes.includes(klass) ? 'applies' : null;
-}
+const TYPE_NAMES = { '20x': '20x', rev5: 'Rev5' };
+
+// Whether a rule applies to a certification type and a class, for each that is
+// given. Rules for recognizing assessors and advisors belong to no class.
+export const ruleApplies = (rule, { type, klass }) => (!type || !rule.types.length || rule.types.includes(TYPE_NAMES[type]))
+  && (!klass || rule.classes.includes(klass));
 
 export const forceFor = (rule, klass) => (typeof rule.force === 'string' ? rule.force : rule.force?.[klass] ?? null);
 
@@ -101,7 +91,10 @@ export function durationMs(timeframe) {
   return unit ? timeframe.num * unit : null;
 }
 
-export const describeTimeframe = timeframe => (timeframe ? `${timeframe.num} ${timeframe.type}` : 'no timeframe');
+export const describeTimeframe = timeframe => (timeframe ? `${timeframe.num} ${timeframe.num === 1 ? timeframe.type.replace(/s$/, '') : timeframe.type}` : 'no timeframe');
+
+// Why a class has no evaluation, mitigation or acceptance deadlines.
+export const noTimeframesNote = klass => `FedRAMP sets no evaluation, mitigation or acceptance timeframes for Class ${klass.toUpperCase()}. The VER ruleset does not apply to it, and VDR-TFR-PVR asks for "appropriate timeframes" the provider decides.`;
 
 export function staleNote(index, meta) {
   const reference = Date.parse(meta?.fetched_at || index.last_updated);

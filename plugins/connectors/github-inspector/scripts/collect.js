@@ -55,6 +55,7 @@ async function main(argv) {
   let rateLimitRemaining = null;
   let counters = { pass: 0, fail: 0, inconclusive: 0 };
   let sevCounters = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  let failingSeverities = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
 
   await runPool(repos, concurrency, async (repo, i) => {
     try {
@@ -63,6 +64,7 @@ async function main(argv) {
       for (const e of doc.evaluations) {
         counters[e.status] = (counters[e.status] || 0) + 1;
         if (e.severity) sevCounters[e.severity] = (sevCounters[e.severity] || 0) + 1;
+        if (e.status === 'fail' && e.severity) failingSeverities[e.severity] = (failingSeverities[e.severity] || 0) + 1;
       }
       if (i % 10 === 0) log(`progress: ${i + 1}/${repos.length}`);
     } catch (err) {
@@ -90,12 +92,13 @@ async function main(argv) {
     evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0),
     counters,
     severities: sevCounters,
+    failing_severities: failingSeverities,
     errors: errors.length,
     rate_limit_remaining: rateLimitRemaining
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${sevCounters.high || 0} high, ${sevCounters.medium || 0} medium, ${sevCounters.low || 0} low).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSeverities.high || 0} high, ${failingSeverities.medium || 0} medium, ${failingSeverities.low || 0} low).`;
   if (args.output === 'json') {
     process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest }, null, 2) + '\n');
   } else if (args.output !== 'silent') {
@@ -221,7 +224,18 @@ async function evaluateRepo(repo, runId) {
     });
   }
 
-  const secretScanning = repo.security_and_analysis?.secret_scanning?.status;
+  // List endpoints (/user/repos, /orgs/*/repos) omit security_and_analysis; only GET /repos/{owner}/{repo} returns it.
+  let securityAndAnalysis = repo.security_and_analysis;
+  if (securityAndAnalysis === undefined) {
+    try {
+      const { stdout } = await gh(['api', `/repos/${fullName}`]);
+      securityAndAnalysis = JSON.parse(stdout).security_and_analysis;
+    } catch (err) {
+      if (err.code === 'AUTH_FAILED') throw err;
+      // leave undefined: reported as inconclusive below
+    }
+  }
+  const secretScanning = securityAndAnalysis?.secret_scanning?.status;
   if (secretScanning === 'enabled') {
     evaluations.push({ control_framework: 'SCF', control_id: 'MON-01', status: 'pass', severity: 'info' });
   } else if (secretScanning === 'disabled') {
@@ -232,7 +246,7 @@ async function evaluateRepo(repo, runId) {
       remediation: { summary: 'Enable GitHub Secret Scanning (Advanced Security on private repos).', ref: 'engineer://generate-implementation/continuous_monitoring/github', effort_hours: 0.1, automation: 'auto_fixable' }
     });
   } else {
-    evaluations.push({ control_framework: 'SCF', control_id: 'MON-01', status: 'inconclusive', severity: 'low', message: 'Secret scanning status unknown — requires admin:repo or security_events scope.' });
+    evaluations.push({ control_framework: 'SCF', control_id: 'MON-01', status: 'inconclusive', severity: 'low', message: 'Secret scanning status unknown — GitHub only returns security_and_analysis to repository admins.' });
   }
 
   try {
@@ -366,10 +380,33 @@ function fail(code, msg) {
   process.exit(code);
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan GitHub repositories for compliance posture and emit v1 findings.
+
+Options:
+  --scope=<value>            @me, org:<name>, or repo:<owner>/<name>
+  --refresh                  Ignore cache and re-query GitHub
+  --output=<fmt>             summary (default) | json | silent
+  --limit=<n>                Cap the number of repositories scanned
+  --concurrency=<n>          Parallel API calls (default: 4, max: 8)
+  --include-archived[=bool]  Include archived repositories
+  --include-forks[=bool]     Include forked repositories
+  --quiet                    Suppress stderr progress logs
+  -h, --help                 Show this help message and exit
+`;
+}
+
 const invokedFromCLI = import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })();
 if (invokedFromCLI) {
-  main(process.argv.slice(2)).catch(err => {
-    process.stderr.write(`[${SOURCE}] unexpected error: ${err.stack || err.message}\n`);
-    process.exit(1);
-  });
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    process.stdout.write(usage());
+  } else {
+    main(argv).catch(err => {
+      process.stderr.write(`[${SOURCE}] unexpected error: ${err.stack || err.message}\n`);
+      process.exit(1);
+    });
+  }
 }

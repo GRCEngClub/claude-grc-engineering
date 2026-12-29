@@ -524,10 +524,24 @@ class ControlTester {
 // pathToFileURL would throw; treat those as non-CLI rather than crashing on import.
 if (process.argv[1] !== undefined && import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })()) {
   const args = process.argv.slice(2);
+  const usage = [
+    'Usage: node test-control.js <control-id> [cloud-provider] [--output=json]',
+    '',
+    'Options:',
+    '  --output=text|json   Output format (default: text)',
+    '  --verbose            Include verbose output',
+    '  -h, --help           Show this help text',
+    '',
+    'Example: node test-control.js access_control_account_management aws'
+  ].join('\n');
+
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(usage);
+    process.exit(0);
+  }
 
   if (args.length < 1) {
-    console.log('Usage: node test-control.js <control-id> [cloud-provider] [--output=json]');
-    console.log('Example: node test-control.js access_control_account_management aws');
+    console.log(usage);
     process.exit(1);
   }
 

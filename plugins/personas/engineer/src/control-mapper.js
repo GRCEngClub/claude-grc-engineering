@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { loadFramework, listFrameworks } from './config-loader.js';
+import { loadFramework } from './config-loader.js';
+import { withoutTerraformComments } from './terraform-blocks.js';
 
 const LEGACY_FRAMEWORKS = {
   SOC2: {
@@ -75,11 +76,16 @@ async function getFrameworkConfig(framework) {
   }
 }
 
+// A match shows that a file configures something relevant to a control. It does
+// not show the configuration is right: an open security group matches too.
+export const EVIDENCE = '🔎 Evidence found, review needed';
+export const VIOLATION = '⚠️ Violation';
+
 const IAC_PATTERNS = {
   terraform: {
     encryption: [
       { pattern: /storage_encrypted\s*=\s*true/i, control: ['CC7.2', 'A.8.24', 'SC-28'] },
-      { pattern: /encrypted\s*=\s*true/i, control: ['CC7.2', 'A.8.24', 'SC-28'] },
+      { pattern: /\bencrypted\s*=\s*true/i, control: ['CC7.2', 'A.8.24', 'SC-28'] },
       { pattern: /kms_key_id/i, control: ['CC7.2', 'A.8.24', 'SC-28'] }
     ],
     access: [
@@ -116,34 +122,34 @@ export async function mapControl(iacFilePath, framework = 'SOC2') {
   const fileExt = path.extname(iacFilePath).toLowerCase();
   const fileName = path.basename(iacFilePath);
 
-  let iacType = 'unknown';
+  let iacType = null;
   if (fileExt === '.tf' || fileExt === '.tfvars') {
     iacType = 'terraform';
-  } else if (fileExt === '.yaml' || fileExt === '.yml') {
-    if (fileContent.includes('apiVersion:') || fileContent.includes('kind:')) {
-      iacType = 'kubernetes';
-    }
+  } else if ((fileExt === '.yaml' || fileExt === '.yml') && /^\s*(apiVersion|kind)\s*:/m.test(fileContent)) {
+    iacType = 'kubernetes';
+  }
+  if (!iacType) {
+    throw new Error(`${fileName} is not a Terraform file (.tf, .tfvars) or a Kubernetes manifest (.yaml, .yml)`);
   }
 
-  const patterns = IAC_PATTERNS[iacType] || {};
+  const patterns = IAC_PATTERNS[iacType];
   const mappings = [];
   const lines = fileContent.split('\n');
+  const code = (iacType === 'terraform' ? withoutTerraformComments(fileContent) : fileContent.replace(/(^|\s)#.*$/gm, '$1')).split('\n');
 
   for (const [category, patternList] of Object.entries(patterns)) {
     for (const { pattern, control, negative } of patternList) {
       lines.forEach((line, index) => {
-        if (pattern.test(line)) {
+        if (pattern.test(code[index])) {
           const lineNum = index + 1;
-          const matchedControls = control.filter(c => 
-            frameworkConfig.controls[c] || c.startsWith(framework)
-          );
+          const matchedControls = control.filter(c => frameworkConfig.controls[c]);
 
           if (matchedControls.length > 0) {
             mappings.push({
               controlId: matchedControls[0],
               line: lineNum,
               evidence: line.trim(),
-              status: negative ? '⚠️ Violation' : '✅ Satisfied',
+              status: negative ? VIOLATION : EVIDENCE,
               category
             });
           }
@@ -182,8 +188,7 @@ function generateReport(frameworkConfig, fileName, mappings, filePath) {
     const control = frameworkConfig.controls[controlId];
     if (!control) continue;
 
-    const hasViolations = evidenceList.some(e => e.status.includes('Violation'));
-    const status = hasViolations ? '⚠️ Violation' : '✅ Satisfied';
+    const status = evidenceList.some(e => e.status === VIOLATION) ? VIOLATION : EVIDENCE;
 
     report += `## ${controlId}: ${control.title}\n\n`;
     report += `**Status:** ${status}\n\n`;
@@ -200,21 +205,9 @@ function generateReport(frameworkConfig, fileName, mappings, filePath) {
 
   if (Object.keys(controlGroups).length === 0) {
     report += `## No Compliance Mappings Found\n\n`;
-    report += `No patterns matching compliance controls were detected in this file.\n`;
-    report += `This may indicate:\n`;
-    report += `- The file uses patterns not yet recognized\n`;
-    report += `- Manual review is required\n`;
-    report += `- Additional configuration is needed\n`;
+    report += `No pattern this tool knows was found in this file. That is not a finding\n`;
+    report += `either way: review the file by hand, or run /engineer:scan-iac on its directory.\n`;
   }
 
   return report;
 }
-
-/**
- * List available compliance frameworks
- * @returns {Promise<string[]>} Array of framework names
- */
-export async function getAvailableFrameworks() {
-  return listFrameworks();
-}
-

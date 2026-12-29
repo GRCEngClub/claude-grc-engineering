@@ -339,9 +339,17 @@ function mapSeverity(v, defaultSeverity = 'medium') {
 function pass(controlId, message) { return { control_framework: 'SCF', control_id: controlId, status: 'pass', severity: 'info', message }; }
 function inconclusive(controlId, message) { return { control_framework: 'SCF', control_id: controlId, status: 'inconclusive', severity: 'info', message }; }
 async function loadEnv() { try { return Object.fromEntries((await fs.readFile(ENV_FILE, 'utf8')).split(/\r?\n/).map(l => l.match(/^([A-Z0-9_]+)="?(.*?)"?$/)).filter(Boolean).map(m => [m[1], m[2]])); } catch { return {}; } }
+const USAGE = `Usage: node collect.js [--output=summary|json|silent] [--limit=<n>] [--project-id=<id>] [--fixture-dir=<path>] [-h|--help]
+
+Collects Wiz GraphQL posture, issues, vulnerabilities, and cloud inventory to ~/.cache/claude-grc/findings/wiz-inspector/.
+`;
 function parseArgs(argv) {
   const out = { output: 'summary', limit: 0, projectId: '', fixtureDir: '' };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') {
+      process.stdout.write(USAGE);
+      process.exit(0);
+    }
     if (!tok.startsWith('--')) continue;
     const [k, v = ''] = tok.slice(2).split('=');
     if (k === 'output' && ['summary', 'json', 'silent'].includes(v)) out.output = v;

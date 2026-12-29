@@ -1,6 +1,6 @@
 {
   "name": "us-export",
-  "description": "US Export Controls Plugin - ITAR and EAR compliance for defense and dual-use technologies",
+  "description": "US export controls plugin for ITAR and EAR with jurisdiction triage, an evidence checklist, gap assessments, data residency checks and a side-by-side matrix",
   "version": "0.2.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
@@ -12,7 +12,10 @@
       "display_name": "US Export Controls (ITAR and EAR)",
       "region": "Americas",
       "country": "US",
-      "depth": "reference"
+      "depth": "reference",
+      "industry": ["defense", "aerospace", "semiconductors", "software"],
+      "regulator": "DDTC (ITAR) and BIS (EAR)",
+      "citations": ["22 CFR Parts 120-130", "15 CFR Parts 730-774"]
     }
   }
 }

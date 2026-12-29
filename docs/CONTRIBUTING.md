@@ -27,7 +27,7 @@ Stuck on direction? Tag your issue or Discussion with the area (`connector`, `fr
 A connector is a plugin that wraps an external inspector tool and emits conformant Findings. The pattern is:
 
 ```
-plugins/connectors/<tool>/
+plugins/connectors/<tool>-inspector/
 ├── .claude-plugin/
 │   └── plugin.json
 ├── skills/
@@ -36,13 +36,13 @@ plugins/connectors/<tool>/
 │   ├── status/SKILL.md   # /my-tool:status
 │   └── <tool>-expert/
 │       └── SKILL.md      # teaches Claude the tool's output + failure modes
-├── scripts/
-│   ├── setup.sh          # idempotent install
-│   ├── collect.sh        # runs the tool, translates output → Finding schema
-│   └── status.sh         # auth + last-run check
-└── tests/
-    └── fixtures/         # sample Finding JSON for contract tests
+└── scripts/
+    ├── setup.sh          # idempotent install
+    ├── collect.js        # runs the tool, translates output → Finding schema
+    └── status.sh         # auth + last-run check
 ```
+
+Tests live outside the plugin, so they do not ship to users: sample Findings in `tests/fixtures/findings/<tool>-inspector/`, and script tests in `tests/connectors/`.
 
 ### Step by step
 
@@ -55,15 +55,16 @@ plugins/connectors/<tool>/
 **2. Create the plugin scaffold.**
 
 ```bash
-mkdir -p plugins/connectors/<tool>/{commands,skills/<tool>-expert,scripts,tests/fixtures}
+mkdir -p plugins/connectors/<tool>-inspector/{.claude-plugin,skills/{setup,collect,status,<tool>-expert},scripts}
+mkdir -p tests/fixtures/findings/<tool>-inspector
 ```
 
-**3. Write `plugin.json`.**
+**3. Write `plugin.json`.** Use the `metadata.version` from `.claude-plugin/marketplace.json`; every plugin carries the same one.
 
 ```json
 {
   "name": "<tool>-inspector",
-  "version": "0.1.0",
+  "version": "<marketplace version>",
   "description": "Connector for <tool>. Emits GRC findings against SCF + SOC 2/NIST/ISO/…",
   "author": { "name": "you", "email": "you@example.com" },
   "license": "MIT",
@@ -118,19 +119,21 @@ Teach Claude:
 - Example inputs/outputs
 
 **8. Add contract fixtures.**
-Put at least 3 sample Findings in `tests/fixtures/`:
+Put at least 3 sample Findings in `tests/fixtures/findings/<tool>-inspector/`:
 
 - One with `status=pass`, `severity=info`
 - One with `status=fail`, `severity=high`, `remediation` populated
 - One with `status=inconclusive` and a clear `message`
 
-**9. Run the contract test.**
+**9. Write tests and run them.**
+Add `tests/connectors/<tool>-inspector.test.mjs` ([how](#writing-tests)), then:
 
 ```bash
-npm run test:contract -- --source=<tool>-inspector
+npm run test:unit
+npm run test:contract
 ```
 
-Fixtures must validate against `schemas/finding.schema.json`. Mixed types, missing required fields, or unresolvable `control_id`s will fail.
+Fixtures must validate against `schemas/finding.schema.json`. Mixed types or missing required fields will fail.
 
 **10. Register the plugin.**
 Add an entry to `.claude-plugin/marketplace.json`. Submit a PR.
@@ -172,7 +175,7 @@ Framework plugins are for implementation guidance, assessment workflows, and evi
 
 ## Plugin rules
 
-Claude Code installs a plugin by copying its folder, alone, into a cache. These rules follow from that and from how Claude Code reads plugin files. `npm run test:claude-validate` checks manifests and skill frontmatter; the rest are not checked automatically while the unit tests are being rewritten, so reviewers check them by hand.
+Claude Code installs a plugin by copying its folder, alone, into a cache. These rules follow from that and from how Claude Code reads plugin files. `npm run test:unit`, `npm run test:plugin-manifests` and `npm run test:claude-validate` enforce these rules in CI.
 
 - **A plugin is self-contained.** Scripts import only Node built-ins and files inside their own plugin folder. No npm packages, no `../../` paths into another plugin or the repo root. Vendor a dependency into the plugin if you need one.
 - **Call scripts through the plugin root.** In skills and hooks, write `node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js"`, not `node plugins/connectors/<name>/scripts/collect.js`. The second form only exists inside a clone. CI examples that check out this repo are the exception; put them under a heading that says CI.
@@ -180,12 +183,40 @@ Claude Code installs a plugin by copying its folder, alone, into a cache. These 
 - **Plugins ship skills only.** There is no `commands/` folder: a skill at `skills/<name>/SKILL.md` is invoked as `/<plugin>:<name>` and Claude can also pick it up on its own. Every `SKILL.md` starts with frontmatter that has a `description` and a `name` matching its folder.
 - **Escape literal dollar-digit text in skills.** Claude Code replaces `$0`, `$1`, ... with the arguments typed after the skill's name, counting from 0, anywhere in the file. Write `\$1,000` and `awk '{print \$1}'`. Describe arguments in words ("Argument 1 - repository"), and use `$ARGUMENTS` where the command needs the typed text.
 - **`plugin.json` uses only fields Claude Code knows.** Repo-specific data goes under `metadata`, for example `metadata.framework`.
+- **`plugin.json` versions match `marketplace.json`.** Every `plugin.json` `version` matches `metadata.version` in `.claude-plugin/marketplace.json`, and marketplace entries carry no `version` field.
+- **Plugin output stays out of the plugin folder.** Write generated files and caches to the user's working directory or `~/.cache/claude-grc/`, never to a path computed from the plugin's own location.
+
+## Writing tests
+
+`npm run test:unit` runs every `tests/**/*.test.mjs` file with Node's test runner. Tests need no network, no credentials and no cloud CLI.
+
+A test runs the real script in a real process, in a sandbox from `tests/helpers/sandbox.mjs` with its own empty home and working directory. You say what the outside world answers, then check what the script printed, wrote and asked for:
+
+```js
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSandbox, statuses } from '../helpers/sandbox.mjs';
+
+test('an unencrypted volume fails CRY-05', async t => {
+  const sandbox = createSandbox(t);
+  sandbox.stubCommand('mytool', [{ args: ['volumes', 'list'], stdout: '[{ "id": "vol-1", "encrypted": false }]' }]);
+  const { code, stderr } = await sandbox.run('plugins/connectors/mytool-inspector/scripts/collect.js');
+  assert.equal(code, 0, stderr);
+  assert.deepEqual(statuses(sandbox.findings('mytool-inspector'), 'vol-1'), { 'CRY-05': 'fail' });
+});
+```
+
+- `stubCommand` puts a fake CLI on `PATH`; `stubFetch` answers `fetch` calls. Anything you did not stub fails, and shows up in `sandbox.unexpectedCalls()`.
+- `sandbox.findings(source)` checks every cached Finding against the schema.
+- Test behaviour a user would notice: a secure resource passes, an insecure one fails, and one the script could not read is `inconclusive`, never `pass`. A bug fix comes with a test that fails without it.
+- Use made-up names and values. No real account IDs, tokens or customer data.
 
 ## Quality bar
 
 PRs should include:
 
 - A short description of the user problem the change solves
+- Tests for changed script behaviour, passing with `npm run test:unit`
 - Contract fixtures (for connectors) that pass `npm run test:contract`
 - A note in `CHANGELOG.md` if behavior changes
 

@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+usage() {
+  cat <<'EOF'
+Usage: status.sh [-h|--help]
+
+Report azure-inspector configuration state, Azure credential validity, and cache freshness.
+
+Options:
+  -h, --help  Show this help message and exit
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "[azure-inspector:status] unknown flag: $arg" >&2; exit 2 ;;
+  esac
+done
+
 CONFIG_FILE="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors/azure-inspector.yaml"
 CACHE_DIR="$HOME/.cache/claude-grc/findings/azure-inspector"
 

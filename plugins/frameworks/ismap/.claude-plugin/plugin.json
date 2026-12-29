@@ -1,6 +1,6 @@
 {
   "name": "ismap",
-  "description": "Japanese ISMAP government cloud security (ISO 27001/27017/27018)",
+  "description": "Japanese ISMAP government cloud security: readiness assessment, evidence checklist, registration process, ISO/IEC 27001 and 27017 mapping, and data location disclosures",
   "version": "0.2.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
@@ -17,7 +17,7 @@
       "scf_controls_mapped": 249,
       "framework_controls_mapped": 1312,
       "industry": [],
-      "regulator": ""
+      "regulator": "ISMAP Steering Committee"
     }
   }
 }

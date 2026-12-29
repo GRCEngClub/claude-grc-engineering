@@ -280,7 +280,7 @@ const FRAMEWORK_ALIASES = {
 const FRAMEWORKS_WITHOUT_SCF_CROSSWALK = {
   'hitrust':     'HITRUST CSF is proprietary; SCF does not publish a public crosswalk. Use the `hitrust` plugin directly.',
   'hitrust-csf': 'HITRUST CSF is proprietary; SCF does not publish a public crosswalk. Use the `hitrust` plugin directly.',
-  'pbmm':        'PBMM (ITSG-33) has no direct SCF crosswalk; use NIST-800-53 as a close proxy.',
+  'pbmm':        'PBMM has no direct SCF crosswalk; use NIST-800-53-r5 as a close proxy.',
   'us-export':   'US Export Controls (ITAR/EAR) are not a security controls framework and have no SCF mapping.',
 };
 
@@ -397,12 +397,13 @@ async function fetchOrLoad(relativePath, { baseUrl, cacheDir, offline, version }
 
 const invokedFromCLI = import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })();
 if (invokedFromCLI) {
-  const [, , cmd, ...args] = process.argv;
+  const argv = process.argv.slice(2);
   const usage = 'Usage: scf-client.js <version|summary|control|frameworks|crosswalk|resolve|expand> [args...]';
-  if (cmd === '--help' || cmd === '-h') {
+  if (argv.includes('--help') || argv.includes('-h')) {
     console.log(usage);
     process.exit(0);
   }
+  const [cmd, ...args] = argv;
   if (!['version', 'summary', 'control', 'frameworks', 'crosswalk', 'resolve', 'expand'].includes(cmd)) {
     console.error(usage);
     process.exit(2);

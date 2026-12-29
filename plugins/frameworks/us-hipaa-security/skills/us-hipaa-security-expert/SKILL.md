@@ -1,5 +1,5 @@
 ---
-name: us-hipaa-security
+name: us-hipaa-security-expert
 description: HIPAA Security Rule expert for US healthcare compliance. Deep knowledge of 45 CFR Part 164 Subpart C, Administrative/Physical/Technical Safeguards, Required vs Addressable specifications, Risk Analysis, Business Associate Agreements, and HHS OCR enforcement.
 allowed-tools: Read, Glob, Grep, Write
 ---
@@ -20,9 +20,11 @@ Deep expertise in the Health Insurance Portability and Accountability Act (HIPAA
 **Scope**:
 
 - Applies to **electronic** PHI (ePHI) only - not paper records or oral communications
-- **Covered Entities (CEs)**: Healthcare providers, health plans, healthcare clearinghouses that transmit ePHI
+- **Covered Entities (CEs)**: health plans, health care clearinghouses, and health care providers that transmit health information electronically in connection with a HIPAA standard transaction, such as a claim (45 CFR 160.103)
 - **Business Associates (BAs)**: Vendors/contractors who create, receive, maintain, or transmit ePHI on behalf of CEs (e.g., cloud providers, EHR vendors, billing companies, data analytics firms)
-- **Subcontractors**: BAs must have contracts with their own subcontractors
+- **Subcontractors**: a subcontractor that handles ePHI for a BA is itself a BA, and needs a contract with the BA it works for
+
+`/us-hipaa-security:scope` works through entity type, hybrid entities and which data counts.
 
 **What is ePHI?**
 
@@ -37,20 +39,20 @@ Deep expertise in the Health Insurance Portability and Accountability Act (HIPAA
 
 **OCR Enforcement Triggers**:
 
-1. **Breach Reports**: Unsecured ePHI affecting 500+ individuals (must report to OCR within 60 days)
+1. **Breach Reports**: breaches of unsecured PHI affecting 500 or more individuals go to OCR without unreasonable delay and within 60 calendar days of discovery; smaller ones are logged and reported within 60 days after the end of the calendar year (§164.408)
 2. **Complaints**: Patients/employees filing complaints with OCR
 3. **Desk Audits**: OCR requests documentation remotely
 4. **On-Site Audits**: Comprehensive compliance reviews
 5. **Media Reports**: News of breaches or violations
 
-**Penalty Tiers (per violation category per year)**:
+**Penalty Tiers** (45 CFR 102.3 amounts, in effect since January 28, 2026, for each violation):
 
-- **Tier 1**: Lack of knowledge (reasonable diligence would not have known) - Minimum \$100 per violation, max \$25,000
-- **Tier 2**: Reasonable cause (not willful neglect) - Minimum \$1,000 per violation, max \$100,000
-- **Tier 3**: Willful neglect corrected within 30 days - Minimum \$10,000 per violation, max \$250,000
-- **Tier 4**: Willful neglect not corrected - Minimum \$50,000 per violation, max \$1.9 million
+- **Tier 1**: Did not know, and would not have known with reasonable diligence - \$145 to \$73,011
+- **Tier 2**: Reasonable cause, not willful neglect - \$1,461 to \$73,011
+- **Tier 3**: Willful neglect, corrected within 30 days - \$14,602 to \$73,011
+- **Tier 4**: Willful neglect, not corrected within 30 days - \$73,011 to \$2,190,294
 
-**Note**: "Per violation category" means penalties are capped annually, not per individual breach event.
+The regulation caps identical violations in a calendar year at \$2,190,294 in every tier. Since 2019 HHS has used its enforcement discretion to apply lower annual caps to Tiers 1 to 3 (84 FR 18151). The amounts are adjusted for inflation every year, so check 45 CFR 102.3 before quoting them.
 
 ### The Five Safeguard Categories
 
@@ -62,11 +64,11 @@ Deep expertise in the Health Insurance Portability and Accountability Act (HIPAA
 
 - **Security Management Process** (§164.308(a)(1)): Risk analysis, risk management, sanction policy, information system activity review
 - **Assigned Security Responsibility** (§164.308(a)(2)): Designated security official with authority and responsibility
-- **Workforce Security** (§164.308(a)(3)): Clearance procedures, termination procedures
-- **Information Access Management** (§164.308(a)(4)): Access authorization, access establishment/modification, access termination/suspension
+- **Workforce Security** (§164.308(a)(3)): Authorization and/or supervision, clearance procedure, termination procedures
+- **Information Access Management** (§164.308(a)(4)): Isolating clearinghouse functions, access authorization, access establishment and modification
 - **Security Awareness and Training** (§164.308(a)(5)): Reminders, protection from malicious software, login monitoring, password management
 - **Security Incident Procedures** (§164.308(a)(6)): Response and reporting, documented incident responses
-- **Contingency Plan** (§164.308(a)(7)): Data backup, disaster recovery, emergency mode operation, testing and revision
+- **Contingency Plan** (§164.308(a)(7)): Data backup, disaster recovery, emergency mode operation, testing and revision, applications and data criticality analysis
 - **Evaluation** (§164.308(a)(8)): Periodic technical and non-technical evaluation
 - **Business Associate Contracts and Other Arrangements** (§164.308(b)(1)): Written contracts or other arrangements with BAs
 
@@ -95,7 +97,7 @@ Deep expertise in the Health Insurance Portability and Accountability Act (HIPAA
 - **Audit Controls** (§164.312(b)): Hardware/software/ procedural mechanisms that record and examine activity in information systems
 - **Integrity** (§164.312(c)(1)): Mechanisms to protect ePHI from improper alteration or destruction
 - **Person or Entity Authentication** (§164.312(d)): Verify identity of person/entity seeking access to ePHI
-- **Transmission Security** (§164.312(e)(1)): Encryption of ePHI whenever appropriate over electronic networks
+- **Transmission Security** (§164.312(e)(1)): Integrity controls and encryption for ePHI sent over electronic networks
 
 **Typical Evidence**: Access control logs, audit logs/reports, encryption configuration evidence, authentication documentation
 
@@ -116,7 +118,7 @@ Deep expertise in the Health Insurance Portability and Accountability Act (HIPAA
 
 **Key Standards/Implementation Specifications**:
 
-- **Policies and Procedures** (§164.316(a)(1)): Comply with standards, implementation specifications, and other requirements
+- **Policies and Procedures** (§164.316(a)): Comply with standards, implementation specifications, and other requirements
 - **Documentation** (§164.316(b)(1)-(2)): Maintain policies and procedures for 6 years from date of creation or last effective date, whichever is later
 
 **Typical Evidence**: Written security policies, policy review/approval records, documentation retention evidence
@@ -129,17 +131,16 @@ HIPAA Security Rule implementation specifications are categorized as either **Re
 
 **Required Specifications**:
 
-- Must be implemented exactly as stated in the regulation
-- No alternative options available
-- Non-compliance is a direct violation
+- Must be implemented (§164.306(d)(2))
+- How is up to the organization, taking account of its size, technical capabilities, costs and risks (§164.306(b))
+- Leaving one out is a violation
 
 **Addressable Specifications**:
 
 - Must implement **UNLESS**:
   1. The specification is not reasonable and appropriate for your organization, AND
   2. You document why it is not reasonable and appropriate, AND
-  3. You implement an equivalent alternative measure, OR
-  4. Document why nothing is appropriate and implement nothing
+  3. You implement an equivalent alternative measure, if one is reasonable and appropriate. If none is, document that too (§164.306(d)(3))
 
 **Important**: "Addressable" does NOT mean "optional." It means you must assess whether it applies and justify your decision.
 
@@ -160,20 +161,17 @@ HIPAA Security Rule implementation specifications are categorized as either **Re
    - Alternative: VPN tunnels, dedicated circuits, or network segmentation
    - Documentation must explain why transmission encryption is not feasible
 
-4. **Workstation Security** (§164.310(c))
-   - Why addressable: Some clinical areas require mobile workstations
-   - Alternative: Privacy screens, workstation positioning policies, cable locks
-   - Documentation must explain environmental constraints
-
-5. **Media Disposal** (§164.310(d)(2)(i))
-   - Why addressable: Some media cannot be destroyed (e.g., records on legal hold)
-   - Alternative: Purging/sanitization (NIST SP 800-88 guidelines), secure storage
-   - Documentation must explain why destruction is not appropriate
-
-6. **Password Management** (§164.308(a)(5)(ii)(D))
+4. **Password Management** (§164.308(a)(5)(ii)(D))
    - Why addressable: Some organizations use alternative authentication
    - Alternative: Biometrics, smart cards, certificates, or other multi-factor methods
    - Documentation must explain why passwords are not used
+
+5. **Accountability for Media Movements** (§164.310(d)(2)(iii))
+   - Why addressable: Some environments have no removable media or moving hardware
+   - Alternative: Full-disk encryption with remote wipe, and an asset inventory with owners
+   - Documentation must explain why a movement record adds nothing
+
+**Often mistaken for addressable**: workstation security (§164.310(c)) is a standard with no implementation specification, so it always applies. Media disposal (§164.310(d)(2)(i)) and media re-use (§164.310(d)(2)(ii)) are Required. Appendix A to Subpart C lists the marking of every specification.
 
 **Best Practice for Addressable Specs**:
 
@@ -264,11 +262,13 @@ A BAA is required when a **Covered Entity** or **Business Associate**:
 
 **What a BAA Must Obligate the BA to Do** (§164.314(a)(2)(i)):
 
-1. **Implement Appropriate Safeguards**: Ensure ePHI is protected per Security Rule requirements
-2. **Report Breaches**: Notify CE of any security incident or breach (within 60 days for 500+ individuals)
-3. **Report Security Violations**: Inform CE of any Security Rule violations by subcontractors
-4. **Authorize CE Access**: Allow CE or OCR to access BAA and related records
-5. **Ensure Subcontractor Compliance**: Require subcontractors to agree to same restrictions (via BAAs)
+1. **Comply with the Security Rule**: the applicable requirements of Subpart C
+2. **Bind subcontractors**: any subcontractor that handles ePHI agrees to the same requirements in a contract of its own
+3. **Report security incidents**: every security incident the BA becomes aware of, including breaches of unsecured PHI
+
+A breach has to be reported to the CE without unreasonable delay and no later than 60 calendar days after discovery, **whatever the number of individuals** (§164.410). Many BAAs set a much shorter time, because the CE's own clock can start early: if the BA is an agent of the CE, the CE is treated as knowing when the BA knows (§164.404(a)(2)).
+
+The Privacy Rule adds more terms, such as permitted uses, access for HHS, and return or destruction at the end (§164.504(e)).
 
 **Common BAA Failure Modes**:
 
@@ -293,12 +293,14 @@ The `/engineer:gap-assessment` command supports this framework via SCF crosswalk
 **Key SCF Domain Overlaps**:
 
 - **PRI (Data Privacy)**: ePHI handling, minimum necessary, disclosure prohibitions
-- **IAC (Identity and Access Control)**: Unique user IDs, access authorization, least privilege
-- **IRO (Incident Response Operations)**: Security incident procedures, breach notification
-- **CPL (Contingency Planning)**: Data backup, disaster recovery, emergency mode operation
+- **IAC (Identification & Authentication)**: Unique user IDs, access authorization, least privilege
+- **IRO (Incident Response)**: Security incident procedures, breach notification
+- **BCD (Business Continuity & Disaster Recovery)**: Data backup, disaster recovery, emergency mode operation
+- **CRY (Cryptographic Protections)**: Encryption at rest and in transit
+- **SAT (Security Awareness & Training)**: Workforce training and reminders
 - **RSK (Risk Management)**: Risk analysis, risk management, evaluation
 - **CFG (Configuration Management)**: System configuration, change management, security settings
-- **PES (Physical Environment Security)**: Facility access controls, workstation security, media controls
+- **PES (Physical & Environmental Security)**: Facility access controls, workstation security, media controls
 
 **When Using /engineer:gap-assessment**:
 
@@ -316,8 +318,8 @@ When performing a HIPAA Security Rule assessment:
 
 - **Covered Entity**: Healthcare provider, health plan, or healthcare clearinghouse
 - **Business Associate**: Vendor that handles ePHI on behalf of a CE
-- **Hybrid Organization**: Single legal entity that is both a CE and a BA (must designate which components are which)
-- **Associate Subcontractor**: BA's subcontractor handling ePHI
+- **Hybrid Entity**: a covered entity that also does non-covered business and has designated its health care components in writing (§§164.103, 164.105)
+- **Subcontractor**: handles ePHI for a BA, and is a BA itself
 
 **b. Confirm ePHI Systems in Scope**:
 
@@ -357,7 +359,7 @@ When performing a HIPAA Security Rule assessment:
 - Encryption at rest not enabled for databases or cloud storage
 - Automatic logoff not configured for workstations
 - Encryption in transit not enforced for all external connections
-- Media disposal procedures not documented or followed
+- Media movement and accountability records not kept
 - Password management not formalized (written policy)
 
 **f. Flag Missing Business Associate Agreements**:
@@ -396,6 +398,10 @@ When performing a HIPAA Security Rule assessment:
 - NIST SP 800-66 implementation guidance
 - SCF crosswalk mapping (usa-federal-law-hipaa-security-rule-2013)
 - Multi-framework compliance analysis (HIPAA + PCI-DSS, NIST, etc.)
+
+### Scope Command
+
+`/us-hipaa-security:scope` decides whether the Security Rule applies, in which role, and to which systems. Run it before the assessment.
 
 ### Evidence Checklist Command
 

@@ -9,13 +9,16 @@
 // vulnerabilities (VER-TFR-MAV). It then writes the reports in the shape of
 // FedRAMP's schemas plus a human-readable monthly report.
 //
+// Class A has none of these deadlines: the VER ruleset does not apply to it and
+// VDR-TFR-PVR names no number of days. The reports then carry no due dates.
+//
 // It applies FedRAMP's published timeframes to the dates and ratings you
 // supply. It does not rate anything: exploitability, reachability and the
 // N-rating are the provider's evaluation.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { UsageError, describeTimeframe, durationMs, isMain, loadIndex, parseArgs, parseClass, run } from './lib.js';
+import { UsageError, describeTimeframe, durationMs, isMain, loadIndex, noTimeframesNote, parseArgs, parseClass, run } from './lib.js';
 
 const USAGE = `Usage: node ver-report.js <command> [options]
 
@@ -105,18 +108,20 @@ export function evaluate(vuln, { klass, index, asOf }) {
 
   if (!evaluated && Number.isFinite(detectedAt)) {
     const limit = t.evaluation_from_detection.by_class[klass];
-    out.evaluationDue = detectedAt + durationMs(limit);
-    if (!resolved && asOf > out.evaluationDue) out.reasons.push(`Evaluation was due within ${describeTimeframe(limit)} of detection (VER-TFR-EVU, Class ${klass.toUpperCase()}), by ${day(out.evaluationDue)}, and is not recorded.`);
+    if (limit) out.evaluationDue = detectedAt + durationMs(limit);
+    if (!resolved && limit && asOf > out.evaluationDue) out.reasons.push(`Evaluation was due within ${describeTimeframe(limit)} of detection (VER-TFR-EVU, Class ${klass.toUpperCase()}), by ${day(out.evaluationDue)}, and is not recorded.`);
   }
   if (evaluated && !resolved) {
-    out.acceptDeadline = evaluatedAt + durationMs(t.accepted_after);
-    if (asOf > out.acceptDeadline) out.mustAccept = true;
+    if (t.accepted_after.classes.includes(klass)) {
+      out.acceptDeadline = evaluatedAt + durationMs(t.accepted_after);
+      out.mustAccept = asOf > out.acceptDeadline;
+    }
     if (!isRating(vuln.currentRating)) errors.push('currentRating is required once evaluation is complete.');
     if (typeof vuln.isLikelyExploitable !== 'boolean') errors.push('isLikelyExploitable (true or false) is required once evaluation is complete.');
     else if (vuln.isLikelyExploitable && typeof vuln.isInternetReachable !== 'boolean') errors.push('isInternetReachable (true or false) is required for a likely exploitable vulnerability.');
     if (!errors.length) {
       out.cell = !vuln.isLikelyExploitable ? 'nlev' : vuln.isInternetReachable ? 'irv_lev' : 'nirv_lev';
-      out.timeframe = t.mitigation_from_evaluation.by_class[klass][String(vuln.currentRating)]?.[out.cell] ?? null;
+      out.timeframe = t.mitigation_from_evaluation.by_class[klass]?.[String(vuln.currentRating)]?.[out.cell] ?? null;
       if (out.timeframe) {
         out.mitigationDue = evaluatedAt + durationMs(out.timeframe);
         if (asOf > out.mitigationDue) {
@@ -184,6 +189,8 @@ export function assemble(doc, index, asOf) {
   return { errors, klass, rows };
 }
 
+const hasTimeframes = (index, klass) => klass in index.timeframes.evaluation_from_detection.by_class;
+
 function markdown(doc, index, klass, rows, asOf) {
   const active = rows.filter(r => !r.result.accepted && !r.result.resolved);
   const accepted = rows.filter(r => r.result.accepted);
@@ -200,6 +207,7 @@ function markdown(doc, index, klass, rows, asOf) {
   lines.push(`- FedRAMP rules version used for timeframes: ${index.version}`);
   lines.push(`- Certification Package Overview: ${doc.certificationPackageOverviewUri}`, '');
   lines.push('Exploitability, internet reachability and the Potential Agency Impact N-rating are the provider\'s evaluation. Due dates apply FedRAMP\'s published timeframes to those values. Descriptions are left out of this report; they are in the JSON reports.', '');
+  if (!hasTimeframes(index, klass)) lines.push(noTimeframesNote(klass), '');
   lines.push('## Summary', '', '| | Count |', '|---|---|');
   lines.push(`| Active vulnerabilities | ${active.length} |`, `| Accepted vulnerabilities | ${accepted.length} |`, `| Closed in this period | ${closed.length} |`, `| Overdue | ${overdue.length} |`, '');
   lines.push('| N-rating | Active |', '|---|---|');
@@ -272,9 +280,11 @@ async function main(argv) {
       acceptedAfter: result.acceptDeadline ? iso(result.acceptDeadline) : null,
       overdue: result.overdue, reasons: result.reasons,
     }));
-    if (flags.json) process.stdout.write(`${JSON.stringify({ rules_version: index.version, class: klass?.toUpperCase() ?? null, as_of: iso(asOf), errors, vulnerabilities: report }, null, 2)}\n`);
+    const note = klass && !hasTimeframes(index, klass) ? noTimeframesNote(klass) : null;
+    if (flags.json) process.stdout.write(`${JSON.stringify({ rules_version: index.version, class: klass?.toUpperCase() ?? null, as_of: iso(asOf), ...(note ? { note } : {}), errors, vulnerabilities: report }, null, 2)}\n`);
     else {
       process.stdout.write(`Class ${klass ? klass.toUpperCase() : '?'}, as of ${day(asOf)}, FedRAMP rules ${index.version}: ${rows.length} vulnerabilities, ${report.filter(r => r.overdue).length} overdue, ${report.filter(r => r.state === 'accepted').length} accepted, ${errors.length} error(s)\n`);
+      if (note) process.stdout.write(`${note}\n`);
       for (const row of report) {
         const due = row.nextReductionDue ? `next reduction due ${row.nextReductionDue.slice(0, 10)}` : row.evaluationDue ? `evaluate by ${row.evaluationDue.slice(0, 10)}` : 'no timeframe applies';
         process.stdout.write(`  ${row.providerTrackingId || '(no ID)'}  ${row.state}  ${row.currentRating === null ? 'not rated' : `N${row.currentRating}`}  ${row.state === 'active' ? due : ''}${row.overdue ? '  OVERDUE' : ''}\n`);

@@ -8,6 +8,57 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 - **EU AI Act framework plugin (stub).** Added `eu-ai-act` for the EU Artificial Intelligence Act, Regulation (EU) 2024/1689, scaffolded at Stub depth from the SCF crosswalk (`emea-eu-ai-act-2024`, 119 SCF controls → 279 framework controls, counts verified against scf-api v2026.1), with marketplace registration. Reference-depth level-up (scope, evidence checklist, substantive SKILL) planned as a follow-up.
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
+- **Script tests.** `npm run test:unit` runs the plugin scripts as real processes in a sandbox with stubbed CLIs and network, and CI runs it on every pull request. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#writing-tests) shows how to add one (#313).
+- **`npm run test:unit` plugin-rule checks.** `tests/plugin-rules.test.mjs` walks `plugins/` in CI and checks self-contained imports, `${CLAUDE_PLUGIN_ROOT}` script paths, `--help` exit codes and side effects, `SKILL.md` frontmatter and escaped dollar-digits, version sync with `marketplace.json`, absence of `commands/` folders, and plugin output paths (#313).
+- **Scope and evidence skills for six framework plugins** (#314): `/us-hipaa-security:scope`, `/ch-fadp:scope`, and `evidence-checklist` for `ch-fadp`, `ismap`, `pbmm` and `us-export`. `us-hipaa-security`, `ismap`, `pbmm` and `us-export` gain a README.
+- **FedRAMP rule updates arrive as pull requests.** A weekly workflow runs `tools/build-fedramp-index.mjs`, which now also refreshes the FedRAMP fields in the `engineer` plugin, and opens a PR when FedRAMP has published a release. Each release gets its own branch, so a later run never overwrites what a reviewer changed. The tool stops, instead of writing a wrong index, when the dataset has a shape it does not know.
+
+### Changed
+
+- **BREAKING: `/us-hipaa-security:us-hipaa-security` is now `/us-hipaa-security:us-hipaa-security-expert`**, the name pattern of every other framework plugin (#314).
+- **`ch-fadp` moves from Stub to Reference, and `singapore-pdpa` is finished.** Its 14 `TODO` markers are replaced with content from the act and the regulator's guidelines (#314).
+- **Framework plugin guide.** It says what counts as scope determination, names only commands that exist, and points to current examples for each depth (#314).
+- **FedRAMP rules release `CR26.v33`.** `fedramp-20x` and the `engineer` FedRAMP files move from `2026.11.02.01`. Releases are now named by baseline and revision, and the rules come from the `main` branch of `FedRAMP/rules` (#316).
+  - **Class A** addresses 3 required KSIs (`KSI-CMT-LMC`, `KSI-CNA-RNT`, `KSI-SVC-SIN`) and any 5 others the provider chooses, in place of 7 named ones. `sdr.js init --class=A --ksis=<ID,ID>` starts a record with the chosen ones, and `check` asks for 5. 71 provider rules apply, up from 42.
+  - **Class A has no vulnerability evaluation, reporting or acceptance deadlines.** The VER ruleset no longer covers it. `ver-report.js` still builds the reports for Class A, without due dates.
+  - **Class B** has 6 optional KSIs, up from 5: `KSI-MLA-EVC` joined them.
+  - `rules.js timeframes` also prints the detection cadences. `rules.js rules --class=D` lists Rev5, the only type with a Class D.
+  - JSON output: `class_a`, `class_b` and `class_c` of a KSI are all `required` or `optional`. In the engineer plugin's `fedramp-20x-ksi.yaml`, `classes.a` uses the same words in place of `named` and `not_named`, and `statements_by_class` is gone, because FedRAMP now gives each KSI one statement.
+- **`scan-iac` report fields.** The JSON report adds `resourcesChecked`, `notEvaluated`, `uncheckedResources`, `skippedFiles`, `unmappedFrameworks` and, under `summary`, `evaluated`, `failed`, `notEvaluated` and `hiddenBySeverity`. `summary.partial` is gone; it was always 0. `summary.compliancePercentage` and the values in `complianceByFramework` are `null` when nothing was evaluated, so a script that compares them with a threshold has to handle `null` as a failure. The CI examples do.
+- **`map-control` reports evidence, not compliance.** It matches text, so an open security group used to be listed as "Satisfied". Matches now read "Evidence found, review needed". Comments of any kind no longer match, `storage_encrypted = true` is listed once instead of twice, and a file that is not Terraform or Kubernetes is an error instead of an empty report. Its two skills no longer list formats and frameworks the script rejects.
+
+### Fixed
+
+- **`sdr.js check` asked Class A for things FedRAMP does not.** Class A needs no FedRAMP independent assessment and no validation statement per rule, so their absence is no longer reported as a gap.
+- **`scan-iac` scored resources it never checked as compliant.** A privileged Kubernetes Deployment, a CloudFormation template or an unknown framework got 100%. Only controls that a check really ran for count now, and the report lists what was not checked. It also checks Kubernetes workloads (privileged containers, host namespaces, root users, unpinned images, credentials in environment variables), Azure and Google Cloud firewall rules, standalone AWS security group rules, IPv6 sources and port ranges, and judges each ingress rule and each IAM policy statement on its own. A network rule whose source, direction or ports come from a variable is reported as unresolved instead of passing, and a Google Cloud ingress rule without a source counts as open, which is Google's default (#318).
+- **`scan-iac` crashed on CloudFormation YAML**, and `--severity` and `--exclude` did nothing. CloudFormation, ARM and Pulumi files are now listed as skipped, both options work, `--fix` leaves findings hidden by `--severity` alone and says how many, and a bad directory, format or severity gives a one-line error (#318).
+- **`gap-assessment` counted old runs again.** A control that was fixed stayed failing for as long as the earlier run was in the cache. Each resource now uses its latest run. Resources with the same ID in another account or region are kept apart, here and in the count of failing resources, and the report names the account where that is needed (#328).
+- **`gap-assessment` severity and counts.** A failing control took its severity from any evaluation, including inconclusive ones, and one resource failing two checks was counted twice. The OSCAL output now has valid UUIDs and `reviewed-controls`, and validates against NIST's OSCAL 1.2.0 assessment-results schema.
+- **Connector summaries counted passing checks as failing severities.** The one-line summary of six connectors now breaks down failing evaluations only (#327).
+- **`tools/scaffold-framework.js` rewrote all of `marketplace.json`.** Adding a plugin turned the escapes in every other entry into literal characters. It now only adds the new entry's lines (#323).
+- **`github-inspector` reported secret scanning as unknown** for `--scope=@me` and organisation scopes, because GitHub's list endpoints leave the setting out. It now reads each repository (#326).
+- **`--help` across plugin scripts.** `engineer`, connector, framework, reporting and workflow CLI scripts now handle `--help` and `-h` by printing usage to standard output and exiting 0 without writing files, checking credentials or using the network (#319).
+- **`us-export` listed Syria as a comprehensively embargoed country.** BIS moved it out of Country Group E:1 on December 8, 2026. The remaining license requirements are described in its place (#325).
+- **`us-export` stated export rules that do not exist or are out of date**, here and in the `engineer` ITAR and EAR mappings. Corrected against the current regulations:
+  - the EAR requires five years of records too (15 CFR 762.6), and has its own encryption carve-out (15 CFR 734.18);
+  - neither rule requires FIPS-validated encryption in general, the `EAR-3` checks ask for it only where a design relies on the carve-out, and the BIS encryption registration is gone;
+  - the BIS rule on affiliates owned 50 percent or more by listed parties is explained, with its suspension through January 10, 2027;
+  - published encryption software can stay subject to the EAR, and the 30-day wait for License Exception ENC excludes time on hold;
+  - jurisdiction follows the item, not its use;
+  - DDTC registration fees have three tiers, and the penalty amounts are current.
+- **`engineer` rejected `ear` as an export control framework** although its mapping ships with the plugin. It now loads.
+- **`us-hipaa-security` penalties, citations and safeguard labels.** Required and Addressable marks, the breach notice duty of business associates and the example SCF control IDs now match the rule and the crosswalk (#314).
+- **`nydfs` gave wrong advice on 23 NYCRR Part 500.** All six skills are rewritten against the regulation as amended in 2023 and current DFS pages, and the plugin gains a README. The main corrections:
+  - small entities are **not** exempt from multi-factor authentication, and the exemption limits are 20 people, \$7.5 million revenue or \$15 million assets, any one of which is enough;
+  - the annual filing is a certification **or** an acknowledgment of noncompliance, signed by the highest-ranking executive and the CISO (without a CISO, the senior officer responsible for the program), not by the board;
+  - vulnerability scans follow the risk assessment instead of a fixed twice-a-year rule, and penetration tests cover both inside and outside;
+  - transaction records and support for the filing are kept five years and audit trails three, not six or seven;
+  - the 24-hour extortion payment notice is included;
+  - rules that do not exist are gone: a 15-day notice before a CISO change, a section on wireless access, "Class B" entities, and quotations that were not in the regulation;
+  - cost and salary figures without a source are gone, and evidence commands that could not run are replaced.
+
+  `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
+- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction, and prints `INCOMPLETE` for what it could not read. The ISMAP mapping no longer asks for regions in Japan, which the program does not require, and lists resource locations the same way.
 
 ## [0.2.0] — 2026-11-27
 

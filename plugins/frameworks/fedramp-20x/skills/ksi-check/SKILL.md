@@ -21,8 +21,8 @@ Works through the Key Security Indicators (KSIs) for one 20x certification class
 node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.js" ksi --class=<class> [--theme=<THEME>]
 ```
 
-- **Class A** addresses 7 named KSIs.
-- **Class B** has all 46, of which 5 are optional: `KSI-CNA-EIS`, `KSI-MLA-ALA`, `KSI-SVC-PRR`, `KSI-SVC-RUD`, `KSI-SVC-VCM`.
+- **Class A** addresses 3 required KSIs, `KSI-CMT-LMC`, `KSI-CNA-RNT` and `KSI-SVC-SIN`, and any 5 others the provider chooses (`FRC-CLA-KSI`). Ask which 5, or help choose the ones with the most behind them already.
+- **Class B** has all 46, of which 6 are optional: `KSI-CNA-EIS`, `KSI-MLA-ALA`, `KSI-MLA-EVC`, `KSI-SVC-PRR`, `KSI-SVC-RUD`, `KSI-SVC-VCM`.
 - **Class C** has all 46 with none optional.
 
 The script prints the statement of each KSI from the bundled rules release and says which release that is. For the controls FedRAMP lists against one KSI: `node "${CLAUDE_PLUGIN_ROOT}/scripts/rules.js" show KSI-IAM-APM`.
@@ -45,7 +45,7 @@ Rule `FRC-CSX-VVK` sets how many automated methods persistently verify and valid
 
 | Class | Expectation |
 |---|---|
-| A | May automate |
+| A | The rule does not apply |
 | B | Should have at least 1 automated method per KSI |
 | C | Must have at least 2 automated methods per KSI |
 
@@ -57,7 +57,7 @@ For each KSI give: the measures found, the cycle, the automated methods, the evi
 
 Rules for the report:
 
-- Do not write "compliant", "pass" or "fail". FedRAMP defines no pass criteria for a KSI and attaches no MUST or SHOULD to one. Say what is in place, what is evidenced and what is not.
+- Do not write "compliant", "pass" or "fail". FedRAMP defines no pass criteria for a KSI. Its MUST or MAY says whether a class has to address the KSI, not how. Say what is in place, what is evidenced and what is not.
 - The SP 800-53 controls FedRAMP lists against a KSI are pointers for analysis. Implementing them does not show the KSI is met.
 - An optional Class B KSI still needs a line saying whether it was addressed.
 - Say which rules release the review used.
@@ -70,7 +70,13 @@ To keep the result in the form FedRAMP's schema expects, put it in a Security De
 /fedramp-20x:sdr init C
 ```
 
-Each KSI entry there has `ksiImplementation`, `ksiValidation`, `ksiAssessment`, `ksiTests` and `ksiEvidence`. Leave `ksiAssessment` for the independent assessor.
+For Class A, name the 5 chosen KSIs when starting the file, for example:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/sdr.js" init --class=A --ksis=KSI-IAM-APM,KSI-IAM-JIT,KSI-MLA-OSM,KSI-RPL-ABO,KSI-INR-RIR --out=sdr-working.json
+```
+
+Each KSI entry there has `ksiImplementation`, `ksiValidation`, `ksiAssessment`, `ksiTests` and `ksiEvidence`. Leave `ksiAssessment` for the independent assessor; Class A has none.
 
 ## Examples
 

@@ -439,9 +439,8 @@ export async function getAllKSIsByCategory() {
 /**
  * Get FedRAMP 20x KSIs that apply to a 20x Certification Class
  * @param {string} certificationClass - A, B or C. FedRAMP has not defined the KSIs for 20x Class D yet.
- * @returns {Promise<Object[]>} KSIs for the class. Class A returns the KSIs named in rule
- *   FRC-CLA-MFR. Class B and C return every KSI; each carries `optional`, true where
- *   FedRAMP marks the KSI Optional for that class.
+ * @returns {Promise<Object[]>} Every KSI. `optional` is true where FedRAMP marks it MAY for the
+ *   class. A Class A provider addresses the required KSIs and any 5 optional ones (FRC-CLA-KSI).
  */
 export async function getKSIsByClass(certificationClass) {
   const normalizedClass = String(certificationClass).toLowerCase();
@@ -456,7 +455,7 @@ export async function getKSIsByClass(certificationClass) {
 
   for (const [controlId, control] of Object.entries(ksiConfig.controls || {})) {
     const applicability = control.classes ? control.classes[normalizedClass] : undefined;
-    if (!applicability || applicability === 'not_named') continue;
+    if (!applicability) continue;
     ksis.push({
       id: controlId,
       optional: applicability === 'optional',
@@ -517,12 +516,12 @@ export async function getKSICloudCommands(ksiId, provider) {
 
 /**
  * Load an export control framework
- * @param {string} framework - Framework name (itar, irap, ismap, pbmm)
+ * @param {string} framework - Framework name (itar, ear, irap, ismap, pbmm)
  * @returns {Promise<Object>} Export control framework configuration
  */
 export async function loadExportControlFramework(framework) {
   const normalizedFramework = framework.toLowerCase();
-  const validFrameworks = ['itar', 'irap', 'ismap', 'pbmm'];
+  const validFrameworks = ['itar', 'ear', 'irap', 'ismap', 'pbmm'];
 
   if (!validFrameworks.includes(normalizedFramework)) {
     throw new Error(`Unknown export control framework: ${framework}. Must be one of: ${validFrameworks.join(', ')}`);

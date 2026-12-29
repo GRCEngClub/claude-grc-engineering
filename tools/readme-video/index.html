@@ -316,14 +316,14 @@ const LOG = [
   [15.4, 'card', sev('high', 'HIGH', 'S3 bucket has no server-side encryption', 'main.tf:1 · aws_s3_bucket.customer_data')],
   [16.15, 'card', sev('high', 'HIGH', 'S3 bucket has no public access block')],
   [16.8, 'card', sev('med', 'MEDIUM', 'S3 bucket versioning is not enabled')],
-  [17.2, 'card end', '<div class="in"><div class="sum"><strong>47%</strong><span class="meter"><i id="bar1"></i></span><small>4 violations · 7 satisfied</small></div></div>'],
+  [17.2, 'card end', '<div class="in"><div class="sum"><strong>0%</strong><span class="meter"><i id="bar1"></i></span><small>4 violations · 0 of 8 controls satisfied</small></div></div>'],
 
   [19.1, ...user(TYPED[3])],
   [19.45, 'card top', head('Applying auto-fixes', '3 available')],
   [20.6, 'card', sev('fix', 'FIXED', '<span class="t mono">+ aws_s3_bucket_server_side_encryption_configuration</span>')],
   [21.6, 'card', sev('fix', 'FIXED', '<span class="t mono">+ aws_s3_bucket_versioning</span>')],
   [22.6, 'card', sev('fix', 'FIXED', '<span class="t mono">+ aws_s3_bucket_public_access_block</span>')],
-  [22.95, 'card', '<div class="in"><div class="sum"><strong id="pct2">47%</strong><span class="meter"><i id="bar2"></i></span><small>1 violation · 12 satisfied</small></div></div>'],
+  [22.95, 'card', '<div class="in"><div class="sum"><strong id="pct2">0%</strong><span class="meter"><i id="bar2"></i></span><small>1 violation · 5 of 8 controls satisfied</small></div></div>'],
   [24.5, 'card end', sev('crit', 'REVIEW', '1 left for a human: restrict SSH to specific IP ranges', 'main.tf:6 · aws_security_group.api')],
 
   [27.75, ...user(TYPED[4])],
@@ -517,24 +517,20 @@ jobs:
           sarif_file: results.sarif
 
       - name: Check Compliance Threshold
-        run: |
-          COMPLIANCE=$(jq '.summary.compliancePercentage' scan-results.json)
-          if [ "$COMPLIANCE" -lt 90 ]; then
-            exit 1
-          fi`.split('\n');
+        run: jq -e '(.summary.compliancePercentage // 0) >= 90' scan-results.json`.split('\n');
 const hlJson = l => {
   const m = l.match(/^(\s*)(?:("[^"]*")(:\s*))?(.*)$/), str = m[4].match(/^(".*")(,?)$/);
   return m[1] + (m[2] ? `<span class="at">${esc(m[2])}</span><span class="p">${m[3]}</span>` : '') +
     (str ? `<span class="s">${esc(str[1])}</span><span class="p">${str[2]}</span>` : `<span class="p">${esc(m[4])}</span>`);
 };
-const hlYaml = l => { const m = l.match(/^(\s*-?\s*)([\w-]+)(:)(.*)$/); return m && !/^\s+(node|COMPLIANCE|if|exit|fi)\b/.test(l) ? `${m[1]}<span class="at">${m[2]}</span><span class="p">${m[3]}</span><span class="s">${esc(m[4])}</span>` : esc(l); };
+const hlYaml = l => { const m = l.match(/^(\s*-?\s*)([\w-]+)(:)(.*)$/); return m && !/^\s+node\b/.test(l) ? `${m[1]}<span class="at">${m[2]}</span><span class="p">${m[3]}</span><span class="s">${esc(m[4])}</span>` : esc(l); };
 function buildLines(sel, lines, hl, start, step, endId) {
   $(sel).innerHTML = lines.map((l, i) => `<div class="ln" data-at="${(start + i * step).toFixed(3)}" data-dur="0.14"><span class="g">${i + 1}</span><span class="c">${hl(l)}</span></div>`).join('') + `<div id="${endId}"></div>`;
 }
 buildLines('#evid', EVID, hlJson, 36.2, 0.082, 'jend');
 buildLines('#ci', CI, hlYaml, 43.3, 0.092, 'yend');
 // Lines that light up when the chat mentions them: [view, text on the line, class, time]
-const HITS = [['#evid', '"ref"', 'hit-amber', 39.7], ['#evid', 'auto_fixable', 'hit-green', 39.7], ['#ci', 'pull_request', 'hit-amber', 43.6], ['#ci', 'upload-sarif', 'hit-green', 46.6], ['#ci', 'exit 1', 'hit-green', 46.95]]
+const HITS = [['#evid', '"ref"', 'hit-amber', 39.7], ['#evid', 'auto_fixable', 'hit-green', 39.7], ['#ci', 'pull_request', 'hit-amber', 43.6], ['#ci', 'upload-sarif', 'hit-green', 46.6], ['#ci', 'jq -e', 'hit-green', 46.95]]
   .map(([sel, text, cls, at]) => ({ el: $$(sel + ' .ln').find(l => l.textContent.includes(text)), cls, at }));
 
 /* ── the engineer ───────────────────────────────────────── */
@@ -673,10 +669,10 @@ function render(t) {
     }
   }
   $('#mkpill').style.opacity = seg(t, 7.65, 7.95);
-  $('#bar1').style.width = 47 * out(seg(t, 17.3, 17.9)) + '%';
+  $('#bar1').style.width = '0%';
   const p2 = inOut(seg(t, 23.1, 23.8));
-  $('#bar2').style.width = lerp(47, 80, p2) + '%'; $('#bar2').style.background = p2 > 0.5 ? 'var(--green)' : 'var(--amber)';
-  $('#pct2').textContent = p2 > 0.5 ? '80%' : '47%';
+  $('#bar2').style.width = lerp(0, 63, p2) + '%'; $('#bar2').style.background = p2 > 0.5 ? 'var(--green)' : 'var(--amber)';
+  $('#pct2').textContent = p2 > 0.5 ? '63%' : '0%';
 
   // which view the right pane shows
   VIEWS.forEach((v, i) => {

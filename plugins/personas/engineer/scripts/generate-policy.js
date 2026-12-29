@@ -1,27 +1,46 @@
+#!/usr/bin/env node
+
 import { generatePolicy } from '../src/policy-generator.js';
 import { generateExplicitPolicyDraft } from '../src/explicit-policy-draft.js';
 import fs from 'fs/promises';
 import path from 'path';
 
+const USAGE = [
+  'Usage:',
+  '  node scripts/generate-policy.js "<requirement>" [format]',
+  '  node scripts/generate-policy.js --spec <spec.json>',
+  '',
+  'Examples:',
+  '  node scripts/generate-policy.js "Ensure no S3 buckets are public" rego',
+  '  node scripts/generate-policy.js "All EC2 instances must have encryption enabled" rego',
+  '  node scripts/generate-policy.js --spec spec.json',
+  '',
+  'Supported formats: rego, sentinel, aws-config (template availability varies).',
+  'Outputs are drafts, not enforceable policies; independently review and test them.',
+  '',
+  'Options:',
+  '  --spec <spec.json>   Generate an explicit policy draft from a JSON specification',
+  '  -h, --help           Show this help text'
+].join('\n');
+
 async function main() {
-  const requirement = process.argv[2];
-  const format = process.argv[3] || 'rego';
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(USAGE);
+    return;
+  }
+
+  const requirement = args[0];
+  const format = args[1] || 'rego';
 
   if (!requirement) {
-    console.error('Usage: node scripts/generate-policy.js "<requirement>" [format]');
-    console.error('');
-    console.error('Examples:');
-    console.error('  node scripts/generate-policy.js "Ensure no S3 buckets are public" rego');
-    console.error('  node scripts/generate-policy.js "All EC2 instances must have encryption enabled" rego');
-    console.error('');
-    console.error('Supported formats: rego, sentinel, aws-config (template availability varies).');
-    console.error('Outputs are drafts, not enforceable policies; independently review and test them.');
+    console.error(USAGE);
     process.exit(1);
   }
 
   try {
     const explicit = requirement === '--spec';
-    if (explicit && (!process.argv[3] || process.argv.length !== 4)) {
+    if (explicit && (!args[1] || args.length !== 2)) {
       throw new Error('Usage: generate-policy.js --spec <spec.json>');
     }
     const policy = explicit

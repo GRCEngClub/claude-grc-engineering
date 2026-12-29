@@ -1,6 +1,6 @@
 {
   "name": "ch-fadp",
-  "description": "Swiss Federal Act on Data Protection (nFADP) plugin - data protection compliance with voluntary DSO, risk-based breach notification, and Swiss transfer mechanisms",
+  "description": "Swiss Federal Act on Data Protection (FADP) - Reference plugin with scope determination, an evidence checklist organized by article, and SCF-backed gap assessment",
   "version": "0.2.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
@@ -13,11 +13,11 @@
       "display_name": "Swiss Federal Act on Data Protection (nFADP) (revised 2023)",
       "region": "EMEA",
       "country": "CH",
-      "depth": "stub",
+      "depth": "reference",
       "scf_controls_mapped": 35,
       "framework_controls_mapped": 90,
       "industry": [],
-      "regulator": "Swiss Federal Data Protection and Information Commissioner (FDPIC)"
+      "regulator": "Federal Data Protection and Information Commissioner (FDPIC)"
     }
   }
 }

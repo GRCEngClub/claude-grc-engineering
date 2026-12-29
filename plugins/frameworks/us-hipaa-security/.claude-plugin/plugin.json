@@ -1,6 +1,6 @@
 {
   "name": "us-hipaa-security",
-  "description": "HIPAA Security Rule compliance for ePHI protection with Administrative, Physical, and Technical Safeguards",
+  "description": "HIPAA Security Rule plugin with scope determination, an evidence checklist by safeguard category, and an SCF-backed gap assessment for covered entities and business associates",
   "version": "0.2.0",
   "author": {
     "name": "GRC Engineering Club Contributors"

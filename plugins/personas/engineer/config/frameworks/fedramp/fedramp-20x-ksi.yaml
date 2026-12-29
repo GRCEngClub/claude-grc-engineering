@@ -1,29 +1,25 @@
 # FedRAMP 20x Key Security Indicators (KSIs)
 #
 # Generated from FedRAMP's machine-readable Consolidated Rules for 2026 (CR26),
-# dataset version 2026.11.02.01, last updated 2026-11-02:
+# dataset version CR26.v33, last updated 2026-12-03:
 #   https://github.com/FedRAMP/rules (file fedramp-consolidated-rules.json,
 #   path KSI.<THEME>.indicators.<KSI-ID>)
-# When FedRAMP publishes a new dataset version, update this file from the dataset.
-# Copy the FedRAMP fields from the dataset. Do not paraphrase them.
+# "node tools/build-fedramp-index.mjs" updates the FedRAMP fields from the newest
+# dataset. Do not edit or paraphrase them by hand.
 #
 # Copied from FedRAMP without change:
 #   - theme codes and names, KSI IDs
 #   - title (the KSI name) and description (the KSI statement)
-#   - statements_by_class, where FedRAMP gives a different statement per class
 #   - nist_mapping (the KSI's "controls" array, rewritten from ac-2.13 to AC-2(13))
 #   - updated (the date of the KSI's newest change entry)
 #
 # Derived from FedRAMP data by this toolkit:
-#   - classes, the 20x Certification Class applicability of each KSI:
-#       a: named      the KSI is in the Class A list of rule FRC-CLA-MFR
-#          not_named  it is not in that list
-#       b: required   the KSI applies to Class B and is not marked Optional
-#          optional   its Class B statement begins with "Optional:"
-#       c: required   the KSI applies to Class C
-#     FedRAMP gives KSIs no MUST or SHOULD force. "required" here means only
-#     "applies to this class and is not marked Optional". FedRAMP has not defined
-#     the KSIs for 20x Class D yet, so there is no "d" key.
+#   - classes, how each KSI applies to a 20x Certification Class: "required" where
+#     FedRAMP gives it the force MUST, "optional" where it gives MAY. A Class A
+#     provider addresses the required KSIs and as many optional ones of its own
+#     choice as class_summary.a.choose says (rule FRC-CLA-KSI). FedRAMP has not published 20x Class D yet, so there is
+#     no "d" key.
+#   - class_summary, the number of each
 #   - categories.<CODE>.description (the names of the theme's indicators; the
 #     dataset has no theme descriptions)
 #
@@ -34,8 +30,8 @@
 #     is not verified or validated by running it, and many KSIs have none.
 
 name: FedRAMP 20x Key Security Indicators
-version: "2026.11.02.01"
-last_updated: "2026-11-02"
+version: "CR26.v33"
+last_updated: "2026-12-03"
 description: |
   The Key Security Indicators (KSIs) in FedRAMP's Consolidated Rules for 2026 (CR26):
   10 themes and 46 indicators. Each KSI is a statement of a security capability that a
@@ -45,7 +41,7 @@ description: |
 
 source: https://github.com/FedRAMP/rules
 reference:
-  dataset: https://raw.githubusercontent.com/FedRAMP/rules/2026.11.02.01/fedramp-consolidated-rules.json
+  dataset: https://raw.githubusercontent.com/FedRAMP/rules/CR26.v33/fedramp-consolidated-rules.json
   dataset_path: KSI.<THEME>.indicators.<KSI-ID>
   human_readable: https://www.fedramp.gov/2026/reference/key-security-indicators/
 
@@ -53,15 +49,9 @@ applicable_to:
   - Providers seeking or holding a FedRAMP 20x Certification (Class A, B or C)
 
 class_summary:
-  a:
-    indicators: 7
-    source_rule: FRC-CLA-MFR
-  b:
-    indicators: 46
-    optional: 5
-  c:
-    indicators: 46
-    optional: 0
+  a: { required: 3, optional: 43, choose: 5, source_rule: FRC-CLA-KSI }
+  b: { required: 40, optional: 6 }
+  c: { required: 46, optional: 0 }
 
 cloud_tests_note: >-
   cloud_tests blocks are this toolkit's illustrative checks, not FedRAMP-defined
@@ -135,8 +125,8 @@ controls:
     description: "The effectiveness of relevant cybersecurity education and training is persistently reviewed, including at least general training for all employees, role-specific training for employees in high risk roles, training for development and engineering staff on secure software delivery, and training for staff involved with incident response or disaster recovery."
     category: CED
     nist_mapping: [AT-2, AT-2(2), AT-2(3), AT-3, AT-3(5), AT-4, CM-11, CP-3, CP-3(1), IR-2, IR-2(1), IR-2(2), IR-2(3), IR-9(2), IR-9(4), PL-4, PL-4(1), PS-6, SR-11(1)]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -150,8 +140,8 @@ controls:
     description: "Modifications to the cloud service offering are logged and monitored."
     category: CMT
     nist_mapping: [AU-2, CA-7(4), CM-3, CM-3(1), CM-3(2), CM-3(6), CM-4(2), CM-6, CM-8(3)]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: required, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -183,8 +173,8 @@ controls:
     description: "Changes to machine-based information resources are executed through the redeployment of version controlled resources rather than direct modification wherever reasonable."
     category: CMT
     nist_mapping: [CM-2, CM-3, CM-5, CM-6, CM-7, CM-8(1), SI-3]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-06-24"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -206,8 +196,8 @@ controls:
     description: "The effectiveness of documented change management procedures is persistently reviewed."
     category: CMT
     nist_mapping: [CM-3, CM-3(2), CM-3(4), CM-5, CM-7(1), CM-9]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-06-24"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -219,8 +209,8 @@ controls:
     description: "Persistent testing and validation of changes throughout deployment is automated."
     category: CMT
     nist_mapping: [CM-3, CM-3(2), CM-4(2), CM-6(2), IR-9(4), SI-2]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -234,18 +224,15 @@ controls:
     description: "The functionality and privileges for infrastructure and services are strictly defined."
     category: CNA
     nist_mapping: [CM-2, CM-8(4), CP-10(4), IR-9(4), SI-3]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-CNA-EIS:
     title: "Enforcing Intended State"
     description: "Automated services are used to persistently assess the security of all machine-based information resources and automatically enforce their intended operational state."
     category: CNA
     nist_mapping: [CA-2(1), CM-11, CM-6(2), CP-10(4), IR-9(4), SC-24, SC-7(18), SI-4(22), SI-7, SI-7(1), SI-7(5), SI-7(7)]
-    classes: { a: not_named, b: optional, c: required }
-    statements_by_class:
-      b: "**Optional:** Automated services are used to persistently assess the security of all machine-based information resources and automatically enforce their intended operational state."
-      c: "Automated services are used to persistently assess the security of all machine-based information resources and automatically enforce their intended operational state."
+    classes: { a: optional, b: optional, c: required }
     updated: "2026-10-13"
     cloud_tests:
       aws:
@@ -288,8 +275,8 @@ controls:
     description: "The use and configuration of third-party machine-based information resources is persistently compared against the original provider's best practices and guidance."
     category: CNA
     nist_mapping: [AC-17(3), CM-2, PL-10, SC-7(18)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -303,8 +290,8 @@ controls:
     description: "Machine-based information resources are persistently reviewed to ensure they have a minimal attack surface and that lateral movement is minimized if compromised."
     category: CNA
     nist_mapping: [AC-17(3), AC-18(1), AC-18(3), AC-20(1), CA-9, SC-10, SC-7(18), SC-7(3), SC-7(4), SC-7(5), SC-7(8), SC-8, SI-10, SI-11, SI-16]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -318,8 +305,8 @@ controls:
     description: "Machine-based information resources are persistently reviewed to ensure they are appropriately optimized for high availability and rapid recovery."
     category: CNA
     nist_mapping: [CP-2(5), SC-12(1)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -333,8 +320,8 @@ controls:
     description: "Machine-based information resources are persistently reviewed to ensure they are appropriately configured to limit inbound and outbound network traffic."
     category: CNA
     nist_mapping: [AC-17(3), CA-9, CM-7(1), SC-7(10), SC-7(18), SC-7(20), SC-7(21), SC-7(5), SI-10, SI-4(11), SI-4(18), SI-4(4), SI-8]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: required, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -371,8 +358,8 @@ controls:
     description: "The effectiveness of protection against denial of service attacks and other unwanted activity for machine-based information resources is persistently reviewed."
     category: CNA
     nist_mapping: [IR-4(2), SC-5, SC-7(18), SI-8, SI-8(2)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -394,8 +381,8 @@ controls:
     description: "Logical networking and related capabilities are used and persistently reviewed to enforce traffic flow controls."
     category: CNA
     nist_mapping: [AC-12, AC-17(3), AC-4(21), CA-9, CM-11, SC-10, SC-4, SC-7, SC-7(20), SC-7(21), SC-7(7), SC-8]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -409,8 +396,8 @@ controls:
     description: "The lifecycle and privileges of all accounts, roles, and groups are securely managed using automation."
     category: IAM
     nist_mapping: [AC-2(13), AC-2(2), AC-2(3), AC-6(7), IA-12, IA-12(2), IA-12(3), IA-12(5), IA-4(4), IA-8(4)]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -422,8 +409,8 @@ controls:
     description: "Secure passwordless methods are used for user authentication and authorization when feasible, otherwise strong passwords with phishing-resistant MFA is used."
     category: IAM
     nist_mapping: [AC-2, AC-3, IA-2, IA-2(1), IA-2(2), IA-2(6), IA-2(8), IA-5, IA-5(1), IA-5(2), IA-5(6), IA-5(8), IA-6, IA-8, IA-8(2), IA-8(4), SC-23]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -457,8 +444,8 @@ controls:
     description: "Identity and access management measures are used and persistently reviewed to ensure each user or device can only access the resources they need."
     category: IAM
     nist_mapping: [AC-12, AC-14, AC-17, AC-17(1), AC-17(2), AC-17(3), AC-18(4), AC-2(11), AC-2(5), AC-2(6), AC-2(7), AC-2(9), AC-20, AC-20(1), AC-21, AC-3, AC-4, AC-6, AC-6(3), AC-6(8), AU-12(3), AU-6(7), CM-2(7), CM-5(1), CM-5(5), CM-7(2), CM-9, IA-11, IA-2, IA-3, IA-4, IA-4(4), IA-5(2), IA-5(6), IR-4(6), IR-9(4), PS-2, PS-3, PS-4, PS-5, PS-6, RA-5(5), SC-2, SC-20, SC-21, SC-22, SC-23, SC-3, SC-39, SC-4, SI-3, SI-4(19)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -470,8 +457,8 @@ controls:
     description: "A least-privileged, role and attribute-based, and just-in-time security authorization model is used and persistently reviewed for all user and non-user accounts and services."
     category: IAM
     nist_mapping: [AC-17, AC-17(4), AC-2, AC-2(1), AC-2(11), AC-2(2), AC-2(3), AC-2(4), AC-2(6), AC-2(7), AC-20(1), AC-21, AC-3, AC-4, AC-5, AC-6, AC-6(1), AC-6(10), AC-6(2), AC-6(3), AC-6(5), AC-6(7), AC-6(8), AC-6(9), AC-7, AU-10, AU-12(3), AU-9(4), CA-3(6), CM-5, CM-5(1), CM-5(5), CM-7, CM-7(2), CM-7(5), CM-9, IA-4, IA-4(4), IA-7, IR-4(6), PS-2, PS-3, PS-4, PS-5, PS-6, PS-9, RA-5(5), SC-2, SC-23, SC-3, SC-39]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -510,8 +497,8 @@ controls:
     description: "Appropriately secure authentication methods are used and persistently reviewed for non-user accounts and services."
     category: IAM
     nist_mapping: [AC-2, AC-2(2), AC-2(9), AC-4, AC-6(5), AU-10, IA-2(5), IA-3, IA-5(2), RA-5(5)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -525,8 +512,8 @@ controls:
     description: "Accounts with privileged access are disabled or otherwise secured in response to suspicious activity."
     category: IAM
     nist_mapping: [AC-2, AC-2(1), AC-2(11), AC-2(12), AC-2(13), AC-2(3), AC-7, AU-6(5), CM-5(1), CM-6(2), IR-4(2), IR-4(6), PS-4, PS-8, SI-4, SI-4(1), SI-4(19), SI-4(20), SI-4(22), SI-4(4)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -538,8 +525,8 @@ controls:
     description: "Incident after action reports are generated and lessons learned are persistently incorporated."
     category: INR
     nist_mapping: [IR-3, IR-4, IR-4(1), IR-5(1), IR-8, IR-9(3)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -551,8 +538,8 @@ controls:
     description: "The effectiveness of documented incident response procedures is persistently reviewed."
     category: INR
     nist_mapping: [IR-4, IR-4(1), IR-4(11), IR-6, IR-6(1), IR-6(3), IR-7, IR-7(1), IR-8, IR-8(1), IR-9(3), SI-4(5)]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -566,8 +553,8 @@ controls:
     description: "Past incidents are persistently reviewed for patterns or vulnerabilities that were not previously apparent or identified."
     category: INR
     nist_mapping: [IR-3, IR-4, IR-4(1), IR-4(11), IR-4(4), IR-5, IR-5(1), IR-8, RA-5(8)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -579,10 +566,7 @@ controls:
     description: "A least-privileged, role and attribute-based, and just-in-time access authorization model is used and persistently reviewed for access to log data based on organizationally defined data sensitivity."
     category: MLA
     nist_mapping: [AU-12(3), AU-6(7), SI-11]
-    classes: { a: not_named, b: optional, c: required }
-    statements_by_class:
-      b: "**Optional:** A least-privileged, role and attribute-based, and just-in-time access authorization model is used and persistently reviewed for access to log data based on organizationally defined data sensitivity."
-      c: "A least-privileged, role and attribute-based, and just-in-time access authorization model is used and persistently reviewed for access to log data based on organizationally defined data sensitivity."
+    classes: { a: optional, b: optional, c: required }
     updated: "2026-10-13"
     cloud_tests:
       aws:
@@ -595,8 +579,8 @@ controls:
     description: "The configuration of machine-based information resources, especially infrastructure as code, is persistently evaluated and tested."
     category: MLA
     nist_mapping: [AC-19, CA-7, CM-2, CM-6, CM-6(1), RA-3, SI-7(7)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: optional, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -608,8 +592,8 @@ controls:
     description: "A list of information resources and event types that will be logged, monitored, and audited is maintained and persistently reviewed to ensure these activities occur."
     category: MLA
     nist_mapping: [AC-17(1), AC-2(4), AC-20(1), AC-6(9), AU-10, AU-12, AU-2, AU-7, AU-7(1), CM-5(1), IR-9(4), SI-4(19), SI-4(20), SI-4(4), SI-4(5), SI-7(7)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -623,8 +607,8 @@ controls:
     description: "A Security Information and Event Management (SIEM) or similar system(s) is used and persistently reviewed for centralized, tamper-resistant logging of events, activities, and changes."
     category: MLA
     nist_mapping: [AC-17(1), AC-20(1), AU-11, AU-12(1), AU-2, AU-3, AU-3(1), AU-4, AU-5, AU-5(1), AU-6(1), AU-6(3), AU-6(4), AU-6(5), AU-7, AU-7(1), AU-8, AU-9, IR-4(1), SI-4(16), SI-4(2), SI-4(4)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -661,8 +645,8 @@ controls:
     description: "Logs are persistently reviewed and audited."
     category: MLA
     nist_mapping: [AC-2(4), AC-6(9), AU-2, AU-6, AU-6(1), AU-7, RA-5(8), SI-4, SI-4(19), SI-4(4)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -674,8 +658,8 @@ controls:
     description: "Authoritative sources are used to automatically generate real-time inventories of all information resources when needed."
     category: PIY
     nist_mapping: [CM-12, CM-12(1), CM-2(2), CM-7(5), CM-8, CM-8(1), CM-8(2), CM-8(4), CP-2(8)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
     cloud_tests:
       aws:
         commands:
@@ -709,114 +693,111 @@ controls:
     description: "Executive support for achieving the provider's security goals is persistently reviewed and demonstrated."
     category: PIY
     nist_mapping: []
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-06-24"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-PIY-RIS:
     title: "Reviewing Investments in Security"
     description: "The effectiveness of the provider's investments in achieving security goals is persistently reviewed."
     category: PIY
     nist_mapping: [AC-5, CA-2, CA-2(2), CP-2(1), CP-4(1), IR-3(2), IR-4(11), PM-3, SA-2, SA-3, SR-2(1)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-PIY-RSD:
     title: "Reviewing Security in the SDLC"
     description: "The effectiveness of building security and privacy considerations into the Software Development Lifecycle and aligning with CISA Secure By Design principles is persistently reviewed."
     category: PIY
     nist_mapping: [AC-5, AU-3(3), CM-3(4), IA-5(7), PL-8, PM-7, RA-9, SA-3, SA-8, SC-18, SC-4, SI-10, SI-11, SI-16]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-PIY-RVD:
     title: "Reviewing Vulnerability Disclosures"
     description: "The effectiveness of the provider's vulnerability disclosure program is persistently reviewed."
     category: PIY
     nist_mapping: [RA-5(11)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-06-24"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-RPL-ABO:
     title: "Aligning Backups with Objectives"
     description: "The alignment of machine-based information resource backups with defined recovery objectives is persistently reviewed."
     category: RPL
     nist_mapping: [CM-2(3), CP-6, CP-9, CP-10, CP-10(2)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-RPL-ARP:
     title: "Aligning Recovery Plan"
     description: "The alignment of recovery plans with defined recovery objectives is persistently reviewed."
     category: RPL
     nist_mapping: [CP-2, CP-2(1), CP-2(3), CP-4(1), CP-6, CP-6(1), CP-6(3), CP-7, CP-7(1), CP-7(2), CP-7(3), CP-8, CP-8(1), CP-8(2), CP-10, CP-10(2)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-06-24"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-RPL-RRO:
     title: "Reviewing Recovery Objectives"
     description: "The desired Recovery Time Objectives (RTO) and Recovery Point Objectives (RPO) are defined and persistently reviewed for alignment with the provider's business needs and capabilities."
     category: RPL
     nist_mapping: [CP-2(3), CP-10]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-06-24"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-RPL-TRC:
     title: "Testing Recovery Capabilities"
     description: "The capability to recover from incidents and contingencies aligned with defined recovery objectives is persistently tested."
     category: RPL
     nist_mapping: [CP-10, CP-2(1), CP-2(3), CP-4, CP-4(1), CP-6, CP-6(1), CP-9(1), IR-3, IR-3(2), IR-9(3), SC-12(1)]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SCR-MIT:
     title: "Mitigating Supply Chain Risk"
     description: "Potential supply chain risks are persistently identified, reviewed, and mitigated."
     category: SCR
     nist_mapping: [AC-19, AC-20, CA-7(4), RA-3, RA-3(1), SA-10, SA-11, SA-11(1), SA-11(2), SA-15, SA-15(3), SA-16, SA-17, SA-21, SA-22, SA-4, SA-4(1), SA-4(2), SA-4(5), SA-4(9), SA-9, SA-9(1), SA-9(2), SA-9(5), SC-18, SI-7(1), SI-7(15), SR-2, SR-3, SR-5, SR-6]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-31"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SCR-MON:
     title: "Monitoring Supply Chain Risk"
     description: "Third party software information resources are automatically monitored for upstream vulnerabilities using mechanisms that may include contractual notification requirements or active monitoring services."
     category: SCR
     nist_mapping: [AC-19, AC-20, CA-2(3), CA-3, IR-6(3), PS-7, RA-3, RA-5, SA-9, SI-5, SR-3, SR-5, SR-6, SR-8]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SVC-ACM:
     title: "Automating Configuration Management"
     description: "The configuration of machine-based information resources is managed using automation and persistently reviewed for drift."
     category: SVC
     nist_mapping: [AC-2(4), AC-6(8), CM-2, CM-2(2), CM-2(3), CM-6, CM-7(1), PL-10, PL-9, SA-5, SC-45, SC-45(1), SC-7(18), SI-5, SR-10]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SVC-ASM:
     title: "Automating Secret Management"
     description: "Management, protection, and regular rotation of digital keys, certificates, and other secrets is automated and persistently reviewed."
     category: SVC
     nist_mapping: [AC-17(2), IA-5(2), IA-5(6), SC-12, SC-12(1), SC-17]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SVC-EIS:
     title: "Evaluating and Improving Security"
     description: "Information resources are persistently evaluated for opportunities to improve security and those improvements are persistently made."
     category: SVC
     nist_mapping: [CA-7(4), CM-12(1), CM-5(5), CM-7(1), IR-9(4), PL-8, RA-3, SC-39, SC-7, SI-2(2), SI-4, SR-10]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SVC-PRR:
     title: "Preventing Residual Risk"
     description: "Plans, procedures, and the state of information resources are persistently reviewed after making changes to limit and remove unwanted residual elements that would likely negatively affect the confidentiality, integrity, or availability of federal customer data."
     category: SVC
     nist_mapping: [AC-19, IR-9(4), SC-12(1), SC-4, SC-7(18)]
-    classes: { a: not_named, b: optional, c: required }
-    statements_by_class:
-      b: "**Optional:** Plans, procedures, and the state of information resources are persistently reviewed after making changes to limit and remove unwanted residual elements that would likely negatively affect the confidentiality, integrity, or availability of federal customer data."
-      c: "Plans, procedures, and the state of information resources are persistently reviewed after making changes to limit and remove unwanted residual elements that would likely negatively affect the confidentiality, integrity, or availability of federal customer data."
+    classes: { a: optional, b: optional, c: required }
     updated: "2026-10-13"
 
   KSI-SVC-RUD:
@@ -824,10 +805,7 @@ controls:
     description: "Unwanted federal customer data is removed promptly when requested by an agency in alignment with customer agreements, including from backups if appropriate; this typically applies when a customer spills information or when a customer seeks to remove information from a service due to a change in usage."
     category: SVC
     nist_mapping: [IR-9, SI-12(3), SI-18(4), SI-8, SI-8(2)]
-    classes: { a: not_named, b: optional, c: required }
-    statements_by_class:
-      b: "**Optional:** Unwanted federal customer data is removed promptly when requested by an agency in alignment with customer agreements, including from backups if appropriate; this typically applies when a customer spills information or when a customer seeks to remove information from a service due to a change in usage."
-      c: "Unwanted federal customer data is removed promptly when requested by an agency in alignment with customer agreements, including from backups if appropriate; this typically applies when a customer spills information or when a customer seeks to remove information from a service due to a change in usage."
+    classes: { a: optional, b: optional, c: required }
     updated: "2026-10-13"
 
   KSI-SVC-SIN:
@@ -835,18 +813,15 @@ controls:
     description: "Information is encrypted or otherwise secured from unwanted access or modification."
     category: SVC
     nist_mapping: [AC-11, AC-11(1), AC-17(2), AC-19(5), AC-21, CP-9(8), IR-9(4), SC-13, SC-20, SC-21, SC-22, SC-23, SC-28, SC-28(1), SC-4, SC-7(18), SC-8, SC-8(1), SI-4(18)]
-    classes: { a: named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: required, b: required, c: required }
+    updated: "2026-12-01"
 
   KSI-SVC-VCM:
     title: "Validating Communications"
     description: "The authenticity and integrity of communications between machine-based information resources is persistently validated using automation."
     category: SVC
     nist_mapping: [AC-10, AC-17(4), AC-18, AC-19, SC-23, SI-4(22), SI-7(1)]
-    classes: { a: not_named, b: optional, c: required }
-    statements_by_class:
-      b: "**Optional:** The authenticity and integrity of communications between machine-based information resources is persistently validated using automation."
-      c: "The authenticity and integrity of communications between machine-based information resources is persistently validated using automation."
+    classes: { a: optional, b: optional, c: required }
     updated: "2026-10-13"
 
   KSI-SVC-VRI:
@@ -854,5 +829,5 @@ controls:
     description: "Use cryptographic methods to validate the integrity of machine-based information resources."
     category: SVC
     nist_mapping: [AC-17(4), AC-18, AC-19, AU-9(3), CM-14, CM-2(2), CM-8(3), SC-13, SC-23, SI-7, SI-7(1), SI-7(15), SR-10, SR-11]
-    classes: { a: not_named, b: required, c: required }
-    updated: "2026-10-13"
+    classes: { a: optional, b: required, c: required }
+    updated: "2026-12-01"

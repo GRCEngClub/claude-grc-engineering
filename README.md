@@ -5,10 +5,7 @@
 [![OSV-Scanner](https://github.com/GRCEngClub/claude-grc-engineering/actions/workflows/osv-scanner.yml/badge.svg)](https://github.com/GRCEngClub/claude-grc-engineering/actions/workflows/osv-scanner.yml)
 [![Greptile: The War on Bugs](https://www.greptile.com/badge.svg)](https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source)
 
-
 https://github.com/user-attachments/assets/94e39f64-d043-42fd-b1bb-fc557ffa4ed5
-
-
 
 Open-source GRC engineering toolkit for Claude.
 
@@ -60,7 +57,7 @@ Full walkthrough: [docs/QUICKSTART.md](docs/QUICKSTART.md). For Claude Desktop o
 | Goal | Command |
 |---|---|
 | Run a gap assessment against one or more frameworks | `/engineer:gap-assessment` |
-| Scan Terraform, CloudFormation, or Kubernetes for compliance issues | `/engineer:scan-iac` |
+| Scan Terraform or Kubernetes files for compliance issues | `/engineer:scan-iac` |
 | Run available control checks (results may be indeterminate) | `/engineer:test-control` |
 | Generate remediation code, scripts, or policy | `/engineer:generate-implementation`, `/engineer:generate-policy` |
 | Map one control across frameworks | `/engineer:map-controls-unified` |

@@ -26,6 +26,10 @@ const EXIT = { OK: 0, USAGE: 2, AUTH: 2, RATE_LIMITED: 3, PARTIAL: 4, NOT_CONFIG
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   let config;
@@ -73,9 +77,11 @@ async function main(argv) {
 
   const counters = { pass: 0, fail: 0, inconclusive: 0, not_applicable: 0, skipped: 0 };
   const sev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  const failingSev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const d of findings) for (const e of d.evaluations) {
     counters[e.status] = (counters[e.status] || 0) + 1;
     if (e.severity) sev[e.severity] = (sev[e.severity] || 0) + 1;
+    if (e.status === 'fail' && e.severity) failingSev[e.severity] = (failingSev[e.severity] || 0) + 1;
   }
 
   const manifest = {
@@ -85,12 +91,12 @@ async function main(argv) {
     project_id: project, services,
     resources: findings.length,
     evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0),
-    counters, severities: sev, errors: errors.length
+    counters, severities: sev, failing_severities: failingSev, errors: errors.length
   };
   if (secretEvidencePath) manifest.secret_manager_evidence_path = secretEvidencePath;
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${sev.critical || 0} critical, ${sev.high || 0} high, ${sev.medium || 0} medium).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSev.critical || 0} critical, ${failingSev.high || 0} high, ${failingSev.medium || 0} medium).`;
   if (args.output === 'json') process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   else if (args.output !== 'silent') {
     process.stdout.write(summary + '\n');
@@ -410,10 +416,26 @@ async function gcloud(args, opts = {}) {
   }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan GCP IAM, Cloud Storage, Logging, KMS, and Compute compliance posture and emit v1 findings.
+
+Options:
+  --project=<id>    Override configured GCP project ID
+  --services=<csv>  Subset of iam,storage,logging,kms,compute,secret-manager
+  --output=<fmt>    summary (default) | json | silent
+  --refresh         Ignore cache and re-query GCP
+  --quiet           Suppress stderr progress logs
+  -h, --help        Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const out = { project: '', services: [], output: 'summary', quiet: false };
+  const out = { project: '', services: [], output: 'summary', quiet: false, help: false };
   let servicesSeen = false;
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {

@@ -1,0 +1,64 @@
+name: Update FedRAMP rules
+
+# FedRAMP publishes a rules release about monthly.
+on:
+  schedule:
+    - cron: '0 5 * * SUN'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fedramp-rules-update
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    name: Refresh the bundled FedRAMP data
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Refresh from FedRAMP's published dataset
+        run: node tools/build-fedramp-index.mjs
+      - name: Look for a pull request with this release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./plugins/frameworks/fedramp-20x/data/cr26-index.json').version")
+          [[ "$version" =~ ^[A-Za-z0-9.]+$ ]]
+          existing=$(gh pr list --head "bot/fedramp-rules-$version" --state all --json url,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not))[0].url // ""')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "existing=$existing" >> "$GITHUB_OUTPUT"
+          if [ -n "$existing" ]; then echo "::notice::$version already has a pull request, open or closed: $existing"; fi
+      # The next step replaces its branch, and reviewers add commits to it. So each release
+      # gets its own branch, and one with a pull request is left alone. A branch without
+      # one is left over from a failed run and can be replaced.
+      - name: Open PR if changed
+        if: steps.release.outputs.existing == ''
+        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
+        with:
+          commit-message: 'feat(fedramp-20x): move to FedRAMP rules release ${{ steps.release.outputs.version }}'
+          title: 'feat(fedramp-20x): move to FedRAMP rules release ${{ steps.release.outputs.version }}'
+          body: |
+            FedRAMP published a new release of its Consolidated Rules. This refreshes the index `fedramp-20x` bundles and the FedRAMP fields in the `engineer` plugin.
+
+            Before merging:
+
+            - Choose **Approve workflows to run**. GitHub holds the checks of a pull request that a workflow opened or updated until someone approves them.
+            - Read [FedRAMP's changelog](https://www.fedramp.gov/2026/changelog/) and check the `fedramp-20x` skills against it.
+            - Run `npm run test:unit`. It fails when a skill states a count or release that no longer matches the data.
+            - Add a `CHANGELOG.md` entry.
+            - Plan the release. Installed plugins keep the old rules until the version changes (`npm run bump-version <x.y.z>`).
+
+            You can push commits to this branch. The workflow does not touch it again. A later release gets a pull request of its own.
+          branch: bot/fedramp-rules-${{ steps.release.outputs.version }}
+          delete-branch: true

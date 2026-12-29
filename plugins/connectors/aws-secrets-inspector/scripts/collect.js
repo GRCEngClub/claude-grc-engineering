@@ -32,6 +32,10 @@ const EXIT = {
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   if (args.retrieve) {
@@ -78,9 +82,11 @@ async function main(argv) {
 
   const counters = { pass: 0, fail: 0, inconclusive: 0, not_applicable: 0, skipped: 0 };
   const sev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  const failingSev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
   for (const d of findings) for (const e of d.evaluations) {
     counters[e.status] = (counters[e.status] || 0) + 1;
     if (e.severity) sev[e.severity] = (sev[e.severity] || 0) + 1;
+    if (e.status === 'fail' && e.severity) failingSev[e.severity] = (failingSev[e.severity] || 0) + 1;
   }
 
   const manifest = {
@@ -94,12 +100,13 @@ async function main(argv) {
     evaluations: findings.reduce((n, d) => n + d.evaluations.length, 0),
     counters,
     severities: sev,
+    failing_severities: failingSev,
     errors: errors.length
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n', { flag: 'a', mode: 0o600 });
   await fs.chmod(RUNS_LOG, 0o600);
 
-  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${sev.critical || 0} critical, ${sev.high || 0} high, ${sev.medium || 0} medium).`;
+  const summary = `${SOURCE}: ${findings.length} resources, ${manifest.evaluations} evaluations, ${counters.fail || 0} failing (${failingSev.critical || 0} critical, ${failingSev.high || 0} high, ${failingSev.medium || 0} medium).`;
   if (args.output === 'json') {
     process.stdout.write(JSON.stringify({ run_id: runId, cache_path: cachePath, summary: manifest, errors }, null, 2) + '\n');
   } else if (args.output !== 'silent') {
@@ -519,6 +526,26 @@ async function aws(env, args) {
   }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan AWS Secrets Manager compliance posture or retrieve a single secret value.
+
+Options:
+  --regions=<csv>        Comma-separated AWS regions to scan
+  --region=<region>      Single AWS region for --retrieve
+  --profile=<name>       Override configured AWS profile
+  --output=<fmt>         summary (default) | json | silent
+  --refresh              Ignore cache and re-query AWS
+  --quiet                Suppress stderr progress logs
+  --retrieve=<name>      Retrieve a single secret value instead of scanning
+  --version-stage=<stg>  Secret version stage for --retrieve (default: AWSCURRENT)
+  --version-id=<uuid>    Explicit secret version ID for --retrieve
+  --write-to=<path>      Write retrieved secret to a 0600 file under secrets dir
+  -h, --help             Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
   const out = {
     regions: [],
@@ -530,9 +557,11 @@ function parseArgs(argv) {
     retrieve: '',
     versionStage: '',
     versionId: '',
-    writeTo: ''
+    writeTo: '',
+    help: false
   };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {
