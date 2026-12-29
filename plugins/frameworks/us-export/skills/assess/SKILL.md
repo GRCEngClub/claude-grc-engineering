@@ -5,7 +5,7 @@ description: Unified ITAR and EAR compliance assessment
 
 # US Export Controls Assessment
 
-> **Engineering guidance only. Not legal advice.** DDTC (ITAR) and BIS (EAR) are the authorities; the toolkit is not. Read alongside this: [22 CFR 120.54](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120), [22 CFR 122.5](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-122), [15 CFR 734.6](https://www.ecfr.gov/current/title-15/section-734.6), [15 CFR 746.8](https://www.ecfr.gov/current/title-15/section-746.8), and the [BIS country guidance](https://www.bis.doc.gov/index.php/policy-guidance/country-guidance). Work with counsel before adopting any posture.
+> **Engineering guidance only. Not legal advice.** DDTC (ITAR) and BIS (EAR) are the authorities; the toolkit is not. Read alongside this: [22 CFR 120.54](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120), [22 CFR 122.5](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-122), [15 CFR 734.6](https://www.ecfr.gov/current/title-15/section-734.6), [15 CFR 746.8](https://www.ecfr.gov/current/title-15/section-746.8), and the [BIS country guidance](https://www.bis.gov/licensing/country-guidance). Work with counsel before adopting any posture.
 
 Evaluates readiness for US export controls compliance across both ITAR (defense articles) and EAR (dual-use commercial) frameworks.
 

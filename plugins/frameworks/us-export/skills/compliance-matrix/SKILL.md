@@ -5,7 +5,7 @@ description: ITAR vs EAR compliance requirements crosswalk
 
 # ITAR vs EAR Compliance Matrix
 
-> **Engineering guidance only. Not legal advice.** The matrix below is a simplified planning aid; DDTC and BIS make the actual determinations. The country lists, retention requirements, and residency postures shown here are starting points to discuss with export-control counsel. Sanctions rules in particular shift fast; verify against the [BIS country guidance](https://www.bis.doc.gov/index.php/policy-guidance/country-guidance) before acting on the country-list rows.
+> **Engineering guidance only. Not legal advice.** The matrix below is a simplified planning aid; DDTC and BIS make the actual determinations. The country lists, retention requirements, and residency postures shown here are starting points to discuss with export-control counsel. Sanctions rules in particular shift fast; verify against the [BIS country guidance](https://www.bis.gov/licensing/country-guidance) before acting on the country-list rows.
 
 Side-by-side comparison of ITAR and EAR requirements to understand overlaps, differences, and compliance strategies.
 

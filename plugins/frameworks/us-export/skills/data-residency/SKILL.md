@@ -5,7 +5,7 @@ description: Verify data residency requirements for ITAR and EAR
 
 # Data Residency Verification
 
-> **Engineering guidance only. Not legal advice.** ITAR and EAR residency postures vary by USML category, ECCN, deployment model, encryption posture, and CSP attestations. The defaults below are starting points, not compliance positions. The country lists here can lag the live BIS sanctions text; verify against the [BIS country guidance](https://www.bis.doc.gov/index.php/policy-guidance/country-guidance) and 22 CFR 120.54 (the ITAR encrypted-technical-data carve-out) before acting.
+> **Engineering guidance only. Not legal advice.** ITAR and EAR residency postures vary by USML category, ECCN, deployment model, encryption posture, and CSP attestations. The defaults below are starting points, not compliance positions. The country lists here can lag the live BIS sanctions text; verify against the [BIS country guidance](https://www.bis.gov/licensing/country-guidance) and 22 CFR 120.54 (the ITAR encrypted-technical-data carve-out) before acting.
 
 Verifies data residency posture for ITAR (US-located by default) and EAR (BIS-driven sanctions and licensing).
 
@@ -118,7 +118,7 @@ EAR doesn't impose a uniform "store data in US-only regions" rule, but it also i
 
 ### Sanctions Snapshot (Verify Before Acting)
 
-The list below is a snapshot, not a substitute for the current BIS country guidance. Sanctions move quickly. Before deploying access controls, check the [BIS country guidance page](https://www.bis.doc.gov/index.php/policy-guidance/country-guidance) and the most recent Federal Register entries.
+The list below is a snapshot, not a substitute for the current BIS country guidance. Sanctions move quickly. Before deploying access controls, check the [BIS country guidance page](https://www.bis.gov/licensing/country-guidance) and the most recent Federal Register entries.
 
 **Comprehensive embargoes** (broad export restrictions, [15 CFR 746](https://www.ecfr.gov/current/title-15/part-746)):
 
