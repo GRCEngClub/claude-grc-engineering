@@ -105,10 +105,8 @@ resource_graph() {
 # Print the tags of the first COUNT objects in a bucket.
 object_tags() {
   local key tags
-  aws s3api list-objects-v2 --bucket "$1" --max-items "$2" --query 'Contents[].[Key]' --output text |
+  aws s3api list-objects-v2 --bucket "$1" --max-items "$2" --query 'Contents[].Key' --output json | jq -r '.[]?' |
     while IFS= read -r key; do
-      # The AWS CLI prints None when the bucket is empty, and after a list it cut short.
-      [ "$key" != None ] || continue
       tags=$(aws s3api get-object-tagging --bucket "$1" --key "$key" --query 'TagSet[].[Key,Value]' --output text) || continue
       if [ -n "$tags" ]; then
         printf '%s\n' "$tags" | prefix "$key"

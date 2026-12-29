@@ -113,6 +113,8 @@ test('a list with more pages is incomplete, unless the report says where the com
   const some = await collect(t, [{ cmd: 'aws license-manager list-licenses --max-results 5', description: 'List licenses' }], routes);
   assert.equal(some.code, 0);
   assert.match(some.stdout, />> List licenses\n {3}Result limit: 5\. There can be more\.\n/);
+  const newest = await buildEvidenceScript({ title: 'Test', provider: 'gcp', controls: [{ id: 'XX-1', commands: [{ cmd: 'gcloud artifacts docker images list us-docker.pkg.dev/p/r --show-occurrences-from=20', description: 'List images' }] }] });
+  assert.match(newest.script, /^run_check 'List images' '20' /m);
 });
 
 test('graph_list reads every page of a Microsoft Graph list', async t => {
@@ -159,13 +161,13 @@ test('resource_graph reads every page of a query on this subscription', async t 
 test('object_tags prints the tags of the objects, not of the bucket', async t => {
   const { sandbox, code, stdout } = await collect(t, [{ cmd: 'object_tags "$BUCKET" 5', for_each: 'bucket', description: 'Check tags' }], [
     BUCKETS,
-    { args: ['list-objects-v2', '--bucket', 'logs', '--max-items', '5'], stdout: 'None\n' },
-    { args: ['list-objects-v2', '--bucket', 'data', '--max-items', '5'], stdout: 'my plan.pdf\nnotes.txt\nNone\n' },
+    { args: ['list-objects-v2', '--bucket', 'logs', '--max-items', '5'], json: null },
+    { args: ['list-objects-v2', '--bucket', 'data', '--max-items', '5'], json: ['my plan.pdf', 'None'] },
     { args: ['get-object-tagging', '--bucket', 'data', '--key', 'my plan.pdf'], stdout: 'ECCN\t9E001\nOwner\tana\n' },
-    { args: ['get-object-tagging', '--bucket', 'data', '--key', 'notes.txt'], stdout: '' },
+    { args: ['get-object-tagging', '--bucket', 'data', '--key', 'None'], stdout: '' },
   ]);
   assert.equal(code, 0);
-  assert.match(stdout, />> Check tags\n {3}Result limit: 5\. There can be more\.\n-- BUCKET: logs\nNONE FOUND: [^\n]*\n-- BUCKET: data\nmy plan\.pdf\tECCN\t9E001\nmy plan\.pdf\tOwner\tana\nnotes\.txt\tNO TAGS\n/);
+  assert.match(stdout, />> Check tags\n {3}Result limit: 5\. There can be more\.\n-- BUCKET: logs\nNONE FOUND: [^\n]*\n-- BUCKET: data\nmy plan\.pdf\tECCN\t9E001\nmy plan\.pdf\tOwner\tana\nNone\tNO TAGS\n/);
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
 

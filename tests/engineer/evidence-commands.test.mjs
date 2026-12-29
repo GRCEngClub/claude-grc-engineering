@@ -132,7 +132,9 @@ test('no command has one of these known mistakes', () => {
     [/\baz [^|\n]*(port|Port)\w*\s*[!=]=\s*`\d+`/, 'Azure returns ports as text'],
     [/\bauth can-i\b(?![^|\n]*--namespace=)[^|\n]*serviceaccount:\$/, 'checks the namespace of the current context'],
     [/\bkms keys describe\b[^|\n]*primary\./, 'asymmetric keys have no primary version'],
-    [/--show-occurrences\b(?![^|\n]*--occurrence-filter)/, 'leaves vulnerabilities out by default'],
+    [/--show-occurrences\b(?!-from)(?![^|\n]*--occurrence-filter)/, 'leaves vulnerabilities out by default'],
+    [/--show-occurrences\b(?!-from)(?![^|\n]*--show-occurrences-from=)/, 'covers only the ten newest images by default'],
+    [/\bartifacts docker images list\b(?=[^|\n]*--sort-by)(?=[^|\n]*--limit)/, 'takes the limit before it sorts'],
   ].filter(([pattern]) => pattern.test(text)).map(([, problem]) => `${where}: ${problem}`)));
 });
 

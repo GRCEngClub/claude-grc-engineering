@@ -827,9 +827,9 @@ controls:
           - cmd: aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=PutEventSelectors --query 'Events[].{Time:EventTime,User:Username}'
             description: "List who changed the event selectors in the last 90 days"
             pass_criteria: "Only authorized users changed the selectors"
-          - cmd: aws iam simulate-principal-policy --policy-source-arn "$USER_ARN" --action-names cloudtrail:PutEventSelectors --query 'EvaluationResults[].{Action:EvalActionName,Decision:EvalDecision}'
+          - cmd: aws iam simulate-principal-policy --policy-source-arn "$USER_ARN" --action-names cloudtrail:PutEventSelectors --query 'EvaluationResults[].{Action:EvalActionName,Resource:EvalResourceName,Decision:EvalDecision}'
             for_each: iam_user
-            description: "Check who can modify CloudTrail selectors"
+            description: "Check who can modify the selectors of every CloudTrail trail (a permission for one trail only shows as implicitDeny)"
             pass_criteria: "Only authorized users have permission"
       azure:
         commands:

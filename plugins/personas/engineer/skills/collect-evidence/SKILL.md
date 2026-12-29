@@ -57,6 +57,7 @@ The script exits with status 1 when any check is incomplete, and with 2 when it 
 - **Scope.** A run covers one AWS account and Region, one Azure subscription, one Google Cloud project or one Kubernetes context. The top of the report names it. Run the script again for each other one in scope.
 - **Microsoft Entra ID.** Some Azure checks call Microsoft Graph through `az rest`, and the usual `az login` token does not have every permission they need. Depending on the check that is `Policy.Read.All`, `AuditLog.Read.All`, `AttackSimulation.Read.All`, `Agreement.Read.All`, `EntitlementManagement.Read.All` or `IdentityProvider.Read.All`. Such a check is `INCOMPLETE` until you sign in with an application that has the permission.
 - **Result limit.** Checks of findings, events and object tags show only the first few results. Those say `Result limit` with the number, so do not read them as a complete list.
+- **Confidential.** The report holds names, policies and network rules of the environment. Keep it where you keep other audit evidence, not in a public repository.
 - **Controls without commands.** The script for a control list names the controls it has no commands for. Collect that evidence another way.
 - The commands are this toolkit's starting points. FedRAMP and the other frameworks do not prescribe them.
 

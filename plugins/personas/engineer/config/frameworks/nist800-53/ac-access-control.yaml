@@ -105,9 +105,9 @@ controls:
         commands:
           - cmd: "aws iam get-account-authorization-details --filter User"
             description: "Get detailed authorization for all users"
-          - cmd: aws iam simulate-principal-policy --policy-source-arn "$USER_ARN" --action-names iam:CreateUser s3:PutBucketPolicy cloudtrail:StopLogging --query 'EvaluationResults[].{Action:EvalActionName,Decision:EvalDecision}'
+          - cmd: aws iam simulate-principal-policy --policy-source-arn "$USER_ARN" --action-names iam:CreateUser s3:PutBucketPolicy cloudtrail:StopLogging --query 'EvaluationResults[].{Action:EvalActionName,Resource:EvalResourceName,Decision:EvalDecision}'
             for_each: iam_user
-            description: "Test whether each IAM user can take three sensitive actions"
+            description: "Test whether each IAM user can take three sensitive actions on every resource (a permission for one resource only shows as implicitDeny)"
           - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
             for_each: iam_user
             description: "List policies attached to specific user"

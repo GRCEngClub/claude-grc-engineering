@@ -195,7 +195,7 @@ controls:
             pass_criteria: "Container scanning is configured"
       gcp:
         commands:
-          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --limit=20 --format=json
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --show-occurrences-from=20 --format=json
             for_each: artifact_repository
             description: "Check image vulnerabilities"
             pass_criteria: "Images are scanned"
@@ -228,7 +228,7 @@ controls:
             pass_criteria: "Assessments are current"
       gcp:
         commands:
-          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --sort-by='~UPDATE_TIME' --limit=20
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --sort-by='~UPDATE_TIME'
             for_each: artifact_repository
             description: "List image tags for scanning"
             pass_criteria: "New images are scanned"

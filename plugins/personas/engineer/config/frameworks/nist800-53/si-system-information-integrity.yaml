@@ -22,7 +22,7 @@ controls:
             pass_criteria: "Security assessments are configured"
       gcp:
         commands:
-          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --limit=20 --format=json
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --show-occurrences-from=20 --format=json
             for_each: artifact_repository
             description: "List image vulnerabilities"
             pass_criteria: "Vulnerability scanning is enabled"
@@ -76,7 +76,7 @@ controls:
           - cmd: gcloud compute instances os-inventory list-instances
             description: "List OS inventory instances"
             pass_criteria: "OS inventory tracks software"
-          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"'
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --show-occurrences-from=unlimited
             for_each: artifact_repository
             description: "List container vulnerabilities"
             pass_criteria: "Container vulnerabilities are scanned"
