@@ -29,7 +29,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 |---|---|---|
 | IAC-06 | An enabled Conditional Access policy requires MFA for all users and all apps | high if no policy is enabled and security defaults are off |
 
-Enabled policies that ask for MFA only for some users, apps, locations or risk levels make IAC-06 `inconclusive`: together they may cover every sign-in, which the connector cannot tell. The same goes for security defaults, which ask administrators for MFA at every sign-in but other users only when Microsoft sees a risk.
+Enabled policies that ask for MFA only for some users, apps, locations or risk levels make IAC-06 `inconclusive`: together they may cover every sign-in, which the connector cannot tell. A policy for all users and apps with exclusions is `inconclusive` too, because the connector cannot tell an emergency access account from any other. The same goes for security defaults, which ask administrators for MFA at every sign-in but other users only when Microsoft sees a risk.
 
 **Storage accounts**:
 

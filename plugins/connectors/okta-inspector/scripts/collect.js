@@ -39,6 +39,8 @@ async function main(argv) {
   const inactiveThreshold = args.inactiveThresholdDays ?? config.defaults?.inactive_threshold_days ?? 90;
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const runId = makeRunId();
   const startedAt = Date.now();
   log(`domain=${domain} services=${services.join(',')}`);

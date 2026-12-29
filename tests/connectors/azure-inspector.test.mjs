@@ -95,6 +95,7 @@ for (const [name, narrower] of [
   ['covers one app', policy({}, { applications: { includeApplications: ['app-1'] } })],
   ['applies to risky sign-ins only', policy({}, { signInRiskLevels: ['high'] })],
   ['skips trusted locations', policy({}, { locations: { includeLocations: ['All'], excludeLocations: ['AllTrusted'] } })],
+  ['picks apps by a filter', policy({}, { applications: { includeApplications: ['All'], applicationFilter: { mode: 'include', rule: 'x' } } })],
   ['accepts a compliant device instead of MFA', policy({ grantControls: { operator: 'OR', builtInControls: ['mfa', 'compliantDevice'] } })],
 ]) {
   test(`a Conditional Access policy that ${name} is not proof of MFA`, async t => {
@@ -110,16 +111,33 @@ test('security defaults instead of Conditional Access need a look, not a fail', 
   assert.match(found.message, /Security defaults are on/);
 });
 
-test('the MFA policy is found on a later page, may use an authentication strength, and its exclusions are mentioned', async t => {
+test('the MFA policy is found on a later page and may use an authentication strength', async t => {
   const next = 'https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies?$skiptoken=abc';
-  const strong = policy({ grantControls: { operator: 'AND', builtInControls: [], authenticationStrength: { id: 's1' } } }, { users: { includeUsers: ['All'], excludeUsers: ['break-glass'] } });
+  const strong = policy({ grantControls: { operator: 'AND', builtInControls: [], authenticationStrength: { id: 's1' } } });
   const found = evaluation(await setup(t, [
     { args: /skiptoken=abc/, json: { value: [strong] } },
     { args: ['rest'], json: { value: [], '@odata.nextLink': next } },
   ]).findings('--services=entra'), TENANT, 'IAC-06');
   assert.equal(found.status, 'pass');
-  assert.match(found.message, /'MFA for everyone'.*Review its 1 excluded/);
+  assert.match(found.message, /'MFA for everyone'/);
 });
+
+for (const [left, conditions] of [
+  ['1 user(s), 2 group(s)', { users: { includeUsers: ['All'], excludeUsers: ['break-glass'], excludeGroups: ['g1', 'g2'], excludeRoles: [] } }],
+  ['guests or external users', { users: { includeUsers: ['All'], excludeGuestsOrExternalUsers: { guestOrExternalUserTypes: 'b2bCollaborationGuest' } } }],
+  ['1 app(s)', { applications: { includeApplications: ['All'], excludeApplications: ['app-1'] } }],
+  ['apps matching a filter', { applications: { includeApplications: ['All'], applicationFilter: { mode: 'exclude', rule: 'CustomSecurityAttribute.Apps_Mfa -eq "no"' } } }],
+]) {
+  test(`an MFA policy that leaves out ${left} needs a look, unless another one leaves out nothing`, async t => {
+    const narrower = policy({ displayName: 'MFA with exceptions' }, conditions);
+    const alone = evaluation(await setup(t, [policies(narrower)]).findings('--services=entra'), TENANT, 'IAC-06');
+    assert.deepEqual([alone.status, alone.severity], ['inconclusive', 'low']);
+    assert.ok(alone.message.includes(`except ${left}.`), alone.message);
+    const both = evaluation(await setup(t, [policies(narrower, policy())]).findings('--services=entra'), TENANT, 'IAC-06');
+    assert.equal(both.status, 'pass');
+    assert.match(both.message, /'MFA for everyone'/);
+  });
+}
 
 test('Defender on for some plans is inconclusive and names the ones left out', async t => {
   const found = evaluation(await setup(t, [plans(['VirtualMachines', 'Standard'], ['SqlServers', 'Free'])]).findings(), SUB, 'MON-01.2');

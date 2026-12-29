@@ -37,6 +37,8 @@ async function main(argv) {
   if (!subscriptionId) fail(EXIT.NOT_CONFIGURED, 'subscription_id missing. Re-run /azure-inspector:setup.');
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const runId = makeRunId();
   const startedAt = Date.now();
   log(`subscription=${subscriptionId} services=${services.join(',')}`);
@@ -114,12 +116,16 @@ const serviceHandlers = {
         url = page['@odata.nextLink'];
       }
       const enabled = policies.filter(p => String(p.state).toLowerCase() === 'enabled');
-      const baseline = enabled.find(requiresMfaEverywhere);
+      const candidates = enabled.filter(requiresMfaEverywhere);
+      const baseline = candidates.find(p => !exclusions(p).length) || candidates[0];
       // Tenants without Conditional Access licenses can use security defaults instead.
       const securityDefaults = !enabled.length
         && (await azJson(['rest', '--method', 'GET', '--url', 'https://graph.microsoft.com/v1.0/policies/identitySecurityDefaultsEnforcementPolicy'])).isEnabled;
+      const excluded = baseline ? exclusions(baseline) : [];
       evaluations.push(baseline
-        ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps.${exclusionNote(baseline)}` }
+        ? excluded.length
+          ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'low', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps except ${excluded.join(', ')}. Check in Entra ID that these are only emergency access accounts, or that another policy covers them.` }
+          : { control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps, without exclusions.` }
         : enabled.length
           ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: `${enabled.length} Conditional Access polic${enabled.length === 1 ? 'y is' : 'ies are'} enabled, but none requires MFA for all users and all apps without further conditions. Check in Entra ID that together they cover every sign-in.` }
           : securityDefaults
@@ -291,16 +297,21 @@ function requiresMfaEverywhere(policy) {
   // With OR, any other control in the list can stand in for MFA.
   const mfa = controls.includes('mfa') && (grant.operator !== 'OR' || controls.length === 1);
   const narrowed = ['devices', 'locations', 'platforms', 'signInRiskLevels', 'userRiskLevels', 'insiderRiskLevels', 'authenticationFlows']
-    .some(k => conditions[k] && conditions[k].length !== 0);
+    .some(k => conditions[k] && conditions[k].length !== 0)
+    || conditions.applications?.applicationFilter?.mode === 'include';
   return mfa && !narrowed
     && Boolean(conditions.users?.includeUsers?.includes('All'))
     && Boolean(conditions.applications?.includeApplications?.includes('All'))
     && Boolean(conditions.clientAppTypes?.includes('all'));
 }
 
-function exclusionNote({ conditions: { users, applications } }) {
-  const count = [users.excludeUsers, users.excludeGroups, users.excludeRoles, applications.excludeApplications].flatMap(x => x || []).length;
-  return count ? ` Review its ${count} excluded user(s), group(s), role(s) or app(s).` : '';
+// Who and what a policy leaves out, in words.
+function exclusions({ conditions: { users, applications } }) {
+  const left = [['user', users.excludeUsers], ['group', users.excludeGroups], ['role', users.excludeRoles], ['app', applications.excludeApplications]]
+    .filter(([, ids]) => ids?.length).map(([kind, ids]) => `${ids.length} ${kind}(s)`);
+  if (users.excludeGuestsOrExternalUsers) left.push('guests or external users');
+  if (applications.applicationFilter?.mode === 'exclude') left.push('apps matching a filter');
+  return left;
 }
 
 function buildDoc(ctx, resource, evaluations, rawAttributes = undefined) {

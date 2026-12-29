@@ -13,7 +13,7 @@ Use this skill when interpreting `azure-inspector` findings or explaining Azure 
 
 | SCF | Check | Typical outcome |
 |---|---|---|
-| IAC-06 | An enabled Conditional Access policy requires MFA for all users and all apps | high fail if no policy is enabled and security defaults are off; inconclusive when the enabled policies are narrower or only security defaults are on |
+| IAC-06 | An enabled Conditional Access policy requires MFA for all users and all apps | high fail if no policy is enabled and security defaults are off; inconclusive when the enabled policies are narrower or have exclusions, or only security defaults are on |
 
 **Storage accounts**
 

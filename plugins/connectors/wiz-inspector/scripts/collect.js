@@ -103,6 +103,8 @@ async function main(argv) {
   await collectVulnerabilities(apiUrl, token, limit, filterBy, ctx, findings, errors);
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2));
   const manifest = summarize(findings, {

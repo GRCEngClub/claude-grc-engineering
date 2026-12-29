@@ -39,6 +39,8 @@ async function main(argv) {
   const includeForks = args.includeForks ?? config?.defaults?.include_forks ?? false;
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const runId = makeRunId();
   const startedAt = Date.now();
 

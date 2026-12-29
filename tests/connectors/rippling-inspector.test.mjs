@@ -102,6 +102,21 @@ test('someone who left and came back is not reported', async t => {
   assert.ok(!sandbox.findings(SOURCE).some(d => d.resource.id === 'u-1'));
 });
 
+test('a leaver without app accounts is reported beside one whose accounts were removed', async t => {
+  const { sandbox, collect } = setup(t, { workers: results([gone('w2', 10), gone('w4', 20)]) });
+  sandbox.stubFetch([
+    { url: /\/app-users\/.*w4/, method: 'GET', ...results([]) },
+    ...routes({ workers: results([gone('w2', 10), gone('w4', 20)]) }),
+  ]);
+  await collect('--services=apps');
+  const findings = sandbox.findings(SOURCE);
+  assert.equal(evaluation(findings, 'a1', 'IAC-07.2').status, 'pass');
+  const found = evaluation(findings, 'app-users', 'IAC-07.2');
+  assert.equal(found.status, 'inconclusive');
+  assert.match(found.message, /for 1 of the 2 terminated worker/);
+  assert.deepEqual(findings.find(d => d.resource.id === 'app-users').raw_attributes, { worker_ids: ['w4'] });
+});
+
 test('names, emails, pay and termination reasons never leave the script, even in Rippling\'s errors', async t => {
   const { sandbox, collect } = setup(t, {
     workers: results([worker('boss', 'ACTIVE', { manager_id: null }), gone('w2', 40, { user: { ...PERSONAL, active: true } }), gone('w4', 5)]),

@@ -53,6 +53,8 @@ async function main(argv) {
     findings.push(tenant(ctx, [evaluation], { vulnerabilities: rows }, { aged_vulnerability_groups: old.length, undated_vulnerability_groups: undated }));
   } else { errors.push({ endpoint: 'vulnerabilities', error: vulns.error }); findings.push(tenant(ctx, [inconclusive('VPM-04', `Tenable vulnerability age could not be evaluated: ${vulns.error}`)], { vulnerabilities: vulns.raw })); }
   await fs.mkdir(CACHE_DIR, { recursive: true });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2));
   const counters = { pass: 0, fail: 0, inconclusive: 0, not_applicable: 0, skipped: 0 }, severities = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, failing_severities = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };

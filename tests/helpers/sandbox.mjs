@@ -21,6 +21,10 @@ export function createSandbox(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const dirs = Object.fromEntries(['home', 'work', 'bin', 'stubs'].map(name => [name, path.join(root, name)]));
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir);
+  // Earlier versions created the cache with the default mode, open to every user.
+  const cacheRoot = path.join(dirs.home, '.cache', 'claude-grc');
+  fs.mkdirSync(cacheRoot, { recursive: true });
+  fs.chmodSync(cacheRoot, 0o755);
   const callsFile = path.join(dirs.stubs, 'calls.jsonl');
   const argvFile = path.join(dirs.stubs, 'argv.jsonl');
   let usesFetch = false;
@@ -132,6 +136,8 @@ export function createSandbox(t) {
       for (const doc of docs) assertValidFinding(doc);
       // Findings say where an organization is weak, so only the user who ran the scan may read them.
       for (const f of sandbox.files(dir)) assert.equal(sandbox.mode(`${dir}/${f}`), 0o600, `${dir}/${f} can be read by other users`);
+      // Closing the folder also protects the files that earlier versions left readable in it.
+      if (docs.length) assert.equal(fs.statSync(cacheRoot).mode & 0o777, 0o700, 'other users can still open the cache');
       return docs;
     },
     lastRun: () => JSON.parse(sandbox.read('~/.cache/claude-grc/runs.log').trim().split('\n').at(-1)),

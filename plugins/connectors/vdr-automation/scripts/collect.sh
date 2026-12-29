@@ -71,6 +71,8 @@ COLLECTED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 OUTPUT_JSON="${CACHE_DIR}/${RUN_ID}.json"
 
 mkdir -p "${CACHE_DIR}" "${REPORT_DIR}"
+# Earlier versions left this folder, and what they wrote in it, open to other users.
+chmod 700 "${HOME}/.cache/claude-grc"
 
 # Earlier versions left the upstream report among the findings, where it is not a Finding.
 rm -f "${CACHE_DIR}/vdr_run.xlsx" "${CACHE_DIR}/vdr_run.json"

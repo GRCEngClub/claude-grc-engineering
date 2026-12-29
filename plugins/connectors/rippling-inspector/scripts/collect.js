@@ -392,16 +392,17 @@ export async function collect({ client, options, now, log = () => {} }) {
         `App accounts were checked for ${recent.length} terminated worker(s) only: ${gaps.join('; ')}.`)] });
     }
     log(`apps: looking up app accounts for ${recent.length} terminated worker(s)`);
-    let accounts = 0;
+    const unseen = [];
     for (const worker of recent) {
       const page = await client.list(query('/app-users/', { limit: 100, filter: `worker_id eq '${worker.id.replace(/'/g, '')}'` }), { maxPages: 10 });
-      accounts += page.results.length;
-      docs.push(...evaluateAppUsers(page.results, { daysSinceEnd: daysBetween(now, worker.end) }));
+      const evaluated = evaluateAppUsers(page.results, { daysSinceEnd: daysBetween(now, worker.end) });
+      if (!evaluated.length) unseen.push(worker.id);
+      docs.push(...evaluated);
     }
-    if (recent.length && accounts === 0) {
+    if (unseen.length) {
       // Rippling has a state for removed accounts (DELETE_CONFIRMED), so an empty list does not prove removal.
-      docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'inconclusive', 'low',
-        `Rippling lists no app accounts, not even removed ones, for the ${recent.length} terminated worker(s) looked up. The company may not manage apps in Rippling, or the token owner cannot see them. Check their access in the apps themselves.`)] });
+      docs.push({ resource: posture, raw_attributes: { worker_ids: unseen }, evaluations: [scf('IAC-07.2', 'inconclusive', 'low',
+        `Rippling lists no app accounts, not even removed ones, for ${unseen.length} of the ${recent.length} terminated worker(s) looked up. The company may not manage apps in Rippling, or the token owner cannot see them. Check their access in the apps themselves.`)] });
     } else if (!recent.length && !gaps.length) {
       docs.push({ resource: posture, evaluations: [scf('IAC-07.2', 'pass', 'info',
         `No worker visible to this token was terminated in the last ${options.offboardingWindowDays} days.`)] });
@@ -509,6 +510,8 @@ async function main(argv) {
   }));
 
   await fs.mkdir(CACHE_DIR, { recursive: true, mode: 0o700 });
+  // Earlier versions left this folder, and what they wrote in it, open to other users.
+  await fs.chmod(path.dirname(RUNS_LOG), 0o700);
   const cachePath = path.join(CACHE_DIR, `${runId}.json`);
   await fs.writeFile(cachePath, JSON.stringify(findings, null, 2), { mode: 0o600 });
 
