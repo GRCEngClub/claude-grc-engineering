@@ -29,7 +29,7 @@ When you report the result, include the "NOT CHECKED" section. If the score is "
 - Argument 2 - Comma-separated frameworks: `SOC2`, `PCI-DSS`, `NIST` (800-53), `ISO` (27001 or 27002), `GDPR`. Common spellings such as `NIST 800-53` and `ISO27001` work. Any other framework is reported as having no checks and gets no score.
 - Argument 3 - Output format (optional): `detailed`, `summary`, `json`, `sarif` (default: `detailed`)
 - Options (optional):
-  - `--fix` applies the automatic fixes listed below.
+  - `--fix` applies the automatic fixes listed below. Together with `--severity`, it fixes only the findings shown.
   - `--severity=high` shows findings of that severity and above (`low`, `medium`, `high`, `critical`). Hidden findings are counted in the output and still lower the score.
   - `--exclude=test/,modules/legacy` skips paths relative to the scanned directory, and any file or folder with that name.
 
@@ -56,6 +56,8 @@ CloudFormation, Azure ARM and Pulumi files are recognised but not supported: the
 | Secrets management | Credentials written as plain environment variable values (only the variable's name is printed) | Pods and every workload that creates them |
 
 S3 settings are read from companion resources such as `aws_s3_bucket_versioning` anywhere in the same Terraform folder.
+
+A network rule whose source or direction comes from a variable is listed under "NOT CHECKED", unless its ports are harmless whoever can reach them. A Google Cloud ingress rule that names no source counts as open to the internet, because that is Google's default.
 
 ## Examples
 

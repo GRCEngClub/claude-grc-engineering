@@ -31,8 +31,16 @@ test('attaching AdministratorAccess is a violation', async t => {
 });
 
 test('commented-out settings are not evidence', async t => {
-  const { stdout } = await map(t, 'a.tf', '# storage_encrypted = true\n  // encrypted = true\n');
-  assert.match(stdout, /Mappings found: 0/);
+  const terraform = await map(t, 'a.tf', '# storage_encrypted = true\n  // encrypted = true\n/* kms_key_id = "k" */\n/*\nresource "aws_iam_role" "r" {}\n"AdministratorAccess"\n*/\nname = "n" # vpc_id\n');
+  assert.match(terraform.stdout, /Mappings found: 0/);
+  const kubernetes = await map(t, 'a.yaml', 'kind: Pod\n# serviceAccountName: api\nspec: {} # runAsNonRoot: true\n', 'nist800-53');
+  assert.match(kubernetes.stdout, /Mappings found: 0/);
+});
+
+test('a setting after a block comment keeps its line number', async t => {
+  const { stdout } = await map(t, 'a.tf', '/* storage\n   settings */\nstorage_encrypted = true # both "/*" and "#" are fine here\n', 'nist800-53');
+  assert.match(stdout, /`a\.tf:3` - storage_encrypted = true/);
+  assert.match(stdout, /Mappings found: 1/);
 });
 
 test('Kubernetes manifests are mapped', async t => {
