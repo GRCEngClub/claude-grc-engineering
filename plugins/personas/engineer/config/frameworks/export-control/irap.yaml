@@ -37,7 +37,8 @@ controls:
           - cmd: "aws iam list-users"
             description: "List IAM users for personnel security review"
             pass_criteria: "All users have appropriate clearances"
-          - cmd: "aws iam list-mfa-devices"
+          - cmd: aws iam list-mfa-devices --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check MFA devices"
             pass_criteria: "MFA enabled for all users"
         evidence_script: |
@@ -116,7 +117,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm describe-instance-patch-states"
+          - cmd: aws ssm describe-instance-patch-states --instance-ids "$INSTANCE_ID"
+            for_each: managed_instance
             description: "Check patch compliance"
             pass_criteria: "Systems patched within 48 hours for critical vulnerabilities"
           - cmd: "aws inspector2 list-findings --filter-criteria '{\"severity\":[{\"comparison\":\"EQUALS\",\"value\":\"CRITICAL\"}]}'"
@@ -128,10 +130,12 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Patch Compliance Status ==="
-          aws ssm describe-instance-patch-states --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount}' --output table
+          aws ssm describe-instance-information --query 'InstanceInformationList[*].[InstanceId]' --output text | while read -r instance; do
+            aws ssm describe-instance-patch-states --instance-ids "$instance" --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount}' --output table
+          done
           echo ""
           echo "=== Critical Vulnerabilities ==="
-          aws inspector2 list-findings --filter-criteria '{"severity":[{"comparison":"EQUALS","value":"CRITICAL"}]}' --max-results 10 --query 'findings[*].{Title:title,Severity:severity}' --output table 2>/dev/null || echo "Inspector not enabled"
+          aws inspector2 list-findings --filter-criteria '{"severity":[{"comparison":"EQUALS","value":"CRITICAL"}]}' --max-results 10 --query 'findings[*].{Title:title,Severity:severity}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
       azure:
         commands:
           - cmd: "az security assessment list"
@@ -164,10 +168,12 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-users-in-group --group-name Administrators"
-            description: "List admin users"
+          - cmd: aws iam list-entities-for-policy --policy-arn "arn:$PARTITION:iam::aws:policy/AdministratorAccess"
+            for_each: partition
+            description: "List the users, groups and roles with administrator access"
             pass_criteria: "Minimal users with admin access"
-          - cmd: "aws iam list-attached-user-policies --user-name USERNAME"
+          - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user policies"
             pass_criteria: "Least privilege enforced"
         evidence_script: |
@@ -187,7 +193,8 @@ controls:
             pass_criteria: "Minimal owner assignments"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT --filter='bindings.role:owner'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --filter='bindings.role:roles/owner' --format='table(bindings.role,bindings.members)'
+            for_each: project
             description: "List project owners"
             pass_criteria: "Minimal owner access"
 
@@ -200,12 +207,13 @@ controls:
           - cmd: "aws ssm describe-patch-baselines"
             description: "Check patch baselines"
             pass_criteria: "Patch baselines are current"
-          - cmd: "aws ssm describe-instance-patch-states"
+          - cmd: aws ssm describe-instance-patch-states --instance-ids "$INSTANCE_ID"
+            for_each: managed_instance
             description: "Check OS patch status"
             pass_criteria: "OS patches applied within 48 hours for critical"
       azure:
         commands:
-          - cmd: "az vm update-assessment list"
+          - cmd: az graph query -q "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, assessed = properties.lastModifiedDateTime, missing = properties.availablePatchCountByClassification"
             description: "Check VM updates"
             pass_criteria: "VMs are patched"
       gcp:
@@ -234,14 +242,16 @@ controls:
           aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR==1 || NR>1 {print $1,$8}'
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "Check MFA policies"
             pass_criteria: "MFA enforced via CA policies"
       gcp:
         commands:
-          - cmd: "gcloud identity groups list"
-            description: "Check identity groups"
-            pass_criteria: "2-step verification enforced"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
+            for_each: organization
+            description: "List the groups that 2-Step Verification applies to"
+            pass_criteria: "The Admin console shows 2-Step Verification enforced for these groups; gcloud cannot read that setting"
 
   IRAP-ISM-8:
     title: Essential Eight - Regular Backups
@@ -285,7 +295,8 @@ controls:
           - cmd: "aws ec2 describe-availability-zones --region ap-southeast-2"
             description: "Check Sydney region availability"
             pass_criteria: "Sydney region used for Australian Government data"
-          - cmd: "aws s3api get-bucket-location --bucket BUCKET"
+          - cmd: aws s3api get-bucket-location --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 bucket location"
             pass_criteria: "Buckets in ap-southeast-2"
         evidence_script: |

@@ -24,7 +24,8 @@ controls:
             description: "List custom role definitions"
       gcp:
         commands:
-          - cmd: "gcloud resource-manager org-policies list --organization=ORG_ID"
+          - cmd: gcloud resource-manager org-policies list --organization="$ORG_ID"
+            for_each: organization
             description: "List organization policies"
       kubernetes:
         commands:
@@ -41,13 +42,14 @@ controls:
           - cmd: "aws iam list-users --query 'Users[].{UserName:UserName,CreateDate:CreateDate,PasswordLastUsed:PasswordLastUsed}'"
             description: "List all IAM users with creation and last login dates"
             pass_criteria: "All users should have recent activity or be documented exceptions"
-          - cmd: "aws iam get-credential-report"
+          - cmd: aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d
             description: "Generate comprehensive credential report"
             context: "Decode with: base64 -d"
           - cmd: "aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName'"
             description: "Find users who have never logged in (potential orphaned accounts)"
             pass_criteria: "Empty list or documented service accounts"
-          - cmd: "aws iam list-access-keys --user-name USERNAME --query 'AccessKeyMetadata[?Status==`Active`]'"
+          - cmd: aws iam list-access-keys --user-name "$USER_NAME" --query 'AccessKeyMetadata[?Status==`Active`]'
+            for_each: iam_user
             description: "Check for active access keys per user"
         evidence_script: |
           #!/bin/bash
@@ -66,26 +68,29 @@ controls:
           aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName' --output table
       azure:
         commands:
-          - cmd: "az ad user list --query '[].{UPN:userPrincipalName,Enabled:accountEnabled,Created:createdDateTime}'"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,accountEnabled,createdDateTime" --query 'value[].{UPN:userPrincipalName,Enabled:accountEnabled,Created:createdDateTime}'
+            for_each: graph
             description: "List all Entra ID users with status"
-          - cmd: "az ad user list --query '[?accountEnabled==false]'"
+          - cmd: az ad user list --filter 'accountEnabled eq false' --query '[].userPrincipalName'
             description: "Find disabled user accounts"
-          - cmd: "az ad user list --filter \"signInActivity/lastSignInDateTime le 2024-01-01\""
-            description: "Find users with no recent sign-in (adjust date)"
+          - cmd: az ad user list --filter "signInActivity/lastSignInDateTime le $(days_ago 90)T00:00:00Z" --query '[].userPrincipalName'
+            description: "List users who have not signed in for 90 days"
         evidence_script: |
           #!/bin/bash
           echo "=== AC-2 Azure Account Management Evidence ==="
           az ad user list --output table
           echo ""
           echo "--- Disabled Accounts ---"
-          az ad user list --query '[?accountEnabled==false].userPrincipalName'
+          az ad user list --filter 'accountEnabled eq false' --query '[].userPrincipalName'
       gcp:
         commands:
           - cmd: "gcloud iam service-accounts list --format='table(email,displayName,disabled)'"
             description: "List all service accounts with status"
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID --format=json"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json
+            for_each: project
             description: "Get IAM policy showing all member bindings"
-          - cmd: "gcloud asset search-all-iam-policies --scope=projects/PROJECT_ID"
+          - cmd: gcloud asset search-all-iam-policies --scope="projects/$PROJECT_ID"
+            for_each: project
             description: "Search all IAM policies in project"
       kubernetes:
         commands:
@@ -103,23 +108,29 @@ controls:
         commands:
           - cmd: "aws iam get-account-authorization-details --filter User"
             description: "Get detailed authorization for all users"
-          - cmd: "aws iam simulate-principal-policy --policy-source-arn ARN --action-names ACTION"
-            description: "Simulate policy to verify access enforcement"
-          - cmd: "aws iam list-attached-user-policies --user-name USERNAME"
+          - cmd: aws iam simulate-principal-policy --policy-source-arn "$USER_ARN" --action-names iam:CreateUser s3:PutBucketPolicy cloudtrail:StopLogging --query 'EvaluationResults[].{Action:EvalActionName,Decision:EvalDecision}'
+            for_each: iam_user
+            description: "Test whether each IAM user can take three sensitive actions"
+          - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
+            for_each: iam_user
             description: "List policies attached to specific user"
-          - cmd: "aws s3api get-bucket-policy --bucket BUCKET_NAME"
+          - cmd: aws s3api get-bucket-policy --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 bucket access policy"
       azure:
         commands:
           - cmd: "az role assignment list --all --query '[].{Principal:principalName,Role:roleDefinitionName,Scope:scope}'"
             description: "List all role assignments"
-          - cmd: "az ad app permission list --id APP_ID"
+          - cmd: az ad app permission list --id "$APP_ID"
+            for_each: app_registration
             description: "List app permissions"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID"
+            for_each: project
             description: "Get IAM policy for access enforcement verification"
-          - cmd: "gcloud iam roles describe ROLE_NAME"
+          - cmd: gcloud iam roles describe "$ROLE" --project="$PROJECT_ID"
+            for_each: custom_role
             description: "Describe role permissions"
       kubernetes:
         commands:
@@ -147,7 +158,8 @@ controls:
         commands:
           - cmd: "az network nsg list --query '[].{Name:name,ResourceGroup:resourceGroup}'"
             description: "List all Network Security Groups"
-          - cmd: "az network nsg rule list --nsg-name NSG_NAME --resource-group RG_NAME"
+          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP"
+            for_each: network_security_group
             description: "List NSG rules"
           - cmd: "az network private-endpoint list"
             description: "List private endpoints"
@@ -171,7 +183,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-users --query 'Users[].UserName' | xargs -I {} aws iam list-attached-user-policies --user-name {}"
+          - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check policies per user for separation verification"
           - cmd: "aws organizations list-policies --filter SERVICE_CONTROL_POLICY"
             description: "List SCPs that may enforce separation"
@@ -181,7 +194,9 @@ controls:
             description: "List role assignments to verify separation"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID --format=json | jq '.bindings[] | {role: .role, members: .members}'"
+          - cmd: |-
+              gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[] | {role: .role, members: .members}'
+            for_each: project
             description: "Analyze IAM bindings for role separation"
       kubernetes:
         commands:
@@ -197,12 +212,15 @@ controls:
         commands:
           - cmd: "aws iam list-policies --scope Local --only-attached --query 'Policies[].Arn'"
             description: "List attached custom policies"
-          - cmd: "aws iam get-policy-version --policy-arn ARN --version-id VERSION"
+          - cmd: aws iam get-policy-version --policy-arn "$POLICY_ARN" --version-id "$POLICY_VERSION"
+            for_each: customer_policy
             description: "Get policy document to review permissions"
-          - cmd: "aws iam list-entities-for-policy --policy-arn arn:aws:iam::aws:policy/AdministratorAccess"
+          - cmd: aws iam list-entities-for-policy --policy-arn "arn:$PARTITION:iam::aws:policy/AdministratorAccess"
+            for_each: partition
             description: "Find entities with AdministratorAccess (should be minimal)"
             pass_criteria: "Minimal or no entities with full admin access"
-          - cmd: "aws accessanalyzer list-findings --analyzer-arn ANALYZER_ARN"
+          - cmd: aws accessanalyzer list-findings-v2 --analyzer-arn "$ANALYZER_ARN"
+            for_each: access_analyzer
             description: "Check Access Analyzer findings for over-permissive access"
       azure:
         commands:
@@ -212,15 +230,18 @@ controls:
             description: "List Contributor assignments"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID --format=json | jq '.bindings[] | select(.role==\"roles/owner\")'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[] | select(.role=="roles/owner")'
+            for_each: project
             description: "Find Owner role bindings (should be minimal)"
-          - cmd: "gcloud iam roles list --project=PROJECT_ID --format='table(name,title)'"
+          - cmd: gcloud iam roles list --project="$PROJECT_ID" --format='table(name,title)'
+            for_each: project
             description: "List custom roles for least privilege implementation"
       kubernetes:
         commands:
           - cmd: "kubectl get clusterrolebindings -o json | jq '.items[] | select(.roleRef.name==\"cluster-admin\") | .subjects'"
             description: "Find cluster-admin bindings (should be minimal)"
-          - cmd: "kubectl auth can-i --list --as=system:serviceaccount:NAMESPACE:SA_NAME"
+          - cmd: kubectl auth can-i --list --as="system:serviceaccount:$NAMESPACE:$SERVICE_ACCOUNT"
+            for_each: service_account
             description: "Verify service account has minimal permissions"
 
   AC-7:
@@ -233,17 +254,21 @@ controls:
           - cmd: "aws iam get-account-password-policy"
             description: "Check password policy for lockout settings"
             pass_criteria: "MaxPasswordAge and other limits should be set"
-          - cmd: "aws cognito-idp describe-user-pool --user-pool-id POOL_ID"
+          - cmd: aws cognito-idp describe-user-pool --user-pool-id "$USER_POOL_ID"
+            for_each: cognito_user_pool
             description: "Check Cognito user pool lockout policy"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "List conditional access policies"
-          - cmd: "az rest --method GET --uri 'https://graph.microsoft.com/v1.0/policies/authenticationMethodsPolicy'"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/policies/authenticationMethodsPolicy"
+            for_each: graph
             description: "Get authentication methods policy"
       gcp:
         commands:
-          - cmd: "gcloud identity groups list"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
+            for_each: organization
             description: "List identity groups (Cloud Identity has lockout settings)"
       kubernetes:
         commands:
@@ -283,11 +308,12 @@ controls:
         commands:
           - cmd: "aws iam get-account-password-policy"
             description: "Check account-level session settings"
-          - cmd: "aws sts get-session-token"
-            description: "Test session token generation"
+          - cmd: aws iam list-roles --query 'Roles[].{Role:RoleName,MaxSessionSeconds:MaxSessionDuration}'
+            description: "List the longest session each role allows"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[?conditions.signInRiskLevels!=null]'"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[?sessionControls].{Name:displayName,State:state,Session:sessionControls}'
+            for_each: graph
             description: "Check conditional access for session controls"
       gcp:
         commands:
@@ -305,11 +331,12 @@ controls:
             description: "Check WorkSpaces connection status"
       azure:
         commands:
-          - cmd: "az policy definition list --query '[?contains(displayName, \"screen lock\")]'"
+          - cmd: az policy definition list --query '[?contains(displayName, `screen lock`)]'
             description: "Check for screen lock policies"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(metadata.items)'"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)'
+            for_each: instance
             description: "Check instance metadata for session timeout settings"
 
   AC-12:
@@ -319,18 +346,21 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam get-role --role-name ROLE_NAME --query 'Role.MaxSessionDuration'"
+          - cmd: aws iam get-role --role-name "$ROLE_NAME" --query 'Role.MaxSessionDuration'
+            for_each: iam_role
             description: "Check role max session duration"
           - cmd: "aws sts get-caller-identity"
             description: "Verify current session identity"
       azure:
         commands:
-          - cmd: "az ad app show --id APP_ID --query 'tokenLifetimePolicies'"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/policies/tokenLifetimePolicies" --query 'value[].{Name:displayName,Definition:definition}'
+            for_each: graph
             description: "Check token lifetime policies"
       gcp:
         commands:
-          - cmd: "gcloud auth print-access-token --format='value(expiry)'"
-            description: "Check access token expiry"
+          - cmd: gcloud access-context-manager cloud-bindings list --organization="$ORG_ID" --format='table(groupKey,sessionSettings.sessionLength,sessionSettings.sessionReauthMethod)'
+            for_each: organization
+            description: "List the session length set for each group"
 
   AC-14:
     title: Permitted Actions Without Identification or Authentication
@@ -339,9 +369,11 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-policy-status --bucket BUCKET"
+          - cmd: aws s3api get-bucket-policy-status --bucket "$BUCKET"
+            for_each: bucket
             description: "Check if bucket allows public access"
-          - cmd: "aws s3api get-public-access-block --bucket BUCKET"
+          - cmd: aws s3api get-public-access-block --bucket "$BUCKET"
+            for_each: bucket
             description: "Check public access block settings"
           - cmd: "aws apigateway get-rest-apis"
             description: "List APIs to check for unauthenticated endpoints"
@@ -351,7 +383,8 @@ controls:
             description: "Check storage accounts for public access"
       gcp:
         commands:
-          - cmd: "gcloud storage buckets describe gs://BUCKET --format='value(iamConfiguration.publicAccessPrevention)'"
+          - cmd: gcloud storage buckets describe "gs://$BUCKET" --format='value(public_access_prevention)'
+            for_each: bucket
             description: "Check bucket public access prevention"
 
   AC-17:
@@ -370,7 +403,8 @@ controls:
             description: "List active SSM sessions"
       azure:
         commands:
-          - cmd: "az network nsg rule list --nsg-name NSG --resource-group RG --query '[?destinationPortRange==`22` || destinationPortRange==`3389`]'"
+          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP" --query '[?destinationPortRange==`22` || destinationPortRange==`3389`]'
+            for_each: network_security_group
             description: "Find NSG rules allowing SSH/RDP"
           - cmd: "az network bastion list"
             description: "List Azure Bastion hosts for secure remote access"
@@ -396,7 +430,8 @@ controls:
             description: "List Client VPN endpoints"
       azure:
         commands:
-          - cmd: "az network vnet-gateway list"
+          - cmd: az network vnet-gateway list --resource-group "$RESOURCE_GROUP"
+            for_each: resource_group
             description: "List VPN gateways"
       gcp:
         commands:
@@ -410,15 +445,18 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws workmail list-mobile-device-access-rules --organization-id ORG_ID"
+          - cmd: aws workmail list-mobile-device-access-rules --organization-id "$ORGANIZATION_ID"
+            for_each: workmail_organization
             description: "List WorkMail mobile device access rules"
       azure:
         commands:
-          - cmd: "az graph query -q \"resources | where type == 'microsoft.intune/deviceconfigurations'\""
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/deviceManagement/deviceConfigurations" --query 'value[].{Name:displayName,Modified:lastModifiedDateTime}'
+            for_each: graph
             description: "Query Intune device configurations"
       gcp:
         commands:
-          - cmd: "gcloud identity groups search --labels='cloudidentity.googleapis.com/groups.security'"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.security
+            for_each: organization
             description: "Search security groups that may control mobile access"
 
   AC-20:
@@ -434,11 +472,13 @@ controls:
             description: "List organization accounts (external system boundary)"
       azure:
         commands:
-          - cmd: "az ad external-identity list"
-            description: "List external identity configurations"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/policies/authorizationPolicy" --query '{AllowInvitesFrom:allowInvitesFrom,GuestUserRole:guestUserRoleId}'
+            for_each: graph
+            description: "Check who can invite guests and what guests can see"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID --format=json | jq '.bindings[] | select(.members[] | contains(\"user:\") | not)'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[] | select(.members[] | contains("user:") | not)'
+            for_each: project
             description: "Find non-user IAM bindings (external services)"
 
   AC-21:
@@ -448,9 +488,10 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ram list-resource-shares"
+          - cmd: aws ram get-resource-shares --resource-owner SELF
             description: "List RAM resource shares"
-          - cmd: "aws s3api get-bucket-acl --bucket BUCKET"
+          - cmd: aws s3api get-bucket-acl --bucket "$BUCKET"
+            for_each: bucket
             description: "Check bucket ACL for sharing"
       azure:
         commands:
@@ -458,7 +499,8 @@ controls:
             description: "List all role assignments including inherited"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID"
+            for_each: project
             description: "Get IAM policy to review sharing"
 
   AC-22:
@@ -468,15 +510,17 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api list-buckets --query 'Buckets[].Name' | xargs -I {} aws s3api get-bucket-policy-status --bucket {}"
+          - cmd: aws s3api get-bucket-policy-status --bucket "$BUCKET"
+            for_each: bucket
             description: "Check all buckets for public policy status"
           - cmd: "aws cloudfront list-distributions --query 'DistributionList.Items[].{Id:Id,DomainName:DomainName}'"
             description: "List CloudFront distributions (public content)"
       azure:
         commands:
-          - cmd: "az storage blob list --account-name ACCOUNT --container-name CONTAINER --query '[?properties.blobType==`BlockBlob`].name'"
+          - cmd: az storage blob list --auth-mode login --account-name "$STORAGE_ACCOUNT" --container-name "$CONTAINER" --num-results 100 --query '[].name'
+            for_each: public_container
             description: "List blobs in public containers"
       gcp:
         commands:
-          - cmd: "gcloud storage buckets list --format='table(name,iamConfiguration.publicAccessPrevention)'"
+          - cmd: gcloud storage buckets list --format='table(name,public_access_prevention)'
             description: "List buckets with public access status"

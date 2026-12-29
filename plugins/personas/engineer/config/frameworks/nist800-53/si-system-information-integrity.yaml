@@ -22,7 +22,8 @@ controls:
             pass_criteria: "Security assessments are configured"
       gcp:
         commands:
-          - cmd: "gcloud container images list-vulnerabilities IMAGE"
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --limit=20 --format=json
+            for_each: artifact_repository
             description: "List image vulnerabilities"
             pass_criteria: "Vulnerability scanning is enabled"
 
@@ -36,13 +37,15 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm describe-instance-patch-states"
+          - cmd: aws ssm describe-instance-patch-states --instance-ids "$INSTANCE_ID"
+            for_each: managed_instance
             description: "Check patch compliance status"
             pass_criteria: "Instances are patched"
           - cmd: "aws inspector2 list-findings --filter-criteria '{\"findingStatus\":[{\"comparison\":\"EQUALS\",\"value\":\"ACTIVE\"}]}'"
             description: "List active vulnerability findings"
             pass_criteria: "Vulnerabilities are being remediated"
-          - cmd: "aws ecr describe-image-scan-findings --repository-name REPO --image-id imageTag=latest"
+          - cmd: aws ecr describe-image-scan-findings --repository-name "$REPOSITORY" --image-id imageDigest="$IMAGE_DIGEST"
+            for_each: ecr_image
             description: "Check ECR image scan findings"
             pass_criteria: "Container images are scanned"
         evidence_script: |
@@ -51,10 +54,12 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Patch Compliance Status ==="
-          aws ssm describe-instance-patch-states --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount,Failed:FailedCount}' --output table
+          aws ssm describe-instance-information --query 'InstanceInformationList[*].[InstanceId]' --output text | while read -r instance; do
+            aws ssm describe-instance-patch-states --instance-ids "$instance" --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount,Failed:FailedCount}' --output table
+          done
           echo ""
           echo "=== Active Vulnerability Findings ==="
-          aws inspector2 list-findings --filter-criteria '{"findingStatus":[{"comparison":"EQUALS","value":"ACTIVE"}]}' --max-results 20 --query 'findings[*].{Title:title,Severity:severity,Type:type}' --output table 2>/dev/null || echo "Inspector not enabled"
+          aws inspector2 list-findings --filter-criteria '{"findingStatus":[{"comparison":"EQUALS","value":"ACTIVE"}]}' --max-results 20 --query 'findings[*].{Title:title,Severity:severity,Type:type}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
           echo ""
           echo "=== SSM Patch Baselines ==="
           aws ssm describe-patch-baselines --query 'BaselineIdentities[*].{Name:BaselineName,OS:OperatingSystem,Default:DefaultBaseline}' --output table
@@ -63,15 +68,16 @@ controls:
           - cmd: "az security assessment list --query '[?status.code==`Unhealthy`]'"
             description: "List unhealthy assessments"
             pass_criteria: "Vulnerabilities are identified"
-          - cmd: "az vm update-assessment list"
+          - cmd: az graph query -q "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, assessed = properties.lastModifiedDateTime, missing = properties.availablePatchCountByClassification"
             description: "List VM update assessments"
             pass_criteria: "VMs are assessed for updates"
       gcp:
         commands:
-          - cmd: "gcloud compute os-inventory list-instances"
+          - cmd: gcloud compute instances os-inventory list-instances
             description: "List OS inventory instances"
             pass_criteria: "OS inventory tracks software"
-          - cmd: "gcloud artifacts docker images list LOCATION-docker.pkg.dev/PROJECT/REPO --include-tags --show-occurrences"
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences
+            for_each: artifact_repository
             description: "List container vulnerabilities"
             pass_criteria: "Container vulnerabilities are scanned"
       kubernetes:
@@ -90,7 +96,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm describe-instance-patch-states-for-patch-group --patch-group PATCH_GROUP"
+          - cmd: aws ssm describe-instance-patch-states-for-patch-group --patch-group "$PATCH_GROUP"
+            for_each: patch_group
             description: "Check patch group compliance"
             pass_criteria: "Patch groups are compliant"
           - cmd: "aws configservice describe-config-rules --query 'ConfigRules[?contains(ConfigRuleName,`patch`)]'"
@@ -98,7 +105,7 @@ controls:
             pass_criteria: "Config rules monitor patches"
       azure:
         commands:
-          - cmd: "az policy state list --query '[?policyDefinitionName contains `update`]'"
+          - cmd: az policy assignment list --query '[?displayName && contains(displayName,`pdate`)].{Name:displayName,Enforcement:enforcementMode}'
             description: "Check update policies"
             pass_criteria: "Update policies are enforced"
       gcp:
@@ -122,7 +129,8 @@ controls:
           - cmd: "aws macie2 get-macie-session"
             description: "Check Macie for data protection"
             pass_criteria: "Macie is enabled"
-          - cmd: "aws lambda get-function --function-name FUNCTION --query 'Configuration.CodeSigningConfigArn'"
+          - cmd: aws lambda get-function-code-signing-config --function-name "$FUNCTION_NAME"
+            for_each: lambda_function
             description: "Check Lambda code signing"
             pass_criteria: "Code signing prevents malicious code"
         evidence_script: |
@@ -142,15 +150,18 @@ controls:
           fi
       azure:
         commands:
-          - cmd: "az security atp show --resource-type storage"
+          - cmd: az security atp storage show --resource-group "$RESOURCE_GROUP" --storage-account "$STORAGE_ACCOUNT"
+            for_each: storage_account
             description: "Check Advanced Threat Protection"
             pass_criteria: "ATP is enabled"
-          - cmd: "az vm extension list --vm-name VM --resource-group RG --query '[?contains(name,`Antimalware`)]'"
+          - cmd: az vm extension list --vm-name "$VM" --resource-group "$RESOURCE_GROUP" --query '[?contains(name,`Antimalware`)]'
+            for_each: virtual_machine
             description: "Check antimalware extension"
             pass_criteria: "Antimalware is installed"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --filter='category:Malware'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='category:"Malware"'
+            for_each: organization
             description: "Check for malware findings"
             pass_criteria: "Malware detection is active"
       kubernetes:
@@ -169,7 +180,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws guardduty get-detector --detector-id DETECTOR_ID"
+          - cmd: aws guardduty get-detector --detector-id "$DETECTOR_ID"
+            for_each: guardduty_detector
             description: "Check GuardDuty detector status"
             pass_criteria: "GuardDuty is actively monitoring"
           - cmd: "aws securityhub describe-hub"
@@ -193,7 +205,7 @@ controls:
           fi
           echo ""
           echo "=== Security Hub Status ==="
-          aws securityhub describe-hub 2>/dev/null || echo "Security Hub not enabled"
+          aws securityhub describe-hub 2>/dev/null || echo "Security Hub not enabled, or not readable"
           echo ""
           echo "=== VPC Flow Logs ==="
           aws ec2 describe-flow-logs --query 'FlowLogs[*].{Id:FlowLogId,Status:FlowLogStatus,Traffic:TrafficType}' --output table
@@ -205,7 +217,8 @@ controls:
           - cmd: "az monitor activity-log alert list"
             description: "List activity log alerts"
             pass_criteria: "Activity monitoring is active"
-          - cmd: "az network watcher flow-log list --location LOCATION"
+          - cmd: az network watcher flow-log list --location "$LOCATION"
+            for_each: network_watcher
             description: "Check NSG flow logs"
             pass_criteria: "Flow logs monitor traffic"
           - cmd: "az security alert list"
@@ -216,7 +229,8 @@ controls:
           - cmd: "gcloud logging sinks list"
             description: "List log sinks"
             pass_criteria: "Logs are collected for monitoring"
-          - cmd: "gcloud scc sources list --organization=ORG_ID"
+          - cmd: gcloud scc sources list "organizations/$ORG_ID"
+            for_each: organization
             description: "List SCC sources"
             pass_criteria: "SCC monitors for threats"
           - cmd: "gcloud compute firewall-rules list --filter='logConfig.enable=true'"
@@ -269,12 +283,13 @@ controls:
           - cmd: "aws ec2 describe-flow-logs --query 'FlowLogs[*].{Id:FlowLogId,Traffic:TrafficType,Status:FlowLogStatus}'"
             description: "Check VPC Flow Logs for all traffic"
             pass_criteria: "Flow logs capture ALL traffic"
-          - cmd: "aws networkfirewall list-firewalls"
+          - cmd: aws network-firewall list-firewalls
             description: "Check Network Firewall"
             pass_criteria: "Network Firewall monitors traffic"
       azure:
         commands:
-          - cmd: "az network watcher flow-log list --location LOCATION"
+          - cmd: az network watcher flow-log list --location "$LOCATION"
+            for_each: network_watcher
             description: "Check NSG flow logs"
             pass_criteria: "Flow logs capture traffic"
       gcp:
@@ -306,7 +321,8 @@ controls:
             pass_criteria: "Activity log captures events"
       gcp:
         commands:
-          - cmd: "gcloud scc notifications list --organization=ORG_ID"
+          - cmd: gcloud scc notifications list --organization="$ORG_ID"
+            for_each: organization
             description: "Check SCC notifications"
             pass_criteria: "Notifications are configured"
 
@@ -333,7 +349,8 @@ controls:
             pass_criteria: "Assessments verify functions"
       gcp:
         commands:
-          - cmd: "gcloud scc settings describe --organization=ORG_ID"
+          - cmd: gcloud scc manage services list --parent="organizations/$ORG_ID"
+            for_each: organization
             description: "Check SCC settings"
             pass_criteria: "SCC verifies security functions"
 
@@ -351,7 +368,8 @@ controls:
           - cmd: "aws cloudtrail describe-trails --query 'trailList[*].{Name:Name,LogFileValidation:LogFileValidationEnabled}'"
             description: "Check CloudTrail log validation"
             pass_criteria: "Log file validation enabled"
-          - cmd: "aws s3api get-object-lock-configuration --bucket BUCKET"
+          - cmd: aws s3api get-object-lock-configuration --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 Object Lock"
             pass_criteria: "Object Lock prevents modification"
         evidence_script: |
@@ -365,11 +383,12 @@ controls:
           echo "=== S3 Object Lock Status ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-object-lock-configuration --bucket "$bucket" 2>/dev/null && echo "Object Lock enabled" || echo "No Object Lock"
+            aws s3api get-object-lock-configuration --bucket "$bucket" 2>/dev/null && echo "Object Lock enabled" || echo "No Object Lock, or not readable"
           done
       azure:
         commands:
-          - cmd: "az acr show --name REGISTRY --query 'policies.trustPolicy'"
+          - cmd: az acr show --name "$REGISTRY" --query 'policies.trustPolicy'
+            for_each: container_registry
             description: "Check ACR content trust"
             pass_criteria: "Content trust verifies integrity"
       gcp:
@@ -392,18 +411,21 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail validate-logs --trail-arn TRAIL_ARN --start-time START --end-time END"
+          - cmd: aws cloudtrail validate-logs --trail-arn "$TRAIL_ARN" --start-time "$(days_ago 1)"
+            for_each: trail
             description: "Validate CloudTrail logs"
             pass_criteria: "Log integrity is verified"
       azure:
         commands:
-          - cmd: "az storage blob immutability-policy show --account-name ACCOUNT --container-name CONTAINER --blob-name BLOB"
+          - cmd: az storage container-rm list --storage-account "$STORAGE_ACCOUNT" --query '[].{Name:name,ImmutabilityPolicy:hasImmutabilityPolicy,LegalHold:hasLegalHold}'
+            for_each: storage_account
             description: "Check immutability policy"
             pass_criteria: "Immutability ensures integrity"
       gcp:
         commands:
-          - cmd: "gsutil hash gs://BUCKET/OBJECT"
-            description: "Check object hash"
+          - cmd: gcloud storage objects list "gs://$BUCKET/**" --limit=10 --format='table(name,crc32c_hash)'
+            for_each: bucket
+            description: "List the hashes of ten objects in each bucket"
             pass_criteria: "Hash verifies integrity"
 
   SI-8:
@@ -417,7 +439,8 @@ controls:
           - cmd: "aws ses get-account-sending-enabled"
             description: "Check SES sending status"
             pass_criteria: "SES is configured for email"
-          - cmd: "aws workmail describe-organization --organization-id ORG_ID"
+          - cmd: aws workmail describe-organization --organization-id "$ORGANIZATION_ID"
+            for_each: workmail_organization
             description: "Check WorkMail spam protection"
             pass_criteria: "WorkMail provides spam protection"
       azure:
@@ -460,15 +483,18 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws apigateway get-gateway-responses --rest-api-id API_ID"
+          - cmd: aws apigateway get-gateway-responses --rest-api-id "$API_ID"
+            for_each: rest_api
             description: "Check API Gateway responses"
             pass_criteria: "Custom error responses configured"
-          - cmd: "aws cloudfront get-distribution --id DIST_ID --query 'Distribution.DistributionConfig.CustomErrorResponses'"
+          - cmd: aws cloudfront get-distribution --id "$DISTRIBUTION_ID" --query 'Distribution.DistributionConfig.CustomErrorResponses'
+            for_each: cloudfront_distribution
             description: "Check CloudFront error responses"
             pass_criteria: "Custom error pages configured"
       azure:
         commands:
-          - cmd: "az webapp config show --resource-group RG --name APP --query 'detailedErrorLoggingEnabled'"
+          - cmd: az webapp config show --resource-group "$RESOURCE_GROUP" --name "$APP" --query 'detailedErrorLoggingEnabled'
+            for_each: web_app
             description: "Check error logging"
             pass_criteria: "Detailed errors not exposed to users"
       gcp:
@@ -489,7 +515,8 @@ controls:
           - cmd: "aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}'"
             description: "Check log retention settings"
             pass_criteria: "Retention meets requirements"
-          - cmd: "aws s3api get-bucket-lifecycle-configuration --bucket BUCKET"
+          - cmd: aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 lifecycle rules"
             pass_criteria: "Lifecycle rules meet retention requirements"
         evidence_script: |
@@ -503,12 +530,13 @@ controls:
           echo "=== S3 Bucket Lifecycle Policies ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo "Bucket: $bucket"
-            aws s3api get-bucket-lifecycle-configuration --bucket "$bucket" 2>/dev/null || echo "No lifecycle policy"
+            aws s3api get-bucket-lifecycle-configuration --bucket "$bucket" 2>/dev/null || echo "No lifecycle policy, or not readable"
             echo "---"
           done
       azure:
         commands:
-          - cmd: "az monitor log-analytics workspace show --resource-group RG --workspace-name WS --query 'retentionInDays'"
+          - cmd: az monitor log-analytics workspace show --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE" --query 'retentionInDays'
+            for_each: log_workspace
             description: "Check Log Analytics retention"
             pass_criteria: "Retention meets requirements"
       gcp:
@@ -525,19 +553,22 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ec2 describe-instances --query 'Reservations[*].Instances[*].{Id:InstanceId,Nitro:HypervisorType}'"
-            description: "Check for Nitro instances (memory isolation)"
+          - cmd: aws ec2 describe-instances --query 'Reservations[].Instances[].{Id:InstanceId,Type:InstanceType,MemoryEncryption:CpuOptions.AmdSevSnp}'
+            description: "List instance types, which show whether they run on Nitro, and memory encryption"
             pass_criteria: "Nitro instances provide memory protection"
-          - cmd: "aws lambda get-function-configuration --function-name FUNCTION --query 'Architectures'"
+          - cmd: aws lambda get-function-configuration --function-name "$FUNCTION_NAME" --query 'Architectures'
+            for_each: lambda_function
             description: "Check Lambda architecture"
             pass_criteria: "Lambda provides memory isolation"
       azure:
         commands:
-          - cmd: "az vm show --resource-group RG --name VM --query 'securityProfile'"
+          - cmd: az vm show --resource-group "$RESOURCE_GROUP" --name "$VM" --query 'securityProfile'
+            for_each: virtual_machine
             description: "Check VM security profile"
             pass_criteria: "Confidential VMs protect memory"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(confidentialInstanceConfig)'"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(confidentialInstanceConfig)'
+            for_each: instance
             description: "Check Confidential VM config"
             pass_criteria: "Confidential VMs protect memory"

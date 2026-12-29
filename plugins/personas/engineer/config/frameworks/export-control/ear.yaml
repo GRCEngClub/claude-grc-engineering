@@ -61,7 +61,8 @@ controls:
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=ECCN"
             description: "List resources with ECCN tags"
             pass_criteria: "All controlled items have proper ECCN classification tags"
-          - cmd: "aws s3api get-object-tagging --bucket BUCKET --key KEY"
+          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+            for_each: bucket
             description: "Check object ECCN classification"
             pass_criteria: "Technical data tagged with ECCN or EAR99"
         evidence_script: |
@@ -94,10 +95,12 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws dynamodb scan --table-name DeniedPartiesScreening"
+          - cmd: aws dynamodb scan --table-name "$DENIED_PARTY_TABLE"
+            needs: [DENIED_PARTY_TABLE]
             description: "Check denied parties screening records"
             pass_criteria: "All customers screened against Entity List, DPL, UVL, SDN"
-          - cmd: "aws logs filter-log-events --log-group-name /aws/screening --filter-pattern 'DENIED'"
+          - cmd: aws logs filter-log-events --log-group-name "$SCREENING_LOG_GROUP" --filter-pattern 'DENIED'
+            needs: [SCREENING_LOG_GROUP]
             description: "Check screening logs for denied parties"
             pass_criteria: "Denied party access attempts are logged and blocked"
         evidence_script: |
@@ -117,7 +120,7 @@ controls:
           echo "  - After any BIS list updates"
       azure:
         commands:
-          - cmd: "az monitor activity-log list --filters 'category eq Security' --max-events 100"
+          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query "[?category.value=='Security']"
             description: "Check security logs for screening events"
             pass_criteria: "Denied party screening is logged"
       gcp:
@@ -142,7 +145,8 @@ controls:
           - cmd: "aws ec2 describe-volumes --query 'Volumes[?Encrypted==`true`]'"
             description: "List encrypted volumes"
             pass_criteria: "Volumes with controlled technology are encrypted"
-          - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
+          - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET"
+            for_each: bucket
             description: "Check bucket encryption"
             pass_criteria: "Buckets with controlled technology are encrypted"
         evidence_script: |
@@ -162,7 +166,7 @@ controls:
           echo "S3 Buckets:"
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED OR NOT READABLE"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED OR NOT READABLE, or not readable"
           done
           echo ""
           echo "NOTE: Products with encryption (Category 5 Part 2) require:"
@@ -171,12 +175,14 @@ controls:
           echo "  - No FIPS validation: the EAR does not require it in a product"
       azure:
         commands:
-          - cmd: "az keyvault list --query '[].properties.enabledForDiskEncryption'"
+          - cmd: az keyvault show --name "$VAULT" --query '{Name:name,EnabledForDiskEncryption:properties.enabledForDiskEncryption}'
+            for_each: key_vault
             description: "List Key Vaults; look up the current certificate in the NIST CMVP search"
             pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, and implementation and key management follow NIST guidance, or the means are equally effective. A FIPS 140-3 certificate is good evidence; in an existing system, so is a historical FIPS 140-2 certificate. Otherwise not applicable"
       gcp:
         commands:
-          - cmd: "gcloud kms keys list --location=global --keyring=KEY_RING"
+          - cmd: gcloud kms keys list --location="$LOCATION" --keyring="$KEYRING"
+            for_each: keyring
             description: "List Cloud KMS keys; look up the current certificate in the NIST CMVP search"
             pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, and implementation and key management follow NIST guidance, or the means are equally effective. A FIPS 140-3 certificate is good evidence; in an existing system, so is a historical FIPS 140-2 certificate. Otherwise not applicable"
 
@@ -195,7 +201,8 @@ controls:
           - cmd: "aws cloudfront list-distributions --query 'DistributionList.Items[*].Restrictions'"
             description: "Check CloudFront geo-restrictions"
             pass_criteria: "CDN restrictions reflect current sanctions; verify against BIS country guidance"
-          - cmd: "aws guardduty list-findings --finding-criteria 'Criterion={\"resource.resourceType\":{\"Eq\":[\"AccessKey\"]}}'"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --finding-criteria '{"Criterion":{"resource.resourceType":{"Eq":["AccessKey"]}}}'
+            for_each: guardduty_detector
             description: "Check GuardDuty for suspicious geographic access"
             pass_criteria: "Access from sanctioned regions is detected and blocked"
         evidence_script: |
@@ -227,7 +234,7 @@ controls:
           echo "Apply geo-blocking matched to current BIS guidance, not a static country list."
       azure:
         commands:
-          - cmd: "az network front-door list --query '[].frontendEndpoints[].resourceState'"
+          - cmd: az graph query -q "resources | where type =~ 'microsoft.network/frontdoorwebapplicationfirewallpolicies' | mv-expand rule = properties.customRules.rules | where tostring(rule) has 'GeoMatch' | project policy = name, rule"
             description: "Check Front Door geo-filtering rules"
             pass_criteria: "Geo-filtering aligned with current 15 CFR 746 sanctions"
       gcp:
@@ -245,10 +252,12 @@ controls:
           - cmd: "aws codecommit list-repositories"
             description: "List code repositories with technical data"
             pass_criteria: "Source code repositories have access controls"
-          - cmd: "aws s3api get-bucket-policy --bucket BUCKET"
+          - cmd: aws s3api get-bucket-policy --bucket "$BUCKET"
+            for_each: bucket
             description: "Check bucket policies for technical data access"
             pass_criteria: "Technical data buckets restrict access by geography and screening"
-          - cmd: "aws iam get-role-policy --role-name ROLE --policy-name POLICY"
+          - cmd: aws iam get-role-policy --role-name "$ROLE_NAME" --policy-name "$POLICY_NAME"
+            for_each: iam_role_policy
             description: "Verify IAM policies restrict foreign national access"
             pass_criteria: "Policies enforce access controls on technical data"
         evidence_script: |
@@ -272,7 +281,8 @@ controls:
           echo "deemed export and may need a license (15 CFR 734.13)"
       azure:
         commands:
-          - cmd: "az repos list --query '[].name'"
+          - cmd: az repos list --organization "$AZURE_DEVOPS_ORG_URL" --project "$PROJECT" --query '[].name'
+            for_each: devops_project
             description: "List Azure Repos repositories"
             pass_criteria: "Source code access is controlled"
       gcp:
@@ -287,10 +297,11 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws artifact list-reports --query 'reportsList[?reportName==`EAR` || contains(reportName,`Export`)]'"
+          - cmd: aws artifact list-reports --query 'reports[?contains(name,`EAR`) || contains(name,`Export`)].{Name:name,PeriodEnd:periodEnd}'
             description: "Check AWS Artifact for EAR-related compliance reports"
             pass_criteria: "AWS provides encryption and compliance documentation"
-          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.KeyManager'"
+          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.KeyManager'
+            for_each: kms_key
             description: "Verify customer-managed encryption keys (CMEK)"
             pass_criteria: "CMEK configured for controlled data"
         evidence_script: |
@@ -317,12 +328,14 @@ controls:
           echo "Reference: BIS FAQ on Cloud Computing and EAR"
       azure:
         commands:
-          - cmd: "az keyvault key list --vault-name VAULT --query '[].attributes.enabled'"
+          - cmd: az keyvault key list --vault-name "$VAULT" --query '[].attributes.enabled'
+            for_each: key_vault
             description: "Verify customer-managed keys in Key Vault"
             pass_criteria: "CMEK configured for EAR-controlled data"
       gcp:
         commands:
-          - cmd: "gcloud kms keys list --location=LOCATION --keyring=KEYRING"
+          - cmd: gcloud kms keys list --location="$LOCATION" --keyring="$KEYRING"
+            for_each: keyring
             description: "Verify Cloud KMS customer-managed keys"
             pass_criteria: "CMEK configured for controlled data"
 
@@ -335,7 +348,8 @@ controls:
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=LicenseException"
             description: "List resources using License Exceptions"
             pass_criteria: "Items using ENC, TSU, or other exceptions are documented"
-          - cmd: "aws s3api get-object-tagging --bucket BUCKET --key KEY"
+          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+            for_each: bucket
             description: "Check if encryption software uses License Exception ENC"
             pass_criteria: "Encryption items tagged with applicable exception (ENC, TSU)"
         evidence_script: |

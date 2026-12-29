@@ -33,7 +33,8 @@ controls:
           - cmd: "aws iam list-users --query 'Users[*].{UserName:UserName,CreateDate:CreateDate}'"
             description: "List users for training verification"
             pass_criteria: "All users have completed training (verify via LMS)"
-          - cmd: "aws iam list-user-tags --user-name USERNAME"
+          - cmd: aws iam list-user-tags --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user training tags"
             pass_criteria: "Training completion is tagged"
         evidence_script: |
@@ -51,13 +52,15 @@ controls:
           echo "- Role-based training"
       azure:
         commands:
-          - cmd: "az ad user list --query '[].{Name:displayName,Created:createdDateTime}'"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=displayName,createdDateTime" --query 'value[].{Name:displayName,Created:createdDateTime}'
+            for_each: graph
             description: "List users for training"
             pass_criteria: "Training completion verified externally"
       gcp:
         commands:
-          - cmd: "gcloud identity groups memberships list --group-email=all-users@domain.com"
-            description: "List users for training"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
+            for_each: organization
+            description: "List the groups that training can be assigned to"
             pass_criteria: "Training completion verified externally"
 
   AT-2(1):
@@ -74,8 +77,9 @@ controls:
             pass_criteria: "Phishing simulations configured"
       azure:
         commands:
-          - cmd: "az security atp show"
-            description: "Check ATP for simulations"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/security/attackSimulation/simulations" --query 'value[].{Name:displayName,Status:status,Type:attackType,Completed:completionDateTime}'
+            for_each: graph
+            description: "List attack simulations"
             pass_criteria: "Attack simulations available"
 
   AT-2(2):
@@ -87,7 +91,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws guardduty list-findings --detector-id DETECTOR --finding-criteria '{\"Criterion\":{\"type\":{\"Eq\":[\"UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration\"]}}}'"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --finding-criteria '{"Criterion":{"type":{"Eq":["UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration"]}}}'
+            for_each: guardduty_detector
             description: "Check for insider threat indicators"
             pass_criteria: "Insider threat detection is active"
       azure:
@@ -106,13 +111,14 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ses describe-receipt-rule --rule-set-name default --rule-name phishing"
+          - cmd: aws ses describe-active-receipt-rule-set
             description: "Check email filtering rules"
             pass_criteria: "Phishing protection configured"
       azure:
         commands:
-          - cmd: "az security atp show"
-            description: "Check ATP for social engineering detection"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/security/attackSimulation/simulations" --query 'value[].{Name:displayName,Status:status,Type:attackType,Completed:completionDateTime}'
+            for_each: graph
+            description: "List attack simulations, which train users to spot social engineering"
             pass_criteria: "Social engineering detection active"
 
   AT-2(5):
@@ -124,7 +130,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws guardduty get-detector --detector-id DETECTOR --query 'DataSources'"
+          - cmd: aws guardduty get-detector --detector-id "$DETECTOR_ID" --query 'DataSources'
+            for_each: guardduty_detector
             description: "Check GuardDuty data sources for APT detection"
             pass_criteria: "APT detection capabilities active"
           - cmd: "aws detective list-graphs"
@@ -132,12 +139,13 @@ controls:
             pass_criteria: "Detective available for APT analysis"
       azure:
         commands:
-          - cmd: "az security atp show"
-            description: "Check ATP for APT detection"
+          - cmd: az security pricing list --query 'value[].{Plan:name,Tier:pricingTier}'
+            description: "List the Microsoft Defender for Cloud plans that detect advanced threats"
             pass_criteria: "APT detection available"
       gcp:
         commands:
-          - cmd: "gcloud scc settings describe --organization=ORG_ID"
+          - cmd: gcloud scc manage services list --parent="organizations/$ORG_ID"
+            for_each: organization
             description: "Check SCC for threat detection"
             pass_criteria: "Threat detection active"
 
@@ -152,8 +160,9 @@ controls:
           - cmd: "aws iam list-groups"
             description: "List IAM groups (roles)"
             pass_criteria: "Groups define training requirements"
-          - cmd: "aws iam get-group --group-name Administrators"
-            description: "Check admin group members"
+          - cmd: aws iam list-entities-for-policy --policy-arn "arn:$PARTITION:iam::aws:policy/AdministratorAccess"
+            for_each: partition
+            description: "List the users, groups and roles with administrator access, who need role-based training"
             pass_criteria: "Admins have role-based training"
         evidence_script: |
           #!/bin/bash
@@ -184,7 +193,8 @@ controls:
             pass_criteria: "Owners have admin training"
       gcp:
         commands:
-          - cmd: "gcloud iam roles list --project=PROJECT_ID"
+          - cmd: gcloud iam roles list --project="$PROJECT_ID"
+            for_each: project
             description: "List custom roles"
             pass_criteria: "Roles define training requirements"
       kubernetes:
@@ -238,10 +248,12 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3 ls s3://training-records-bucket/"
+          - cmd: aws s3 ls "s3://$TRAINING_BUCKET/"
+            needs: [TRAINING_BUCKET]
             description: "Check for training records storage"
             pass_criteria: "Training records are stored"
-          - cmd: "aws dynamodb scan --table-name TrainingRecords --max-items 5"
+          - cmd: aws dynamodb scan --table-name "$TRAINING_TABLE" --max-items 5
+            needs: [TRAINING_TABLE]
             description: "Check training records database"
             pass_criteria: "Training records are maintained"
         evidence_script: |
@@ -262,12 +274,14 @@ controls:
           echo "- Dedicated training database"
       azure:
         commands:
-          - cmd: "az storage blob list --account-name ACCOUNT --container-name training-records"
+          - cmd: az storage blob list --auth-mode login --account-name "$TRAINING_STORAGE_ACCOUNT" --container-name "$TRAINING_CONTAINER" --query '[].{Name:name,Modified:properties.lastModified}'
+            needs: [TRAINING_STORAGE_ACCOUNT, TRAINING_CONTAINER]
             description: "Check training records storage"
             pass_criteria: "Training records are stored"
       gcp:
         commands:
-          - cmd: "gsutil ls gs://training-records-bucket/"
+          - cmd: gcloud storage ls "gs://$TRAINING_BUCKET/"
+            needs: [TRAINING_BUCKET]
             description: "Check training records storage"
             pass_criteria: "Training records are stored"
 
@@ -279,11 +293,13 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudwatch get-metric-statistics --namespace Training --metric-name CompletionRate"
+          - cmd: aws cloudwatch list-metrics --namespace "$TRAINING_METRIC_NAMESPACE"
+            needs: [TRAINING_METRIC_NAMESPACE]
             description: "Check training metrics"
             pass_criteria: "Training metrics are tracked"
       azure:
         commands:
-          - cmd: "az monitor metrics list"
-            description: "Check metrics capability"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/reports/security/getAttackSimulationTrainingUserCoverage" --query 'value'
+            for_each: graph
+            description: "Show which security trainings each user was assigned and finished"
             pass_criteria: "Training metrics can be tracked"

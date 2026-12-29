@@ -24,12 +24,14 @@ controls:
           - cmd: "az policy definition list --query \"[?contains(displayName, 'audit')]\""
             description: "List audit-related policy definitions"
             pass_criteria: "Audit policies are defined and assigned"
-          - cmd: "az monitor diagnostic-settings list --resource-group RG_NAME --resource RESOURCE_NAME --resource-type TYPE"
+          - cmd: az monitor diagnostic-settings list --resource "$RESOURCE_ID"
+            for_each: logged_resource
             description: "Check diagnostic settings for resources"
             pass_criteria: "Diagnostic settings are configured"
       gcp:
         commands:
-          - cmd: "gcloud organizations get-iam-policy ORG_ID"
+          - cmd: gcloud organizations get-iam-policy "$ORG_ID"
+            for_each: organization
             description: "Review organization IAM policy"
             pass_criteria: "Policies are documented and appropriate"
           - cmd: "gcloud logging sinks list"
@@ -54,7 +56,8 @@ controls:
           - cmd: "aws cloudtrail describe-trails"
             description: "List all CloudTrail trails for event logging"
             pass_criteria: "At least one trail exists covering all regions"
-          - cmd: "aws cloudtrail get-event-selectors --trail-name TRAIL_NAME"
+          - cmd: aws cloudtrail get-event-selectors --trail-name "$TRAIL_ARN"
+            for_each: trail
             description: "Check event selectors for trail"
             pass_criteria: "Management and data events are logged as required"
           - cmd: "aws logs describe-log-groups"
@@ -89,7 +92,8 @@ controls:
           - cmd: "az monitor log-analytics workspace list"
             description: "List Log Analytics workspaces"
             pass_criteria: "Log Analytics workspace exists for centralized logging"
-          - cmd: "az sql db audit-policy show --resource-group RG --server SERVER --name DB"
+          - cmd: az sql db audit-policy show --resource-group "$RESOURCE_GROUP" --server "$SERVER" --name "$DATABASE"
+            for_each: sql_database
             description: "Check SQL database audit policy"
             pass_criteria: "Database auditing is enabled"
         evidence_script: |
@@ -107,10 +111,12 @@ controls:
           - cmd: "gcloud logging logs list --limit=20"
             description: "List available log types"
             pass_criteria: "Required log types are available"
-          - cmd: "gcloud projects get-iam-policy PROJECT_ID --format=json | jq '.auditConfigs'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.auditConfigs'
+            for_each: project
             description: "Check audit logging configuration"
             pass_criteria: "Audit configs are set for required services"
-          - cmd: "gcloud sql instances describe INSTANCE --format='value(settings.databaseFlags)'"
+          - cmd: gcloud sql instances describe "$SQL_INSTANCE" --format='value(settings.databaseFlags)'
+            for_each: sql_instance
             description: "Check Cloud SQL audit logging flags"
             pass_criteria: "Database logging flags are enabled"
         evidence_script: |
@@ -122,7 +128,7 @@ controls:
           gcloud logging logs list --limit=20
           echo ""
           echo "=== Audit Configuration ==="
-          gcloud projects get-iam-policy $GOOGLE_CLOUD_PROJECT --format=json | jq '.auditConfigs'
+          gcloud projects get-iam-policy "$(gcloud config get-value project)" --format=json | jq '.auditConfigs'
       kubernetes:
         commands:
           - cmd: "kubectl get pods -n kube-system -l component=kube-apiserver -o yaml | grep audit"
@@ -145,7 +151,8 @@ controls:
           - cmd: "aws cloudtrail lookup-events --max-results 1 --query 'Events[0]'"
             description: "Sample CloudTrail event to verify content"
             pass_criteria: "Event contains eventType, eventTime, eventSource, sourceIPAddress, userIdentity"
-          - cmd: "aws logs filter-log-events --log-group-name LOG_GROUP --limit 1"
+          - cmd: aws logs filter-log-events --log-group-name "$LOG_GROUP" --limit 1
+            for_each: log_group
             description: "Sample CloudWatch log event"
             pass_criteria: "Log events contain required fields"
       azure:
@@ -160,7 +167,7 @@ controls:
             pass_criteria: "Entry contains protoPayload with required fields"
       kubernetes:
         commands:
-          - cmd: "kubectl get events -A --sort-by='.lastTimestamp' -o json | jq '.items[0]'"
+          - cmd: kubectl get events -A --sort-by=.lastTimestamp -o json | jq '.items[-1] // empty'
             description: "Sample Kubernetes event"
             pass_criteria: "Event contains type, reason, source, involvedObject, firstTimestamp"
 
@@ -174,7 +181,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail get-event-selectors --trail-name TRAIL --query 'EventSelectors[].IncludeManagementEvents'"
+          - cmd: aws cloudtrail get-event-selectors --trail-name "$TRAIL_ARN" --query 'EventSelectors[].IncludeManagementEvents'
+            for_each: trail
             description: "Verify management events include request parameters"
             pass_criteria: "Management events are included with full details"
           - cmd: "aws ssm describe-sessions --state Active"
@@ -182,12 +190,14 @@ controls:
             pass_criteria: "Session Manager logging is enabled"
       azure:
         commands:
-          - cmd: "az monitor diagnostic-settings show --resource RESOURCE_ID --name SETTING_NAME"
+          - cmd: az monitor diagnostic-settings list --resource "$RESOURCE_ID" --query '[].{Name:name,Logs:logs}'
+            for_each: logged_resource
             description: "Check detailed diagnostic settings"
             pass_criteria: "Detailed logging categories are enabled"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(metadata.items)' | grep serial-port"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)' | grep serial-port
+            for_each: instance
             description: "Check serial port logging configuration"
             pass_criteria: "Serial port logging is enabled for detailed output"
 
@@ -199,7 +209,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-lifecycle-configuration --bucket CLOUDTRAIL_BUCKET"
+          - cmd: aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET"
+            for_each: cloudtrail_bucket
             description: "Check CloudTrail S3 bucket lifecycle rules"
             pass_criteria: "Lifecycle rules manage storage appropriately"
           - cmd: "aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,StoredBytes:storedBytes,RetentionDays:retentionInDays}'"
@@ -214,22 +225,27 @@ controls:
           aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,StoredBytes:storedBytes,RetentionDays:retentionInDays}' --output table
           echo ""
           echo "=== S3 Bucket Size (CloudTrail) ==="
-          BUCKET=$(aws cloudtrail describe-trails --query 'trailList[0].S3BucketName' --output text)
-          aws s3 ls s3://$BUCKET --recursive --summarize | tail -2
+          for bucket in $(aws cloudtrail describe-trails --query 'trailList[*].[S3BucketName]' --output text | sort -u); do
+            echo "Bucket: $bucket"
+            aws cloudwatch get-metric-statistics --namespace AWS/S3 --metric-name BucketSizeBytes --dimensions "Name=BucketName,Value=$bucket" Name=StorageType,Value=StandardStorage --start-time "$(days_ago 3)" --end-time "$(days_ago 0)" --period 86400 --statistics Average --query 'Datapoints[*].{Day:Timestamp,Bytes:Average}' --output table
+          done
       azure:
         commands:
-          - cmd: "az monitor log-analytics workspace show --resource-group RG --workspace-name WS --query '{Sku:sku,RetentionDays:retentionInDays,DailyQuotaGb:workspaceCapping.dailyQuotaGb}'"
+          - cmd: az monitor log-analytics workspace show --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE" --query '{Sku:sku,RetentionDays:retentionInDays,DailyQuotaGb:workspaceCapping.dailyQuotaGb}'
+            for_each: log_workspace
             description: "Check Log Analytics workspace capacity settings"
             pass_criteria: "Adequate capacity and retention configured"
-          - cmd: "az storage account show --name ACCOUNT --query '{Sku:sku,Tier:accessTier}'"
+          - cmd: az storage account show --name "$STORAGE_ACCOUNT" --query '{Sku:sku,Tier:accessTier}'
+            for_each: storage_account
             description: "Check storage account tier for log storage"
             pass_criteria: "Appropriate storage tier for log retention"
       gcp:
         commands:
-          - cmd: "gcloud logging sinks describe SINK_NAME --format='value(destination)'"
+          - cmd: gcloud logging sinks list --format='table(name,destination)'
             description: "Check log sink destination configuration"
             pass_criteria: "Log sink points to appropriate storage"
-          - cmd: "gsutil du -s gs://LOG_BUCKET/"
+          - cmd: gcloud storage du --summarize "gs://$BUCKET"
+            for_each: log_bucket
             description: "Check log bucket storage usage"
             pass_criteria: "Storage usage is within capacity"
       kubernetes:
@@ -250,10 +266,12 @@ controls:
           - cmd: "aws cloudwatch describe-alarms --alarm-name-prefix CloudTrail"
             description: "Check for CloudTrail monitoring alarms"
             pass_criteria: "Alarms exist for CloudTrail failures"
-          - cmd: "aws sns list-subscriptions-by-topic --topic-arn ALERT_TOPIC_ARN"
+          - cmd: aws sns list-subscriptions-by-topic --topic-arn "$TOPIC_ARN"
+            for_each: alarm_topic
             description: "Verify alert notifications are configured"
             pass_criteria: "Subscriptions exist for alert delivery"
-          - cmd: "aws cloudtrail get-trail-status --name TRAIL --query '{IsLogging:IsLogging,LatestDeliveryError:LatestDeliveryError}'"
+          - cmd: aws cloudtrail get-trail-status --name "$TRAIL_ARN" --query '{IsLogging:IsLogging,LatestDeliveryError:LatestDeliveryError}'
+            for_each: trail
             description: "Check trail delivery status"
             pass_criteria: "IsLogging is true, no delivery errors"
         evidence_script: |
@@ -306,7 +324,8 @@ controls:
           - cmd: "aws guardduty list-detectors"
             description: "Verify GuardDuty is enabled for threat detection"
             pass_criteria: "GuardDuty detector is enabled"
-          - cmd: "aws guardduty list-findings --detector-id DETECTOR_ID --max-results 5"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --max-results 5
+            for_each: guardduty_detector
             description: "List recent GuardDuty findings"
             pass_criteria: "Findings are being generated and reviewed"
         evidence_script: |
@@ -332,12 +351,14 @@ controls:
           - cmd: "az security alert list --query '[*].{Name:alertDisplayName,Severity:severity,Status:status}'"
             description: "List security alerts from Azure Security Center"
             pass_criteria: "Security alerts are being generated and triaged"
-          - cmd: "az sentinel alert-rule list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel alert-rule list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List Sentinel alert rules"
             pass_criteria: "Alert rules are configured for audit analysis"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORGANIZATION_ID --source=SOURCES"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"' --limit=20
+            for_each: organization
             description: "List Security Command Center findings"
             pass_criteria: "SCC is analyzing audit records"
           - cmd: "gcloud logging read 'severity>=WARNING' --limit=10"
@@ -366,12 +387,13 @@ controls:
             pass_criteria: "Detective graphs exist for automated analysis"
       azure:
         commands:
-          - cmd: "az sentinel show --resource-group RG --workspace-name WS"
+          - cmd: az resource list --resource-type Microsoft.OperationsManagement/solutions --query '[?starts_with(name,`SecurityInsights`)].{Name:name,ResourceGroup:resourceGroup}'
             description: "Verify Sentinel is configured"
             pass_criteria: "Sentinel workspace is active"
       gcp:
         commands:
-          - cmd: "gcloud scc settings describe --organization=ORG_ID"
+          - cmd: gcloud scc manage services list --parent="organizations/$ORG_ID"
+            for_each: organization
             description: "Check Security Command Center settings"
             pass_criteria: "SCC Premium tier enabled for advanced analytics"
 
@@ -384,26 +406,31 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws logs describe-metric-filters --log-group-name LOG_GROUP"
+          - cmd: aws logs describe-metric-filters --log-group-name "$LOG_GROUP"
+            for_each: log_group
             description: "Check metric filters for log reduction"
             pass_criteria: "Metric filters exist for key events"
           - cmd: "aws athena list-named-queries"
             description: "Check for Athena queries for log analysis"
             pass_criteria: "Saved queries exist for audit analysis"
-          - cmd: "aws quicksight list-dashboards --aws-account-id ACCOUNT_ID"
+          - cmd: aws quicksight list-dashboards --aws-account-id "$ACCOUNT_ID"
+            for_each: account
             description: "Check for QuickSight dashboards for reporting"
             pass_criteria: "Audit dashboards are available"
       azure:
         commands:
-          - cmd: "az monitor log-analytics query --workspace WS_ID --analytics-query 'AuditLogs | summarize count() by Category'"
+          - cmd: az monitor log-analytics query --workspace "$WORKSPACE_ID" --analytics-query 'AuditLogs | summarize count() by Category'
+            for_each: log_workspace
             description: "Test log analytics query capability"
             pass_criteria: "Queries can be executed for audit analysis"
-          - cmd: "az monitor log-analytics workspace saved-search list --resource-group RG --workspace-name WS"
+          - cmd: az monitor log-analytics workspace saved-search list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: log_workspace
             description: "List saved searches for reporting"
             pass_criteria: "Saved searches exist for common queries"
       gcp:
         commands:
-          - cmd: "bq ls --project_id PROJECT_ID"
+          - cmd: bq ls --project_id "$PROJECT_ID"
+            for_each: project
             description: "List BigQuery datasets for log analysis"
             pass_criteria: "BigQuery datasets exist for log analysis"
           - cmd: "gcloud logging views list --bucket=_Default --location=global"
@@ -442,7 +469,7 @@ controls:
             pass_criteria: "Timestamps are in RFC 3339 UTC format"
       kubernetes:
         commands:
-          - cmd: "kubectl get events --sort-by='.lastTimestamp' -o jsonpath='{.items[0].lastTimestamp}'"
+          - cmd: kubectl get events -A -o json | jq -r '[.items[].lastTimestamp | select(.)] | max // empty'
             description: "Check event timestamp format"
             pass_criteria: "Timestamps are in UTC"
 
@@ -459,17 +486,18 @@ controls:
           - cmd: "aws ec2 describe-instances --query 'Reservations[*].Instances[*].{Id:InstanceId,Platform:Platform}'"
             description: "Identify instances to check NTP configuration"
             pass_criteria: "All instances should use Amazon Time Sync Service"
-          - cmd: "aws ssm send-command --instance-ids INSTANCE_ID --document-name AWS-RunShellScript --parameters 'commands=[\"chronyc sources\"]'"
-            description: "Check NTP configuration on EC2 instance"
-            pass_criteria: "Instance is synced with Amazon Time Sync"
+          - cmd: aws ssm list-associations --query 'Associations[].{Name:Name,Association:AssociationName,Schedule:ScheduleExpression}'
+            description: "List the State Manager associations that keep instance settings, such as time sync, in place"
+            pass_criteria: "An association enforces the time synchronization settings"
       azure:
         commands:
-          - cmd: "az vm run-command invoke --resource-group RG --name VM --command-id RunShellScript --scripts 'timedatectl status'"
-            description: "Check VM time synchronization"
-            pass_criteria: "NTP synchronized: yes"
+          - cmd: az graph query -q "guestconfigurationresources | where type =~ 'microsoft.guestconfiguration/guestconfigurationassignments' | project id, assignment = name, status = properties.complianceStatus"
+            description: "List the machine configuration assignments that audit settings such as time sync"
+            pass_criteria: "An assignment audits the time synchronization settings"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(metadata.items)'"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)'
+            for_each: instance
             description: "Check instance metadata for NTP config"
             pass_criteria: "Uses Google NTP servers"
       kubernetes:
@@ -487,13 +515,16 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-policy --bucket CLOUDTRAIL_BUCKET"
+          - cmd: aws s3api get-bucket-policy --bucket "$BUCKET"
+            for_each: cloudtrail_bucket
             description: "Check CloudTrail S3 bucket policy"
             pass_criteria: "Bucket policy restricts access appropriately"
-          - cmd: "aws s3api get-bucket-versioning --bucket CLOUDTRAIL_BUCKET"
+          - cmd: aws s3api get-bucket-versioning --bucket "$BUCKET"
+            for_each: cloudtrail_bucket
             description: "Check if versioning is enabled on CloudTrail bucket"
             pass_criteria: "Versioning is Enabled"
-          - cmd: "aws s3api get-object-lock-configuration --bucket CLOUDTRAIL_BUCKET"
+          - cmd: aws s3api get-object-lock-configuration --bucket "$BUCKET"
+            for_each: cloudtrail_bucket
             description: "Check for S3 Object Lock on CloudTrail bucket"
             pass_criteria: "Object Lock is enabled for immutability"
           - cmd: "aws cloudtrail describe-trails --query 'trailList[*].{Name:Name,LogFileValidation:LogFileValidationEnabled,KmsKeyId:KmsKeyId}'"
@@ -507,36 +538,44 @@ controls:
           echo "=== CloudTrail Configuration ==="
           aws cloudtrail describe-trails --query 'trailList[*].{Name:Name,LogFileValidation:LogFileValidationEnabled,KmsKeyId:KmsKeyId,S3Bucket:S3BucketName}' --output table
           echo ""
-          BUCKET=$(aws cloudtrail describe-trails --query 'trailList[0].S3BucketName' --output text)
-          echo "=== S3 Bucket Protection: $BUCKET ==="
-          echo "Versioning:"
-          aws s3api get-bucket-versioning --bucket $BUCKET
-          echo ""
-          echo "Public Access Block:"
-          aws s3api get-public-access-block --bucket $BUCKET
-          echo ""
-          echo "Bucket Policy:"
-          aws s3api get-bucket-policy --bucket $BUCKET --query 'Policy' --output text | jq .
+          for bucket in $(aws cloudtrail describe-trails --query 'trailList[*].[S3BucketName]' --output text | sort -u); do
+            echo "Bucket: $bucket"
+            echo "=== S3 Bucket Protection: $BUCKET ==="
+            echo "Versioning:"
+            aws s3api get-bucket-versioning --bucket "$bucket"
+            echo ""
+            echo "Public Access Block:"
+            aws s3api get-public-access-block --bucket "$bucket"
+            echo ""
+            echo "Bucket Policy:"
+            aws s3api get-bucket-policy --bucket "$bucket" --query 'Policy' --output text | jq .
+          done
       azure:
         commands:
-          - cmd: "az storage account show --name ACCOUNT --query '{AllowBlobPublicAccess:allowBlobPublicAccess,MinimumTlsVersion:minimumTlsVersion}'"
+          - cmd: az storage account show --name "$STORAGE_ACCOUNT" --query '{AllowBlobPublicAccess:allowBlobPublicAccess,MinimumTlsVersion:minimumTlsVersion}'
+            for_each: storage_account
             description: "Check storage account security settings"
             pass_criteria: "Public access disabled, TLS 1.2+ required"
-          - cmd: "az role assignment list --scope /subscriptions/SUB_ID/resourceGroups/RG/providers/Microsoft.Storage/storageAccounts/ACCOUNT"
+          - cmd: az role assignment list --scope "$STORAGE_ACCOUNT_ID"
+            for_each: storage_account
             description: "Review storage account access assignments"
             pass_criteria: "Access restricted to authorized roles"
-          - cmd: "az storage account blob-service-properties show --account-name ACCOUNT --query 'isVersioningEnabled'"
+          - cmd: az storage account blob-service-properties show --account-name "$STORAGE_ACCOUNT" --query 'isVersioningEnabled'
+            for_each: storage_account
             description: "Check blob versioning"
             pass_criteria: "Versioning is enabled"
       gcp:
         commands:
-          - cmd: "gsutil iam get gs://LOG_BUCKET"
+          - cmd: gcloud storage buckets get-iam-policy "gs://$BUCKET"
+            for_each: log_bucket
             description: "Check IAM permissions on log bucket"
             pass_criteria: "Access restricted to appropriate roles"
-          - cmd: "gsutil retention get gs://LOG_BUCKET"
+          - cmd: gcloud storage buckets describe "gs://$BUCKET" --format='json(name,retention_policy)'
+            for_each: log_bucket
             description: "Check retention policy on log bucket"
             pass_criteria: "Retention policy is set"
-          - cmd: "gsutil versioning get gs://LOG_BUCKET"
+          - cmd: gcloud storage buckets describe "gs://$BUCKET" --format='json(name,versioning_enabled)'
+            for_each: log_bucket
             description: "Check versioning on log bucket"
             pass_criteria: "Versioning is enabled"
       kubernetes:
@@ -563,7 +602,8 @@ controls:
             pass_criteria: "Logs can be exported to separate account"
       azure:
         commands:
-          - cmd: "az monitor diagnostic-settings list --resource RESOURCE_ID --query '[].{StorageAccount:storageAccountId,Workspace:workspaceId}'"
+          - cmd: az monitor diagnostic-settings list --resource "$RESOURCE_ID" --query '[].{StorageAccount:storageAccountId,Workspace:workspaceId}'
+            for_each: logged_resource
             description: "Check diagnostic settings destinations"
             pass_criteria: "Logs sent to separate storage account or workspace"
       gcp:
@@ -582,11 +622,13 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-users-in-group --group-name CloudTrailAdmins"
-            description: "List users with CloudTrail admin access"
+          - cmd: aws iam list-entities-for-policy --policy-arn "arn:$PARTITION:iam::aws:policy/AWSCloudTrail_FullAccess"
+            for_each: partition
+            description: "List the users, groups and roles with the CloudTrail full access policy"
             pass_criteria: "Limited number of users with CloudTrail admin"
-          - cmd: "aws iam list-attached-group-policies --group-name CloudTrailAdmins"
-            description: "Check policies attached to CloudTrail admin group"
+          - cmd: aws iam list-attached-group-policies --group-name "$GROUP_NAME"
+            for_each: iam_group
+            description: "List the policies attached to every IAM group"
             pass_criteria: "Appropriate policies attached"
       azure:
         commands:
@@ -595,7 +637,8 @@ controls:
             pass_criteria: "Limited number of contributors"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT --filter='bindings.role:logging.admin'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --filter='bindings.role:roles/logging.admin' --format='table(bindings.role,bindings.members)'
+            for_each: project
             description: "List logging admins"
             pass_criteria: "Limited number of logging admins"
 
@@ -611,21 +654,25 @@ controls:
           - cmd: "aws cloudtrail describe-trails --query 'trailList[*].{Name:Name,LogFileValidation:LogFileValidationEnabled}'"
             description: "Check log file integrity validation"
             pass_criteria: "LogFileValidationEnabled is true"
-          - cmd: "aws cloudtrail validate-logs --trail-arn TRAIL_ARN --start-time START --end-time END"
+          - cmd: aws cloudtrail validate-logs --trail-arn "$TRAIL_ARN" --start-time "$(days_ago 1)"
+            for_each: trail
             description: "Validate log file integrity"
             pass_criteria: "Log files are valid and unmodified"
-          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.{KeyState:KeyState,KeySpec:KeySpec}'"
+          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.{KeyState:KeyState,KeySpec:KeySpec}'
+            for_each: kms_key
             description: "Verify KMS key used for signing"
             pass_criteria: "Key is enabled and appropriate spec"
       azure:
         commands:
-          - cmd: "az storage blob immutability-policy show --account-name ACCOUNT --container-name logs --blob-name BLOB"
+          - cmd: az storage container-rm list --storage-account "$STORAGE_ACCOUNT" --query '[].{Name:name,ImmutabilityPolicy:hasImmutabilityPolicy,LegalHold:hasLegalHold}'
+            for_each: storage_account
             description: "Check immutability policy"
             pass_criteria: "Immutability policy prevents modification"
       gcp:
         commands:
-          - cmd: "gsutil ls -L gs://LOG_BUCKET/object | grep Hash"
-            description: "Check object hash for integrity"
+          - cmd: gcloud storage objects list "gs://$BUCKET/**" --limit=10 --format='table(name,crc32c_hash)'
+            for_each: log_bucket
+            description: "List the hashes of ten log objects"
             pass_criteria: "Hash values are recorded"
 
   AU-11:
@@ -640,7 +687,8 @@ controls:
           - cmd: "aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}'"
             description: "Check CloudWatch Logs retention settings"
             pass_criteria: "Retention meets policy requirements (typically 1-7 years)"
-          - cmd: "aws s3api get-bucket-lifecycle-configuration --bucket CLOUDTRAIL_BUCKET"
+          - cmd: aws s3api get-bucket-lifecycle-configuration --bucket "$BUCKET"
+            for_each: cloudtrail_bucket
             description: "Check S3 lifecycle rules for CloudTrail"
             pass_criteria: "Lifecycle rules retain logs for required period"
         evidence_script: |
@@ -652,14 +700,18 @@ controls:
           aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}' --output table
           echo ""
           echo "=== S3 Lifecycle Configuration ==="
-          BUCKET=$(aws cloudtrail describe-trails --query 'trailList[0].S3BucketName' --output text)
-          aws s3api get-bucket-lifecycle-configuration --bucket $BUCKET 2>/dev/null || echo "No lifecycle configuration"
+          for bucket in $(aws cloudtrail describe-trails --query 'trailList[*].[S3BucketName]' --output text | sort -u); do
+            echo "Bucket: $bucket"
+            aws s3api get-bucket-lifecycle-configuration --bucket "$bucket" 2>/dev/null || echo "No lifecycle configuration, or not readable"
+          done
       azure:
         commands:
-          - cmd: "az monitor log-analytics workspace show --resource-group RG --workspace-name WS --query 'retentionInDays'"
+          - cmd: az monitor log-analytics workspace show --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE" --query 'retentionInDays'
+            for_each: log_workspace
             description: "Check Log Analytics retention"
             pass_criteria: "Retention meets policy requirements"
-          - cmd: "az storage management-policy show --account-name ACCOUNT"
+          - cmd: az storage account management-policy show --resource-group "$RESOURCE_GROUP" --account-name "$STORAGE_ACCOUNT"
+            for_each: storage_account
             description: "Check storage lifecycle management policy"
             pass_criteria: "Lifecycle rules retain logs appropriately"
       gcp:
@@ -667,7 +719,8 @@ controls:
           - cmd: "gcloud logging buckets describe _Default --location=global --format='value(retentionDays)'"
             description: "Check default log bucket retention"
             pass_criteria: "Retention meets policy requirements"
-          - cmd: "gsutil lifecycle get gs://LOG_BUCKET"
+          - cmd: gcloud storage buckets describe "gs://$BUCKET" --format='json(name,lifecycle_config)'
+            for_each: log_bucket
             description: "Check GCS lifecycle rules"
             pass_criteria: "Lifecycle rules retain logs appropriately"
       kubernetes:
@@ -692,7 +745,7 @@ controls:
           - cmd: "aws configservice describe-configuration-recorder-status"
             description: "Check AWS Config recorder status"
             pass_criteria: "Recording is true"
-          - cmd: "aws vpc describe-flow-logs"
+          - cmd: aws ec2 describe-flow-logs
             description: "Check VPC Flow Logs configuration"
             pass_criteria: "Flow logs enabled for VPCs"
         evidence_script: |
@@ -710,23 +763,27 @@ controls:
           aws ec2 describe-flow-logs --query 'FlowLogs[*].{VPC:ResourceId,Status:FlowLogStatus,Destination:LogDestination}' --output table
       azure:
         commands:
-          - cmd: "az monitor diagnostic-settings list --resource RESOURCE_ID"
+          - cmd: az monitor diagnostic-settings list --resource "$RESOURCE_ID"
+            for_each: logged_resource
             description: "Check diagnostic settings on resources"
             pass_criteria: "Diagnostic settings configured"
-          - cmd: "az network watcher flow-log list --location LOCATION"
+          - cmd: az network watcher flow-log list --location "$LOCATION"
+            for_each: network_watcher
             description: "Check NSG flow logs"
             pass_criteria: "Flow logs enabled for NSGs"
       gcp:
         commands:
-          - cmd: "gcloud compute networks subnets describe SUBNET --region=REGION --format='value(enableFlowLogs)'"
+          - cmd: gcloud compute networks subnets describe "$SUBNET" --region="$REGION" --format='value(enableFlowLogs)'
+            for_each: subnet
             description: "Check VPC Flow Logs"
             pass_criteria: "Flow logs enabled"
-          - cmd: "gcloud projects get-iam-policy PROJECT --format=json | jq '.auditConfigs'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.auditConfigs'
+            for_each: project
             description: "Check audit configuration"
             pass_criteria: "Audit configs set for required services"
       kubernetes:
         commands:
-          - cmd: "kubectl get pods -n kube-system -l component=kube-apiserver -o jsonpath='{.items[0].spec.containers[0].command}' | tr ',' '\n' | grep audit"
+          - cmd: kubectl get pods -n kube-system -l component=kube-apiserver -o json | jq -r '.items[].spec.containers[0].command[] | select(contains("audit"))'
             description: "Check API server audit configuration"
             pass_criteria: "Audit policy and log path configured"
 
@@ -747,12 +804,13 @@ controls:
             pass_criteria: "Security Hub aggregates findings"
       azure:
         commands:
-          - cmd: "az sentinel show --resource-group RG --workspace-name WS"
+          - cmd: az resource list --resource-type Microsoft.OperationsManagement/solutions --query '[?starts_with(name,`SecurityInsights`)].{Name:name,ResourceGroup:resourceGroup}'
             description: "Check Sentinel for centralized SIEM"
             pass_criteria: "Sentinel workspace configured"
       gcp:
         commands:
-          - cmd: "gcloud logging sinks list --organization=ORG_ID"
+          - cmd: gcloud logging sinks list --organization="$ORG_ID"
+            for_each: organization
             description: "Check organization-level log sinks"
             pass_criteria: "Organization sink exports to central location"
 
@@ -766,10 +824,11 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail put-event-selectors --trail-name TRAIL --event-selectors file://selectors.json --dry-run"
-            description: "Test ability to modify event selectors"
-            pass_criteria: "Authorized users can modify selectors"
-          - cmd: "aws iam simulate-principal-policy --policy-source-arn USER_ARN --action-names cloudtrail:PutEventSelectors"
+          - cmd: aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=PutEventSelectors --query 'Events[].{Time:EventTime,User:Username}'
+            description: "List who changed the event selectors in the last 90 days"
+            pass_criteria: "Only authorized users changed the selectors"
+          - cmd: aws iam simulate-principal-policy --policy-source-arn "$USER_ARN" --action-names cloudtrail:PutEventSelectors --query 'EvaluationResults[].{Action:EvalActionName,Decision:EvalDecision}'
+            for_each: iam_user
             description: "Check who can modify CloudTrail selectors"
             pass_criteria: "Only authorized users have permission"
       azure:
@@ -779,7 +838,8 @@ controls:
             pass_criteria: "Limited authorized users"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT --filter='bindings.role:logging.configWriter'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --filter='bindings.role:roles/logging.configWriter' --format='table(bindings.role,bindings.members)'
+            for_each: project
             description: "List logging config writers"
             pass_criteria: "Limited authorized users"
 
@@ -794,17 +854,19 @@ controls:
           - cmd: "aws macie2 describe-buckets"
             description: "Check Macie for data discovery"
             pass_criteria: "Macie is monitoring S3 buckets"
-          - cmd: "aws guardduty list-findings --detector-id DETECTOR --finding-criteria '{\"Criterion\":{\"type\":{\"Eq\":[\"UnauthorizedAccess:S3/MaliciousIPCaller\"]}}}'"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --finding-criteria '{"Criterion":{"type":{"Eq":["UnauthorizedAccess:S3/MaliciousIPCaller"]}}}'
+            for_each: guardduty_detector
             description: "Check for data exfiltration findings"
             pass_criteria: "Monitoring for data disclosure"
       azure:
         commands:
-          - cmd: "az security atp storage show --resource-group RG --storage-account ACCOUNT"
+          - cmd: az security atp storage show --resource-group "$RESOURCE_GROUP" --storage-account "$STORAGE_ACCOUNT"
+            for_each: storage_account
             description: "Check Advanced Threat Protection for Storage"
             pass_criteria: "ATP enabled for storage"
       gcp:
         commands:
-          - cmd: "gcloud dlp jobs list"
+          - cmd: gcloud asset search-all-resources --asset-types='dlp.googleapis.com/DlpJob,dlp.googleapis.com/JobTrigger,dlp.googleapis.com/DiscoveryConfig' --format='table(name,assetType,location)'
             description: "List DLP jobs for data monitoring"
             pass_criteria: "DLP jobs are configured"
 
@@ -825,12 +887,14 @@ controls:
             pass_criteria: "Session logging is configured"
       azure:
         commands:
-          - cmd: "az vm run-command list --resource-group RG --vm-name VM"
+          - cmd: az vm run-command list --resource-group "$RESOURCE_GROUP" --vm-name "$VM"
+            for_each: virtual_machine
             description: "List VM run command history"
             pass_criteria: "Command history is available"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(metadata.items)' | grep enable-oslogin"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)' | grep enable-oslogin
+            for_each: instance
             description: "Check OS Login configuration"
             pass_criteria: "OS Login enabled for session auditing"
 
@@ -856,6 +920,7 @@ controls:
             pass_criteria: "Central workspace for cross-org logging"
       gcp:
         commands:
-          - cmd: "gcloud logging sinks list --organization=ORG_ID"
+          - cmd: gcloud logging sinks list --organization="$ORG_ID"
+            for_each: organization
             description: "List organization-wide log sinks"
             pass_criteria: "Organization sink for cross-project logging"

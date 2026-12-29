@@ -22,7 +22,8 @@ controls:
             pass_criteria: "Configuration policies are assigned"
       gcp:
         commands:
-          - cmd: "gcloud resource-manager org-policies list --organization=ORG_ID"
+          - cmd: gcloud resource-manager org-policies list --organization="$ORG_ID"
+            for_each: organization
             description: "List organization policies"
             pass_criteria: "Configuration policies are defined"
 
@@ -49,7 +50,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Conformance Packs ==="
-          aws configservice describe-conformance-packs --query 'ConformancePackDetails[*].{Name:ConformancePackName,Status:ConformancePackState}' --output table
+          aws configservice describe-conformance-pack-status --query 'ConformancePackStatusDetails[*].{Name:ConformancePackName,Status:ConformancePackState}' --output table
           echo ""
           echo "=== Launch Templates ==="
           aws ec2 describe-launch-templates --query 'LaunchTemplates[*].{Name:LaunchTemplateName,Version:LatestVersionNumber}' --output table
@@ -120,10 +121,12 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws configservice get-resource-config-history --resource-type AWS::EC2::Instance --resource-id INSTANCE_ID --limit 5"
+          - cmd: aws configservice get-resource-config-history --resource-type AWS::EC2::Instance --resource-id "$INSTANCE_ID" --limit 5
+            for_each: ec2_instance
             description: "Check configuration history"
             pass_criteria: "Configuration history is maintained"
-          - cmd: "aws ec2 describe-launch-template-versions --launch-template-id TEMPLATE_ID"
+          - cmd: aws ec2 describe-launch-template-versions --launch-template-id "$LAUNCH_TEMPLATE_ID" --query 'LaunchTemplateVersions[].{Version:VersionNumber,Created:CreateTime,By:CreatedBy,Default:DefaultVersion}'
+            for_each: launch_template
             description: "List launch template versions"
             pass_criteria: "Multiple versions maintained"
       azure:
@@ -171,7 +174,8 @@ controls:
           - cmd: "az monitor activity-log list --max-events 10 --query '[].{Operation:operationName.value,Status:status.value,Caller:caller}'"
             description: "Check Activity Log for changes"
             pass_criteria: "Changes are logged"
-          - cmd: "az devops project list"
+          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL"
+            needs: [AZURE_DEVOPS_ORG_URL]
             description: "List DevOps projects"
             pass_criteria: "Changes go through DevOps"
       gcp:
@@ -200,12 +204,14 @@ controls:
           - cmd: "aws codepipeline list-pipelines"
             description: "List CI/CD pipelines"
             pass_criteria: "Pipelines include testing stages"
-          - cmd: "aws cloudformation describe-change-sets --stack-name STACK"
+          - cmd: aws cloudformation list-change-sets --stack-name "$STACK_NAME"
+            for_each: stack
             description: "Check change sets for testing"
             pass_criteria: "Change sets document changes"
       azure:
         commands:
-          - cmd: "az pipelines list"
+          - cmd: az pipelines list --organization "$AZURE_DEVOPS_ORG_URL" --project "$PROJECT"
+            for_each: devops_project
             description: "List Azure Pipelines"
             pass_criteria: "Pipelines include testing"
       gcp:
@@ -223,21 +229,24 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudformation describe-change-sets --stack-name STACK --query 'Summaries[*].{Name:ChangeSetName,Status:Status}'"
+          - cmd: aws cloudformation list-change-sets --stack-name "$STACK_NAME" --query 'Summaries[*].{Name:ChangeSetName,Status:Status}'
+            for_each: stack
             description: "List change sets for impact analysis"
             pass_criteria: "Change sets exist for proposed changes"
-          - cmd: "aws access-analyzer list-analyzers"
+          - cmd: aws accessanalyzer list-analyzers
             description: "List Access Analyzers for impact analysis"
             pass_criteria: "Access Analyzer evaluates policy changes"
       azure:
         commands:
-          - cmd: "az policy state list --query '[?complianceState==`NonCompliant`]' --management-group MG"
+          - cmd: az policy state list --query '[?complianceState==`NonCompliant`]' --management-group "$MANAGEMENT_GROUP"
+            for_each: management_group
             description: "Check policy compliance for impact"
             pass_criteria: "Compliance impact is analyzed"
       gcp:
         commands:
-          - cmd: "gcloud iam policy-intelligence simulate-org-policy"
-            description: "Simulate policy impact"
+          - cmd: gcloud recommender insights list --insight-type=google.iam.policy.Insight --location=global --project="$PROJECT_ID"
+            for_each: project
+            description: "List the policy insights that show which permissions are in use"
             pass_criteria: "Policy impact is analyzed"
 
   CM-5:
@@ -275,10 +284,12 @@ controls:
             pass_criteria: "Locks protect critical resources"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT --filter='bindings.role:editor'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --filter='bindings.role:roles/editor' --format='table(bindings.role,bindings.members)'
+            for_each: project
             description: "List users with Editor role"
             pass_criteria: "Change access is restricted"
-          - cmd: "gcloud resource-manager org-policies describe constraints/compute.requireShieldedVm --organization=ORG_ID"
+          - cmd: gcloud resource-manager org-policies describe constraints/compute.requireShieldedVm --organization="$ORG_ID"
+            for_each: organization
             description: "Check organization constraints"
             pass_criteria: "Constraints enforce restrictions"
       kubernetes:
@@ -351,7 +362,8 @@ controls:
           - cmd: "aws ssm describe-instance-information --query 'InstanceInformationList[*].{Id:InstanceId,PingStatus:PingStatus,AssociationStatus:AssociationStatus}'"
             description: "Check SSM managed instances"
             pass_criteria: "Instances are SSM managed"
-          - cmd: "aws configservice describe-remediation-configurations"
+          - cmd: aws configservice describe-remediation-configurations --config-rule-names "$CONFIG_RULE"
+            for_each: config_rule
             description: "List auto-remediation configs"
             pass_criteria: "Auto-remediation is configured"
       azure:
@@ -361,7 +373,8 @@ controls:
             pass_criteria: "Auto-remediation is configured"
       gcp:
         commands:
-          - cmd: "gcloud compute instances os-inventory describe INSTANCE"
+          - cmd: gcloud compute instances os-inventory describe "$INSTANCE" --zone="$ZONE"
+            for_each: instance
             description: "Check OS inventory"
             pass_criteria: "OS inventory is automated"
 
@@ -377,7 +390,8 @@ controls:
           - cmd: "aws ec2 describe-security-groups --query 'SecurityGroups[*].{GroupId:GroupId,GroupName:GroupName,IpPermissions:IpPermissions}'"
             description: "Check security group rules"
             pass_criteria: "Only necessary ports are open"
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[*].{Protocol:Protocol,Port:Port}'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[*].{Protocol:Protocol,Port:Port}'
+            for_each: load_balancer
             description: "Check load balancer listeners"
             pass_criteria: "Only necessary protocols/ports"
           - cmd: "aws lambda list-functions --query 'Functions[*].{Name:FunctionName,Runtime:Runtime}'"
@@ -392,13 +406,18 @@ controls:
           aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`]]].{GroupId:GroupId,GroupName:GroupName,Ports:IpPermissions[*].{From:FromPort,To:ToPort,Protocol:IpProtocol}}' --output json
           echo ""
           echo "=== Running Services ==="
-          aws ecs list-services --cluster default 2>/dev/null || echo "No ECS services"
+          for cluster in $(aws ecs list-clusters --query 'clusterArns[*]' --output text); do
+            echo "Cluster: $cluster"
+            aws ecs list-services --cluster "$cluster" --query 'serviceArns' --output table
+          done
       azure:
         commands:
-          - cmd: "az network nsg rule list --nsg-name NSG --resource-group RG"
+          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP"
+            for_each: network_security_group
             description: "List NSG rules"
             pass_criteria: "Only necessary rules"
-          - cmd: "az vm extension list --vm-name VM --resource-group RG"
+          - cmd: az vm extension list --vm-name "$VM" --resource-group "$RESOURCE_GROUP"
+            for_each: virtual_machine
             description: "List VM extensions"
             pass_criteria: "Only necessary extensions"
       gcp:
@@ -425,7 +444,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws trustedadvisor describe-checks --language en"
+          - cmd: aws support describe-trusted-advisor-checks --language en
             description: "List Trusted Advisor checks"
             pass_criteria: "Trusted Advisor reviews are current"
           - cmd: "aws securityhub get-findings --filters '{\"ProductName\":[{\"Value\":\"Security Hub\",\"Comparison\":\"EQUALS\"}]}' --max-items 10"
@@ -438,7 +457,8 @@ controls:
             pass_criteria: "Assessments are reviewed"
       gcp:
         commands:
-          - cmd: "gcloud recommender recommendations list --recommender=google.iam.policy.Recommender --location=global"
+          - cmd: gcloud recommender recommendations list --recommender=google.iam.policy.Recommender --location=global --project="$PROJECT_ID"
+            for_each: project
             description: "List IAM recommendations"
             pass_criteria: "Recommendations are reviewed"
 
@@ -460,19 +480,21 @@ controls:
             pass_criteria: "SCPs restrict execution"
       azure:
         commands:
-          - cmd: "az vm run-command list --location LOCATION"
+          - cmd: az vm run-command list --location "$LOCATION"
+            for_each: location
             description: "Check allowed run commands"
             pass_criteria: "Run commands are controlled"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(shieldedInstanceConfig)'"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(shieldedInstanceConfig)'
+            for_each: instance
             description: "Check Shielded VM settings"
             pass_criteria: "Secure boot prevents unauthorized execution"
       kubernetes:
         commands:
-          - cmd: "kubectl get podsecuritypolicies"
-            description: "Check pod security policies"
-            pass_criteria: "PSPs prevent unauthorized execution"
+          - cmd: kubectl get namespaces -o json | jq '.items[] | {name:.metadata.name,podSecurity:(.metadata.labels["pod-security.kubernetes.io/enforce"] // "not set")}'
+            description: "Check the Pod Security Standard enforced in each namespace"
+            pass_criteria: "Every namespace that runs workloads enforces the baseline or restricted standard"
 
   CM-8:
     title: System Component Inventory
@@ -547,7 +569,7 @@ controls:
             pass_criteria: "Launches are tracked"
       azure:
         commands:
-          - cmd: "az monitor activity-log list --resource-type Microsoft.Compute/virtualMachines --max-events 10"
+          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query '[?contains(operationName.value,`Microsoft.Compute/virtualMachines`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check VM activity log"
             pass_criteria: "VM changes are tracked"
       gcp:
@@ -605,7 +627,8 @@ controls:
             pass_criteria: "Policies support CM"
       gcp:
         commands:
-          - cmd: "gcloud resource-manager org-policies list --organization=ORG_ID"
+          - cmd: gcloud resource-manager org-policies list --organization="$ORG_ID"
+            for_each: organization
             description: "List organization policies"
             pass_criteria: "Org policies support CM"
 
@@ -623,12 +646,13 @@ controls:
           - cmd: "aws license-manager list-licenses"
             description: "List License Manager licenses"
             pass_criteria: "Software licenses are tracked"
-          - cmd: "aws marketplace-catalog list-entities --catalog AWSMarketplace --entity-type SaaSProduct"
+          - cmd: aws marketplace-catalog list-entities --region us-east-1 --catalog AWSMarketplace --entity-type SaaSProduct
             description: "List Marketplace subscriptions"
             pass_criteria: "Marketplace usage is tracked"
       azure:
         commands:
-          - cmd: "az vm list-usage --location LOCATION"
+          - cmd: az vm list-usage --location "$LOCATION"
+            for_each: location
             description: "List VM usage"
             pass_criteria: "Usage is tracked"
       gcp:
@@ -655,12 +679,14 @@ controls:
             pass_criteria: "SCPs restrict software installation"
       azure:
         commands:
-          - cmd: "az vm extension list --vm-name VM --resource-group RG"
+          - cmd: az vm extension list --vm-name "$VM" --resource-group "$RESOURCE_GROUP"
+            for_each: virtual_machine
             description: "List installed extensions"
             pass_criteria: "Only approved extensions installed"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(metadata.items)'"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)'
+            for_each: instance
             description: "Check instance metadata for software policies"
             pass_criteria: "Metadata enforces software policies"
       kubernetes:
@@ -710,12 +736,14 @@ controls:
           - cmd: "aws signer list-signing-jobs"
             description: "List code signing jobs"
             pass_criteria: "Code signing is used"
-          - cmd: "aws lambda get-code-signing-config --code-signing-config-arn ARN"
+          - cmd: aws lambda get-code-signing-config --code-signing-config-arn "$CODE_SIGNING_CONFIG_ARN"
+            for_each: code_signing_config
             description: "Check Lambda code signing"
             pass_criteria: "Lambda functions require signed code"
       azure:
         commands:
-          - cmd: "az acr show --name REGISTRY --query 'policies.trustPolicy'"
+          - cmd: az acr show --name "$REGISTRY" --query 'policies.trustPolicy'
+            for_each: container_registry
             description: "Check ACR trust policy"
             pass_criteria: "Image signing is required"
       gcp:

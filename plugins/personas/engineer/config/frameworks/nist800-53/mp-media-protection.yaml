@@ -24,7 +24,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-policy --bucket BUCKET"
+          - cmd: aws s3api get-bucket-policy --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 bucket access policy"
             pass_criteria: "Media access is restricted"
           - cmd: "aws ec2 describe-volumes --query 'Volumes[*].{VolumeId:VolumeId,Encrypted:Encrypted,Attachments:Attachments}'"
@@ -38,7 +39,7 @@ controls:
           echo "=== S3 Bucket Access (Public Access Block) ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo "Bucket: $bucket"
-            aws s3api get-public-access-block --bucket "$bucket" 2>/dev/null || echo "No public access block"
+            aws s3api get-public-access-block --bucket "$bucket" 2>/dev/null || echo "No public access block, or not readable"
             echo "---"
           done
       azure:
@@ -48,7 +49,8 @@ controls:
             pass_criteria: "Public access is restricted"
       gcp:
         commands:
-          - cmd: "gsutil iam get gs://BUCKET"
+          - cmd: gcloud storage buckets get-iam-policy "gs://$BUCKET"
+            for_each: bucket
             description: "Check bucket IAM"
             pass_criteria: "Bucket access is restricted"
 
@@ -60,7 +62,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-object-tagging --bucket BUCKET --key KEY"
+          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+            for_each: bucket
             description: "Check object classification tags"
             pass_criteria: "Objects are marked/tagged"
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=Classification"
@@ -89,7 +92,8 @@ controls:
           - cmd: "aws ec2 describe-volumes --query 'Volumes[?Encrypted==`true`]'"
             description: "Check for encrypted volumes"
             pass_criteria: "Media storage is encrypted"
-          - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
+          - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 encryption"
             pass_criteria: "S3 storage is encrypted"
         evidence_script: |
@@ -103,11 +107,12 @@ controls:
           echo "=== S3 Bucket Encryption ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED, or not readable"
           done
       azure:
         commands:
-          - cmd: "az disk list --query '[].{Name:name,Encrypted:encryptionSettingsCollection.enabled}'"
+          - cmd: az disk list --resource-group "$RESOURCE_GROUP" --query '[].{Name:name,Encrypted:encryptionSettingsCollection.enabled}'
+            for_each: resource_group
             description: "Check disk encryption"
             pass_criteria: "Disks are encrypted"
       gcp:
@@ -125,7 +130,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-policy --bucket BUCKET"
+          - cmd: aws s3api get-bucket-policy --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 transport policies"
             pass_criteria: "Transport requires encryption"
           - cmd: "aws snowball list-jobs"
@@ -166,10 +172,11 @@ controls:
           echo ""
           echo "=== Old Snapshots (Review for Deletion) ==="
           cutoff=$(date -d "-365 days" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -v-365d +%Y-%m-%dT%H:%M:%SZ)
-          aws ec2 describe-snapshots --owner-ids self --query "Snapshots[?StartTime<\`$cutoff\`].{Id:SnapshotId,StartTime:StartTime}" --output table | head -20
+          aws ec2 describe-snapshots --owner-ids self --query "Snapshots[?StartTime<\`$cutoff\`].{Id:SnapshotId,StartTime:StartTime}" --output table
       azure:
         commands:
-          - cmd: "az disk list --query '[?diskState==`Unattached`]'"
+          - cmd: az disk list --resource-group "$RESOURCE_GROUP" --query '[?diskState==`Unattached`]'
+            for_each: resource_group
             description: "Find unattached disks"
             pass_criteria: "Unattached disks are managed"
       gcp:
@@ -195,7 +202,7 @@ controls:
             pass_criteria: "Deletions are documented"
       azure:
         commands:
-          - cmd: "az monitor activity-log list --query '[?authorization.action contains `delete`]'"
+          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query '[?contains(operationName.value,`delete`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check deletion activity"
             pass_criteria: "Deletions are logged"
 
@@ -234,6 +241,6 @@ controls:
             pass_criteria: "Classification is documented"
       azure:
         commands:
-          - cmd: "az purview data-source list"
+          - cmd: az purview account list --query '[].{Name:name,Location:location}'
             description: "Check data governance"
             pass_criteria: "Data governance supports downgrading"

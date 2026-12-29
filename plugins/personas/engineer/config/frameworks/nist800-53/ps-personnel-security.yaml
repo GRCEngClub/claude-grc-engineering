@@ -38,7 +38,8 @@ controls:
             pass_criteria: "Groups reflect position designations"
       gcp:
         commands:
-          - cmd: "gcloud iam roles list --project=PROJECT"
+          - cmd: gcloud iam roles list --project="$PROJECT_ID"
+            for_each: project
             description: "List custom roles"
             pass_criteria: "Roles reflect position designations"
 
@@ -70,7 +71,8 @@ controls:
           echo "- Citizenship/work authorization (for applicable positions)"
       azure:
         commands:
-          - cmd: "az ad user list --query '[].{Name:displayName,Created:createdDateTime}'"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=displayName,createdDateTime" --query 'value[].{Name:displayName,Created:createdDateTime}'
+            for_each: graph
             description: "List users with creation dates"
             pass_criteria: "New users should have screening verified"
 
@@ -86,8 +88,8 @@ controls:
           - cmd: "aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName'"
             description: "Find users who have never logged in"
             pass_criteria: "Review for potential terminated accounts"
-          - cmd: "aws iam generate-credential-report"
-            description: "Generate credential report"
+          - cmd: aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,5,11,16
+            description: "Show when each user last used a password or access key"
             pass_criteria: "Review for inactive accounts"
         evidence_script: |
           #!/bin/bash
@@ -97,7 +99,7 @@ controls:
           echo "=== Users with No Recent Activity ==="
           aws iam generate-credential-report >/dev/null 2>&1
           sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $5!="" {print $1,$5}' | head -20
+          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $5!="" {print $1,$5}'
           echo ""
           echo "=== Users Never Logged In ==="
           aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName' --output table
@@ -109,7 +111,7 @@ controls:
           echo "- Group memberships removed"
       azure:
         commands:
-          - cmd: "az ad user list --query '[?accountEnabled==false].displayName'"
+          - cmd: az ad user list --filter 'accountEnabled eq false' --query '[].userPrincipalName'
             description: "List disabled users"
             pass_criteria: "Terminated users are disabled"
       gcp:
@@ -133,21 +135,24 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-groups-for-user --user-name USERNAME"
+          - cmd: aws iam list-groups-for-user --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user group memberships"
             pass_criteria: "Memberships align with current role"
-          - cmd: "aws iam list-attached-user-policies --user-name USERNAME"
+          - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user policies"
             pass_criteria: "Policies align with current role"
       azure:
         commands:
-          - cmd: "az role assignment list --assignee USER_ID"
-            description: "Check user role assignments"
+          - cmd: az role assignment list --all --query '[?principalType==`User`].{User:principalName,Role:roleDefinitionName,Scope:scope}'
+            description: "List every role that a user holds"
             pass_criteria: "Roles align with current position"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT --filter='bindings.members:USER'"
-            description: "Check user IAM bindings"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --filter='bindings.members:user' --format='table(bindings.members,bindings.role)'
+            for_each: project
+            description: "List every role that a user holds"
             pass_criteria: "Bindings align with current role"
 
   PS-6:
@@ -159,12 +164,14 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-user-tags --user-name USERNAME"
+          - cmd: aws iam list-user-tags --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check for access agreement tags"
             pass_criteria: "Users tagged with agreement acknowledgment"
       azure:
         commands:
-          - cmd: "az ad terms-of-use list"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identityGovernance/termsOfUse/agreements" --query 'value[].{Name:displayName,MustView:isViewingBeforeAcceptanceRequired}'
+            for_each: graph
             description: "List Terms of Use"
             pass_criteria: "Terms of Use are defined"
 
@@ -208,7 +215,7 @@ controls:
             pass_criteria: "Sanctions result in access changes"
       azure:
         commands:
-          - cmd: "az monitor activity-log list --query '[?authorization.action contains `delete`]' --max-events 10"
+          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query '[?contains(operationName.value,`roleAssignments/delete`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check for access removal events"
             pass_criteria: "Sanctions result in access changes"
 

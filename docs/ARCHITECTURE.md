@@ -128,7 +128,7 @@ One plugin holds the cross-cutting commands. Other plugins either *feed* the hub
 | `/engineer:find-conflicts` | Surface conflicting requirements across frameworks |
 | `/engineer:optimize-multi-framework` | "Implement once, satisfy many" ROI report |
 | `/engineer:pipeline-status` | Show connector health: last run, auth, cache freshness |
-| `/engineer:collect-evidence` | Build framework-specific evidence packages from Findings |
+| `/engineer:collect-evidence` | Generate a script that collects audit evidence with the AWS, Azure, Google Cloud or Kubernetes CLI |
 | `/engineer:review-pr` | Review a PR for compliance regressions |
 
 ## Plugin categories

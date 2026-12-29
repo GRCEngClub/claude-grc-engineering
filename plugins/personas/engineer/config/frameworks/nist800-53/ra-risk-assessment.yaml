@@ -22,7 +22,8 @@ controls:
             pass_criteria: "Assessments are configured"
       gcp:
         commands:
-          - cmd: "gcloud scc settings describe --organization=ORG_ID"
+          - cmd: gcloud scc manage services list --parent="organizations/$ORG_ID"
+            for_each: organization
             description: "Check SCC settings"
             pass_criteria: "SCC is configured"
 
@@ -50,7 +51,7 @@ controls:
           aws resourcegroupstaggingapi get-resources --tag-filters Key=DataClassification --query 'ResourceTagMappingList[*].{ARN:ResourceARN,Tags:Tags}' --output table
           echo ""
           echo "=== Macie Classification ==="
-          aws macie2 describe-buckets --query 'buckets[*].{Bucket:bucketName,ClassifiableCount:classifiableObjectCount}' --output table 2>/dev/null || echo "Macie not enabled"
+          aws macie2 describe-buckets --query 'buckets[*].{Bucket:bucketName,ClassifiableCount:classifiableObjectCount}' --output table 2>/dev/null || echo "Macie not enabled, or not readable"
       azure:
         commands:
           - cmd: "az resource list --query '[?tags.DataClassification!=null].{Name:name,Classification:tags.DataClassification}'"
@@ -78,7 +79,8 @@ controls:
           - cmd: "aws inspector2 list-findings --filter-criteria '{\"severity\":[{\"comparison\":\"EQUALS\",\"value\":\"CRITICAL\"}]}'"
             description: "Get critical vulnerability findings"
             pass_criteria: "Vulnerabilities are assessed"
-          - cmd: "aws guardduty list-findings --detector-id DETECTOR --finding-criteria '{\"Criterion\":{\"severity\":{\"Gte\":7}}}'"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --finding-criteria '{"Criterion":{"severity":{"Gte":7}}}'
+            for_each: guardduty_detector
             description: "Get high-severity GuardDuty findings"
             pass_criteria: "Threats are assessed"
         evidence_script: |
@@ -87,13 +89,13 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Security Hub Finding Summary ==="
-          aws securityhub get-findings --max-items 50 --query 'Findings[*].Severity.Label' --output text | sort | uniq -c | sort -rn
+          aws securityhub get-findings --query 'Findings[*].[Severity.Label]' --output text | sort | uniq -c | sort -rn
           echo ""
           echo "=== Critical Findings ==="
           aws securityhub get-findings --filters '{"SeverityLabel":[{"Value":"CRITICAL","Comparison":"EQUALS"}]}' --max-items 10 --query 'Findings[*].{Title:Title,Resource:Resources[0].Id}' --output table
           echo ""
           echo "=== Inspector Vulnerability Summary ==="
-          aws inspector2 list-finding-aggregations --aggregation-type SEVERITY --query 'responses[*].{Severity:severityCounts}' --output json 2>/dev/null || echo "Inspector not enabled"
+          aws inspector2 list-finding-aggregations --aggregation-type ACCOUNT --query 'responses[*].accountAggregation.{Account:accountId,Severity:severityCounts}' --output json 2>/dev/null || echo "Inspector not enabled, or not readable"
       azure:
         commands:
           - cmd: "az security assessment list --query '[?status.code==`Unhealthy`].{Name:name,Severity:metadata.severity}'"
@@ -104,7 +106,8 @@ controls:
             pass_criteria: "Threats are assessed"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --filter='severity>=HIGH'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE" AND (severity="HIGH" OR severity="CRITICAL")'
+            for_each: organization
             description: "Get high-severity findings"
             pass_criteria: "Risks are assessed"
       kubernetes:
@@ -122,20 +125,24 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ecr describe-image-scan-findings --repository-name REPO --image-id imageTag=latest"
+          - cmd: aws ecr describe-image-scan-findings --repository-name "$REPOSITORY" --image-id imageDigest="$IMAGE_DIGEST"
+            for_each: ecr_image
             description: "Check container image vulnerabilities"
             pass_criteria: "Third-party images are scanned"
-          - cmd: "aws codeartifact list-packages --domain DOMAIN --repository REPO"
+          - cmd: aws codeartifact list-packages --domain "$DOMAIN" --repository "$REPOSITORY"
+            for_each: codeartifact_repository
             description: "List CodeArtifact packages"
             pass_criteria: "Dependencies are tracked"
       azure:
         commands:
-          - cmd: "az acr repository show-manifests --name REGISTRY --repository REPO"
+          - cmd: az acr repository show-manifests --name "$REGISTRY" --repository "$REPOSITORY"
+            for_each: container_repository
             description: "Check container repository"
             pass_criteria: "Container sources are tracked"
       gcp:
         commands:
-          - cmd: "gcloud artifacts docker images list LOCATION-docker.pkg.dev/PROJECT/REPO"
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY"
+            for_each: artifact_repository
             description: "List artifact images"
             pass_criteria: "Artifacts are tracked"
 
@@ -155,7 +162,8 @@ controls:
           - cmd: "aws inspector2 list-findings --max-results 20"
             description: "List vulnerability findings"
             pass_criteria: "Vulnerabilities are identified"
-          - cmd: "aws ecr describe-image-scan-findings --repository-name REPO --image-id imageTag=latest"
+          - cmd: aws ecr describe-image-scan-findings --repository-name "$REPOSITORY" --image-id imageDigest="$IMAGE_DIGEST"
+            for_each: ecr_image
             description: "Check ECR image scan"
             pass_criteria: "Container images are scanned"
         evidence_script: |
@@ -164,30 +172,35 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Inspector Coverage ==="
-          aws inspector2 list-coverage --query 'coveredResources[*].{ResourceId:resourceId,Type:resourceType,Status:scanStatus.statusCode}' --output table 2>/dev/null || echo "Inspector not enabled"
+          aws inspector2 list-coverage --query 'coveredResources[*].{ResourceId:resourceId,Type:resourceType,Status:scanStatus.statusCode}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
           echo ""
           echo "=== Vulnerability Findings by Severity ==="
-          aws inspector2 list-finding-aggregations --aggregation-type SEVERITY --output json 2>/dev/null || echo "Inspector not enabled"
+          aws inspector2 list-finding-aggregations --aggregation-type ACCOUNT --output json 2>/dev/null || echo "Inspector not enabled, or not readable"
           echo ""
           echo "=== ECR Image Scan Results ==="
           for repo in $(aws ecr describe-repositories --query 'repositories[*].repositoryName' --output text); do
             echo "Repository: $repo"
-            aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageTag=latest --query 'imageScanFindings.findingSeverityCounts' 2>/dev/null || echo "No scans"
+            digest=$(aws ecr describe-images --repository-name "$repo" --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageDigest' --output text)
+            if [ "$digest" = "None" ]; then echo "No images"; continue; fi
+            aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageDigest="$digest" --query 'imageScanFindings.findingSeverityCounts' 2>/dev/null || echo "No scans, or not readable"
           done
       azure:
         commands:
           - cmd: "az security assessment list --query '[?contains(name,`vulnerability`)]'"
             description: "Check vulnerability assessments"
             pass_criteria: "Vulnerabilities are scanned"
-          - cmd: "az acr task list --registry REGISTRY"
+          - cmd: az acr task list --registry "$REGISTRY"
+            for_each: container_registry
             description: "Check ACR scan tasks"
             pass_criteria: "Container scanning is configured"
       gcp:
         commands:
-          - cmd: "gcloud container images describe IMAGE --show-package-vulnerability"
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"' --limit=20 --format=json
+            for_each: artifact_repository
             description: "Check image vulnerabilities"
             pass_criteria: "Images are scanned"
-          - cmd: "gcloud scc findings list ORG_ID --filter='category:Vulnerability'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE" AND finding_class="VULNERABILITY"'
+            for_each: organization
             description: "List vulnerability findings"
             pass_criteria: "Vulnerabilities are tracked"
       kubernetes:
@@ -215,7 +228,8 @@ controls:
             pass_criteria: "Assessments are current"
       gcp:
         commands:
-          - cmd: "gcloud container images list-tags IMAGE"
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --sort-by='~UPDATE_TIME' --limit=20
+            for_each: artifact_repository
             description: "List image tags for scanning"
             pass_criteria: "New images are scanned"
 
@@ -255,7 +269,8 @@ controls:
             pass_criteria: "Scanning has appropriate access"
       azure:
         commands:
-          - cmd: "az vm run-command list --location LOCATION"
+          - cmd: az vm run-command list --location "$LOCATION"
+            for_each: location
             description: "Check run command capability"
             pass_criteria: "Run commands enable scanning"
 
@@ -270,7 +285,8 @@ controls:
           - cmd: "aws securityhub get-findings --filters '{\"WorkflowStatus\":[{\"Value\":\"RESOLVED\",\"Comparison\":\"EQUALS\"}]}' --max-items 10"
             description: "Check resolved findings"
             pass_criteria: "Risks are being addressed"
-          - cmd: "aws configservice describe-remediation-execution-status"
+          - cmd: aws configservice describe-remediation-execution-status --config-rule-name "$CONFIG_RULE"
+            for_each: config_rule
             description: "Check remediation status"
             pass_criteria: "Remediations are executed"
       azure:
@@ -280,7 +296,8 @@ controls:
             pass_criteria: "Risks are remediated"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --filter='state=INACTIVE'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="INACTIVE"'
+            for_each: organization
             description: "List resolved findings"
             pass_criteria: "Findings are addressed"
 

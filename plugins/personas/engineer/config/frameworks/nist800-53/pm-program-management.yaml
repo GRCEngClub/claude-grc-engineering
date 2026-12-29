@@ -46,10 +46,11 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws budgets describe-budgets --account-id ACCOUNT_ID"
+          - cmd: aws budgets describe-budgets --account-id "$ACCOUNT_ID"
+            for_each: account
             description: "Check security budgets"
             pass_criteria: "Security budget exists"
-          - cmd: "aws ce get-cost-and-usage-with-resources --time-period Start=START,End=END --filter '{\"Tags\":{\"Key\":\"Department\",\"Values\":[\"Security\"]}}' --granularity MONTHLY --metrics BlendedCost"
+          - cmd: aws ce get-cost-and-usage --time-period "Start=$(days_ago 90),End=$(days_ago 0)" --granularity MONTHLY --metrics BlendedCost --filter '{"Tags":{"Key":"Department","Values":["Security"]}}'
             description: "Check security spending"
             pass_criteria: "Security resources funded"
       azure:
@@ -66,7 +67,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm list-ops-items"
+          - cmd: aws ssm describe-ops-items
             description: "Check OpsItems for POA&M tracking"
             pass_criteria: "OpsItems track remediation"
           - cmd: "aws securityhub get-findings --filters '{\"WorkflowStatus\":[{\"Value\":\"NEW\",\"Comparison\":\"EQUALS\"}]}'"
@@ -98,10 +99,10 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== AWS Accounts ==="
-          aws organizations list-accounts --query 'Accounts[*].{Id:Id,Name:Name,Email:Email,Status:Status}' --output table 2>/dev/null || echo "Not organization master"
+          aws organizations list-accounts --query 'Accounts[*].{Id:Id,Name:Name,Email:Email,Status:Status}' --output table 2>/dev/null || echo "Not organization master, or not readable"
           echo ""
           echo "=== Resource Summary by Type ==="
-          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].ResourceARN' --output text | cut -d: -f6 | sort | uniq -c | sort -rn | head -20
+          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].[ResourceARN]' --output text | cut -d: -f3 | sort | uniq -c | sort -rn | head -20
       azure:
         commands:
           - cmd: "az account list"
@@ -124,21 +125,22 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws securityhub get-findings-statistics"
-            description: "Get finding statistics"
+          - cmd: aws securityhub get-findings --filters '{"RecordState":[{"Value":"ACTIVE","Comparison":"EQUALS"}],"WorkflowStatus":[{"Value":"NEW","Comparison":"EQUALS"}]}' --query 'Findings[].[Severity.Label]' --output text | sort | uniq -c
+            description: "Count the open findings by severity"
             pass_criteria: "Security metrics available"
-          - cmd: "aws cloudwatch get-metric-statistics --namespace AWS/SecurityHub --metric-name SecurityScore --period 86400 --statistics Average --start-time START --end-time END"
-            description: "Check security score"
+          - cmd: aws securityhub get-enabled-standards --query 'StandardsSubscriptions[].{Standard:StandardsArn,Status:StandardsStatus}'
+            description: "List the standards that Security Hub scores"
             pass_criteria: "Security score is tracked"
       azure:
         commands:
-          - cmd: "az security secure-score show"
+          - cmd: az security secure-scores list --query '[].{Name:displayName,Current:current,Max:max}'
             description: "Check secure score"
             pass_criteria: "Secure score is tracked"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --query='length(@)'"
-            description: "Count SCC findings"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"' --format='value(finding.severity)' | sort | uniq -c
+            for_each: organization
+            description: "Count the active findings by severity"
             pass_criteria: "Finding metrics available"
 
   PM-7:
@@ -252,11 +254,13 @@ controls:
             pass_criteria: "Threat intelligence integrated"
       azure:
         commands:
-          - cmd: "az sentinel threat-indicator list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel threat-indicator list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "Check threat indicators"
             pass_criteria: "Threat intelligence available"
       gcp:
         commands:
-          - cmd: "gcloud scc sources list --organization=ORG_ID"
+          - cmd: gcloud scc sources list "organizations/$ORG_ID"
+            for_each: organization
             description: "Check threat sources"
             pass_criteria: "Threat sources configured"

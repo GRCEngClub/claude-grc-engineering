@@ -25,10 +25,11 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws budgets describe-budgets --account-id ACCOUNT_ID"
+          - cmd: aws budgets describe-budgets --account-id "$ACCOUNT_ID"
+            for_each: account
             description: "Check budgets for security resources"
             pass_criteria: "Security budget is allocated"
-          - cmd: "aws ce get-cost-and-usage --time-period Start=START,End=END --granularity MONTHLY --metrics BlendedCost --filter '{\"Tags\":{\"Key\":\"Department\",\"Values\":[\"Security\"]}}'"
+          - cmd: aws ce get-cost-and-usage --time-period "Start=$(days_ago 90),End=$(days_ago 0)" --granularity MONTHLY --metrics BlendedCost --filter '{"Tags":{"Key":"Department","Values":["Security"]}}'
             description: "Check security spending"
             pass_criteria: "Security resources are funded"
       azure:
@@ -70,10 +71,12 @@ controls:
           aws codebuild list-projects --output table
       azure:
         commands:
-          - cmd: "az devops project list"
+          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL"
+            needs: [AZURE_DEVOPS_ORG_URL]
             description: "List DevOps projects"
             pass_criteria: "SDLC is in DevOps"
-          - cmd: "az pipelines list"
+          - cmd: az pipelines list --organization "$AZURE_DEVOPS_ORG_URL" --project "$PROJECT"
+            for_each: devops_project
             description: "List pipelines"
             pass_criteria: "CI/CD is automated"
       gcp:
@@ -94,7 +97,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws marketplace-catalog list-entities --catalog AWSMarketplace --entity-type Offer"
+          - cmd: aws marketplace-catalog list-entities --region us-east-1 --catalog AWSMarketplace --entity-type Offer
             description: "List Marketplace offers"
             pass_criteria: "Marketplace acquisitions are documented"
           - cmd: "aws license-manager list-licenses"
@@ -102,7 +105,8 @@ controls:
             pass_criteria: "Software licenses are tracked"
       azure:
         commands:
-          - cmd: "az vm image list-publishers --location LOCATION --query '[].name' | head -20"
+          - cmd: az vm image list-publishers --location "$LOCATION" --query '[].name' | head -20
+            for_each: location
             description: "List image publishers"
             pass_criteria: "Image sources are documented"
 
@@ -119,12 +123,14 @@ controls:
           - cmd: "aws ec2 describe-security-groups --query 'SecurityGroups[*].{GroupId:GroupId,Ports:IpPermissions}'"
             description: "Document security group ports"
             pass_criteria: "Ports are documented"
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[*].{Port:Port,Protocol:Protocol}'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[*].{Port:Port,Protocol:Protocol}'
+            for_each: load_balancer
             description: "Document load balancer ports"
             pass_criteria: "Protocols are documented"
       azure:
         commands:
-          - cmd: "az network nsg rule list --nsg-name NSG --resource-group RG"
+          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP"
+            for_each: network_security_group
             description: "Document NSG rules"
             pass_criteria: "Ports are documented"
 
@@ -140,12 +146,14 @@ controls:
           - cmd: "aws cloudformation describe-stacks"
             description: "Check IaC for engineering principles"
             pass_criteria: "Infrastructure as Code is used"
-          - cmd: "aws codebuild batch-get-projects --names PROJECT"
+          - cmd: aws codebuild batch-get-projects --names "$PROJECT_NAME"
+            for_each: codebuild_project
             description: "Check build project configuration"
             pass_criteria: "Security scanning in build"
       azure:
         commands:
-          - cmd: "az deployment group list --resource-group RG"
+          - cmd: az deployment group list --resource-group "$RESOURCE_GROUP"
+            for_each: resource_group
             description: "Check ARM deployments"
             pass_criteria: "IaC is used"
       gcp:
@@ -175,7 +183,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== AWS Service Integrations ==="
-          aws organizations list-aws-service-access-for-organization --query 'EnabledServicePrincipals[*].{Service:ServicePrincipal,Enabled:DateEnabled}' --output table 2>/dev/null || echo "Not an organization master"
+          aws organizations list-aws-service-access-for-organization --query 'EnabledServicePrincipals[*].{Service:ServicePrincipal,Enabled:DateEnabled}' --output table 2>/dev/null || echo "Not an organization master, or not readable"
           echo ""
           echo "=== Shared Resources (RAM) ==="
           aws ram list-resources --resource-owner SELF --query 'resources[*].{Arn:arn,Type:type}' --output table
@@ -205,12 +213,14 @@ controls:
           - cmd: "aws codecommit list-repositories"
             description: "Check version control"
             pass_criteria: "Code is version controlled"
-          - cmd: "aws codecommit get-branch --repository-name REPO --branch-name main"
+          - cmd: aws codecommit list-branches --repository-name "$REPOSITORY"
+            for_each: codecommit_repository
             description: "Check branch protection"
             pass_criteria: "Main branch is protected"
       azure:
         commands:
-          - cmd: "az repos list"
+          - cmd: az repos list --organization "$AZURE_DEVOPS_ORG_URL" --project "$PROJECT"
+            for_each: devops_project
             description: "List Azure Repos"
             pass_criteria: "Code is version controlled"
       gcp:
@@ -231,12 +241,14 @@ controls:
           - cmd: "aws codebuild list-projects"
             description: "List build projects (include tests)"
             pass_criteria: "Build includes testing"
-          - cmd: "aws codepipeline get-pipeline --name PIPELINE"
+          - cmd: aws codepipeline get-pipeline --name "$PIPELINE"
+            for_each: codepipeline
             description: "Check pipeline stages for testing"
             pass_criteria: "Pipeline includes test stage"
       azure:
         commands:
-          - cmd: "az pipelines list"
+          - cmd: az pipelines list --organization "$AZURE_DEVOPS_ORG_URL" --project "$PROJECT"
+            for_each: devops_project
             description: "List pipelines"
             pass_criteria: "Pipelines include testing"
       gcp:
@@ -296,7 +308,8 @@ controls:
             pass_criteria: "Standard tool repositories"
       azure:
         commands:
-          - cmd: "az devops project list"
+          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL"
+            needs: [AZURE_DEVOPS_ORG_URL]
             description: "List DevOps projects"
             pass_criteria: "Standard development platform"
 

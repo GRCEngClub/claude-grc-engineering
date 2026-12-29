@@ -17,7 +17,8 @@ controls:
             pass_criteria: "Backup plans are documented"
       azure:
         commands:
-          - cmd: "az backup policy list --resource-group RG --vault-name VAULT"
+          - cmd: az backup policy list --resource-group "$RESOURCE_GROUP" --vault-name "$VAULT"
+            for_each: recovery_vault
             description: "List backup policies"
             pass_criteria: "Backup policies are documented"
       gcp:
@@ -73,7 +74,8 @@ controls:
           - cmd: "gcloud compute snapshots list"
             description: "List compute snapshots"
             pass_criteria: "Snapshots support recovery"
-          - cmd: "gcloud sql instances describe INSTANCE --format='value(settings.backupConfiguration)'"
+          - cmd: gcloud sql instances describe "$SQL_INSTANCE" --format='value(settings.backupConfiguration)'
+            for_each: sql_instance
             description: "Check Cloud SQL backup config"
             pass_criteria: "SQL backup is configured"
       kubernetes:
@@ -113,7 +115,7 @@ controls:
           - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,MultiAZ:MultiAZ}'"
             description: "Check Multi-AZ for quick recovery"
             pass_criteria: "Multi-AZ enables quick resumption"
-          - cmd: "aws elasticloadbalancing describe-load-balancers"
+          - cmd: aws elbv2 describe-load-balancers --query 'LoadBalancers[].{Name:LoadBalancerName,Zones:AvailabilityZones[].ZoneName}'
             description: "Check load balancers for failover"
             pass_criteria: "Load balancers support failover"
       azure:
@@ -170,19 +172,20 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Fault Injection Experiments ==="
-          aws fis list-experiments --query 'experiments[*].{Id:id,State:state,CreationTime:creationTime}' --output table 2>/dev/null || echo "FIS not configured"
+          aws fis list-experiments --query 'experiments[*].{Id:id,State:state,CreationTime:creationTime}' --output table 2>/dev/null || echo "FIS not configured, or not readable"
           echo ""
           echo "=== Recent Backup Jobs ==="
           aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{ResourceType:ResourceType,Status:State,CompletionDate:CompletionDate}' --output table
           echo ""
           echo "=== RDS Snapshots ==="
-          aws rds describe-db-snapshots --query 'DBSnapshots[*].{Id:DBSnapshotIdentifier,Status:Status,Type:SnapshotType}' --output table | head -20
+          aws rds describe-db-snapshots --query 'DBSnapshots[*].{Id:DBSnapshotIdentifier,Status:Status,Type:SnapshotType}' --output table
       azure:
         commands:
-          - cmd: "az chaos experiment list"
+          - cmd: az resource list --resource-type Microsoft.Chaos/experiments --query '[].{Name:name,Location:location}'
             description: "List Chaos experiments"
             pass_criteria: "Chaos testing validates contingency"
-          - cmd: "az backup job list --resource-group RG --vault-name VAULT --status Completed"
+          - cmd: az backup job list --resource-group "$RESOURCE_GROUP" --vault-name "$VAULT" --status Completed
+            for_each: recovery_vault
             description: "Check completed backup jobs"
             pass_criteria: "Backups are successful"
       gcp:
@@ -213,7 +216,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-replication --bucket BUCKET"
+          - cmd: aws s3api get-bucket-replication --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 cross-region replication"
             pass_criteria: "CRR configured for critical buckets"
           - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,MultiAZ:MultiAZ,ReadReplicas:ReadReplicaDBInstanceIdentifiers}'"
@@ -227,7 +231,7 @@ controls:
           echo "=== S3 Cross-Region Replication ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-replication --bucket "$bucket" 2>/dev/null && echo "CRR enabled" || echo "No CRR"
+            aws s3api get-bucket-replication --bucket "$bucket" 2>/dev/null && echo "CRR enabled" || echo "No CRR, or not readable"
           done
           echo ""
           echo "=== RDS Multi-AZ and Replicas ==="
@@ -237,15 +241,17 @@ controls:
           - cmd: "az storage account list --query '[].{Name:name,Replication:sku.name}'"
             description: "Check storage replication type"
             pass_criteria: "GRS or GZRS for alternate storage"
-          - cmd: "az site-recovery vault list"
-            description: "List Site Recovery vaults"
+          - cmd: az graph query -q "recoveryservicesresources | where type =~ 'microsoft.recoveryservices/vaults/replicationfabrics/replicationprotectioncontainers/replicationprotecteditems' | project name = properties.friendlyName, state = properties.protectionState, health = properties.replicationHealth"
+            description: "List the machines that Site Recovery replicates"
             pass_criteria: "Site Recovery configured"
       gcp:
         commands:
-          - cmd: "gsutil rewrite -r gs://BUCKET"
-            description: "Check bucket replication"
+          - cmd: gcloud storage buckets describe "gs://$BUCKET" --format='json(name,location,location_type)'
+            for_each: bucket
+            description: "Check where each bucket keeps its copies"
             pass_criteria: "Multi-region or dual-region storage"
-          - cmd: "gcloud sql instances describe INSTANCE --format='value(replicaConfiguration)'"
+          - cmd: gcloud sql instances describe "$SQL_INSTANCE" --format='value(replicaConfiguration)'
+            for_each: sql_instance
             description: "Check SQL replication"
             pass_criteria: "Replicas in alternate locations"
 
@@ -274,7 +280,7 @@ controls:
           echo ""
           echo "=== Multi-Region Resources ==="
           for region in $(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); do
-            count=$(aws ec2 describe-instances --region $region --query 'length(Reservations[*].Instances[*])' --output text 2>/dev/null)
+            count=$(aws ec2 describe-instances --region $region --query 'length(Reservations[].Instances[])' --output text 2>/dev/null)
             if [ "$count" != "0" ] && [ "$count" != "" ]; then
               echo "$region: $count instances"
             fi
@@ -287,7 +293,7 @@ controls:
           - cmd: "az group list --query '[].{Name:name,Location:location}'"
             description: "List resource groups by location"
             pass_criteria: "Resources in multiple regions"
-          - cmd: "az traffic-manager profile list"
+          - cmd: az network traffic-manager profile list
             description: "List Traffic Manager profiles"
             pass_criteria: "Traffic Manager for failover"
       gcp:
@@ -320,10 +326,11 @@ controls:
             pass_criteria: "Backup VPN connections exist"
       azure:
         commands:
-          - cmd: "az network express-route circuit list"
+          - cmd: az network express-route list
             description: "Check ExpressRoute circuits"
             pass_criteria: "Multiple circuits for redundancy"
-          - cmd: "az network vpn-connection list"
+          - cmd: az network vpn-connection list --resource-group "$RESOURCE_GROUP"
+            for_each: resource_group
             description: "Check VPN connections"
             pass_criteria: "Backup VPN connections exist"
       gcp:
@@ -374,7 +381,8 @@ controls:
           - cmd: "az backup vault list"
             description: "List Recovery Services vaults"
             pass_criteria: "Vaults protect backup data"
-          - cmd: "az backup item list --resource-group RG --vault-name VAULT"
+          - cmd: az backup item list --resource-group "$RESOURCE_GROUP" --vault-name "$VAULT"
+            for_each: recovery_vault
             description: "List backup items"
             pass_criteria: "Critical items are backed up"
       gcp:
@@ -382,7 +390,8 @@ controls:
           - cmd: "gcloud compute snapshots list --format='table(name,status,diskSizeGb,creationTimestamp)'"
             description: "List compute snapshots"
             pass_criteria: "Snapshots protect system data"
-          - cmd: "gcloud sql backups list --instance=INSTANCE"
+          - cmd: gcloud sql backups list --instance="$SQL_INSTANCE"
+            for_each: sql_instance
             description: "List SQL backups"
             pass_criteria: "Database backups exist"
       kubernetes:
@@ -405,7 +414,8 @@ controls:
             pass_criteria: "Restore tests are successful"
       azure:
         commands:
-          - cmd: "az backup restore-point list --resource-group RG --vault-name VAULT --container-name CONTAINER --item-name ITEM"
+          - cmd: az backup recoverypoint list --resource-group "$RESOURCE_GROUP" --vault-name "$VAULT" --container-name "$CONTAINER" --item-name "$ITEM" --backup-management-type AzureIaasVM --query '[].{Time:properties.recoveryPointTime,Type:properties.recoveryPointType}'
+            for_each: backup_item
             description: "List restore points"
             pass_criteria: "Restore points are valid"
       gcp:
@@ -447,7 +457,8 @@ controls:
           aws ec2 describe-launch-templates --query 'LaunchTemplates[*].{Name:LaunchTemplateName,Version:LatestVersionNumber}' --output table
       azure:
         commands:
-          - cmd: "az deployment group list --resource-group RG"
+          - cmd: az deployment group list --resource-group "$RESOURCE_GROUP"
+            for_each: resource_group
             description: "List ARM deployments"
             pass_criteria: "IaC enables reconstitution"
           - cmd: "az vmss list"
@@ -482,17 +493,20 @@ controls:
           - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,Engine:Engine,MultiAZ:MultiAZ}'"
             description: "Check RDS for transaction recovery"
             pass_criteria: "RDS supports transaction recovery"
-          - cmd: "aws dynamodb describe-continuous-backups --table-name TABLE"
+          - cmd: aws dynamodb describe-continuous-backups --table-name "$TABLE"
+            for_each: dynamodb_table
             description: "Check DynamoDB point-in-time recovery"
             pass_criteria: "PITR enabled for transaction recovery"
       azure:
         commands:
-          - cmd: "az sql db show --resource-group RG --server SERVER --name DB --query 'earliestRestoreDate'"
+          - cmd: az sql db show --resource-group "$RESOURCE_GROUP" --server "$SERVER" --name "$DATABASE" --query 'earliestRestoreDate'
+            for_each: sql_database
             description: "Check SQL restore capability"
             pass_criteria: "Point-in-time restore available"
       gcp:
         commands:
-          - cmd: "gcloud sql instances describe INSTANCE --format='value(settings.backupConfiguration.pointInTimeRecoveryEnabled)'"
+          - cmd: gcloud sql instances describe "$SQL_INSTANCE" --format='value(settings.backupConfiguration.pointInTimeRecoveryEnabled)'
+            for_each: sql_instance
             description: "Check Cloud SQL PITR"
             pass_criteria: "PITR enabled for transaction recovery"
 
@@ -531,7 +545,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws lambda list-functions --query 'Functions[*].{Name:FunctionName,ReservedConcurrency:ReservedConcurrentExecutions}'"
+          - cmd: aws lambda get-function-concurrency --function-name "$FUNCTION_NAME"
+            for_each: lambda_function
             description: "Check Lambda concurrency limits"
             pass_criteria: "Concurrency limits provide safe mode"
           - cmd: "aws wafv2 list-web-acls --scope REGIONAL"
