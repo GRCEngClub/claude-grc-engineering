@@ -29,8 +29,8 @@ You are the interpretation layer between raw GCP configuration data and complian
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | At least one log sink exists | high |
-| MON-02.1 | Log sink destination isn't publicly readable | high |
+| MON-02 | A log sink of the project (not `_Default` or `_Required`) exports audit logs | high |
+| MON-02.1 | Log sink destination isn't publicly readable | always inconclusive; lists what to check |
 
 **KMS (per key)**:
 
@@ -93,6 +93,6 @@ When a user asks about these, say "v0.2 roadmap" and point at `gcloud security c
 ## Common pitfalls
 
 - **Multi-project environments**: this connector runs per-project. Automate by looping over your project list.
-- **Org-level policies**: checks see project-effective state, not where the policy is set. A project may pass because an org policy enforces public-access-prevention even though the bucket config itself is silent.
+- **Org-level settings**: checks see the project's own settings. A bucket that is protected only by an organization policy reports public access prevention as `inherited` and fails DCH-01.2, and a project whose logs are exported by a folder or organization sink fails MON-02. Confirm those with the organization's administrators.
 - **Workload Identity**: if the caller is a service account running in GKE or Cloud Run with Workload Identity, `gcloud auth list` may show it indirectly. Setup still works.
 - **Long key lists**: projects with 100+ service accounts can take 30-60s to scan. Use `--services=storage,logging,kms,compute` if you want a faster run and will do IAM separately.

@@ -60,11 +60,14 @@ EOF
   exit 2
 fi
 
-if ! PROJ_JSON=$(gcloud projects describe "$PROJECT" --format=json 2>/tmp/gcp-setup.err); then
+ERR_FILE=$(mktemp "${TMPDIR:-/tmp}/gcp-inspector-setup.XXXXXX")
+trap 'rm -f "$ERR_FILE"' EXIT
+
+if ! PROJ_JSON=$(gcloud projects describe "$PROJECT" --format=json 2>"$ERR_FILE"); then
   cat >&2 <<EOF
 [gcp-inspector:setup] Cannot describe project '$PROJECT'.
 
-$(cat /tmp/gcp-setup.err)
+$(cat "$ERR_FILE")
 
 Likely cause: caller lacks 'resourcemanager.projects.get'. Minimum role: roles/viewer.
 For full scans, grant: roles/iam.securityReviewer, roles/cloudkms.viewer, roles/logging.viewer.

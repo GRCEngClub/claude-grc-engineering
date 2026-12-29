@@ -36,6 +36,8 @@ async function main(argv) {
   const services = args.services?.length ? args.services : (config.defaults?.services || ['iam', 'storage', 'logging', 'kms', 'compute']);
   if (!project) fail(EXIT.NOT_CONFIGURED, 'project_id missing. Re-run /gcp-inspector:setup.');
   if (new Set(services).size !== services.length) fail(EXIT.USAGE, 'Duplicate services are not allowed.');
+  const unknown = services.filter(s => s !== 'secret-manager' && !Object.hasOwn(serviceHandlers, s));
+  if (unknown.length) fail(EXIT.USAGE, `Unknown service: ${unknown.join(', ')}. Choose from ${[...Object.keys(serviceHandlers), 'secret-manager'].join(', ')}.`);
   if (services.includes('secret-manager') && !args.services.includes('secret-manager')) {
     fail(EXIT.USAGE, 'Secret Manager requires explicit --services=secret-manager opt-in.');
   }
@@ -47,7 +49,7 @@ async function main(argv) {
 
   const findings = [];
   const errors = [];
-  const ctx = { project, runId };
+  const ctx = { project, runId, errors };
   let secretEvidencePath;
 
   for (const svc of services) {
@@ -173,6 +175,7 @@ const serviceHandlers = {
       }
     } catch (err) {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-07.2', status: 'inconclusive', severity: 'medium', message: `IAM policy fetch failed: ${err.message}` });
+      ctx.errors.push({ service: 'iam', error: err.message });
     }
 
     try {
@@ -180,6 +183,7 @@ const serviceHandlers = {
       const sas = JSON.parse(stdout);
       const now = Date.now();
       const staleKeys = [];
+      const unreadable = [];
       for (const sa of sas) {
         if (sa.disabled) continue;
         try {
@@ -190,9 +194,14 @@ const serviceHandlers = {
             const ageDays = Math.floor((now - Date.parse(k.validAfterTime)) / 86400000);
             if (ageDays > 90) staleKeys.push({ sa: sa.email, key_id: k.name.split('/').pop(), age_days: ageDays });
           }
-        } catch { }
+        } catch { unreadable.push(sa.email); }
       }
-      if (!staleKeys.length) {
+      if (!staleKeys.length && unreadable.length) {
+        evaluations.push({
+          control_framework: 'SCF', control_id: 'IAC-15.1', status: 'inconclusive', severity: 'medium',
+          message: `Could not list the keys of ${unreadable.length} service account(s): ${unreadable.slice(0, 5).join(', ')}${unreadable.length > 5 ? ', …' : ''}. Grant iam.serviceAccountKeys.list and scan again.`
+        });
+      } else if (!staleKeys.length) {
         evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.1', status: 'pass', severity: 'info' });
       } else {
         const oldestKey = staleKeys.reduce((a, b) => (b.age_days > a.age_days ? b : a));
@@ -205,6 +214,7 @@ const serviceHandlers = {
       }
     } catch (err) {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.1', status: 'inconclusive', severity: 'medium', message: `Service account enumeration failed: ${err.message}` });
+      ctx.errors.push({ service: 'iam', error: err.message });
     }
 
     findings.push(buildDoc(ctx, resource, evaluations));
@@ -218,6 +228,7 @@ const serviceHandlers = {
       const { stdout } = await gcloud(['storage', 'buckets', 'list', `--project=${ctx.project}`, '--format=json']);
       buckets = JSON.parse(stdout || '[]');
     } catch (err) {
+      ctx.errors.push({ service: 'storage', error: err.message });
       return [buildDoc(ctx,
         { type: 'gcp_storage_project', id: ctx.project, uri: `//cloudresourcemanager.googleapis.com/projects/${ctx.project}`, account_id: ctx.project },
         [{ control_framework: 'SCF', control_id: 'CRY-05', status: 'inconclusive', severity: 'medium', message: `Bucket enumeration failed: ${err.message}` }])];
@@ -229,26 +240,30 @@ const serviceHandlers = {
       const resource = { type: 'gcp_storage_bucket', id: name, uri: `//storage.googleapis.com/${name}`, region: (b.location || '').toLowerCase(), account_id: ctx.project };
       const evaluations = [];
 
-      const pap = b.iamConfiguration?.publicAccessPrevention;
-      if (pap === 'enforced') {
+      // gcloud renames the API's fields (publicAccessPrevention is public_access_prevention) and leaves out unset ones.
+      const pap = b.public_access_prevention;
+      if (!pap) {
+        evaluations.push({ control_framework: 'SCF', control_id: 'DCH-01.2', status: 'inconclusive', severity: 'medium', message: 'gcloud did not report public access prevention for this bucket. Check it with gcloud storage buckets describe.' });
+      } else if (pap === 'enforced') {
         evaluations.push({ control_framework: 'SCF', control_id: 'DCH-01.2', status: 'pass', severity: 'info' });
       } else {
         evaluations.push({
           control_framework: 'SCF', control_id: 'DCH-01.2', status: 'fail', severity: 'critical',
-          message: `Public access prevention is '${pap || 'inherited'}'. Bucket is not protected from accidental public exposure.`,
+          message: `Public access prevention is '${pap}'. Bucket is not protected from accidental public exposure.`,
           remediation: { summary: 'Set publicAccessPrevention=enforced on the bucket.', ref: 'engineer://generate-implementation/storage_public_access/gcp', effort_hours: 0.1, automation: 'auto_fixable' }
         });
       }
 
-      const uba = b.iamConfiguration?.uniformBucketLevelAccess?.enabled;
-      if (uba) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'pass', severity: 'info' });
+      const uba = b.uniform_bucket_level_access;
+      if (uba == null) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'inconclusive', severity: 'medium', message: 'gcloud did not report uniform bucket-level access for this bucket. Check it with gcloud storage buckets describe.' });
+      else if (uba) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'pass', severity: 'info' });
       else evaluations.push({
         control_framework: 'SCF', control_id: 'IAC-10', status: 'fail', severity: 'medium',
         message: 'Uniform bucket-level access is disabled; ACLs can grant object-level permissions.',
         remediation: { summary: 'Enable uniformBucketLevelAccess to force IAM-only access control.', ref: 'engineer://generate-implementation/storage_uniform_access/gcp', effort_hours: 0.1, automation: 'auto_fixable' }
       });
 
-      if (b.encryption?.defaultKmsKeyName) {
+      if (b.default_kms_key) {
         evaluations.push({ control_framework: 'SCF', control_id: 'CRY-05', status: 'pass', severity: 'info' });
       } else {
         evaluations.push({
@@ -257,7 +272,7 @@ const serviceHandlers = {
         });
       }
 
-      const logging = b.logging?.logBucket;
+      const logging = b.logging_config?.logBucket;
       if (logging) evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.2', status: 'pass', severity: 'info' });
       else evaluations.push({
         control_framework: 'SCF', control_id: 'MON-01.2', status: 'fail', severity: 'low',
@@ -276,52 +291,57 @@ const serviceHandlers = {
     try {
       const { stdout } = await gcloud(['logging', 'sinks', 'list', `--project=${ctx.project}`, '--format=json']);
       const sinks = JSON.parse(stdout || '[]');
-      if (sinks.length) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'MON-02', status: 'pass', severity: 'info' });
-        const publicSinks = sinks.filter(s => (s.destination || '').includes('publicly-readable'));
-        if (publicSinks.length) {
-          evaluations.push({
-            control_framework: 'SCF', control_id: 'MON-02.1', status: 'fail', severity: 'high',
-            message: `${publicSinks.length} log sink(s) route to a publicly accessible destination.`,
-            remediation: { summary: 'Route log sinks to a private storage bucket or BigQuery dataset.', ref: 'engineer://generate-implementation/audit_logging/gcp', effort_hours: 0.5, automation: 'manual' }
-          });
-        } else {
-          evaluations.push({ control_framework: 'SCF', control_id: 'MON-02.1', status: 'pass', severity: 'info' });
-        }
+      // Every project has the built-in _Default and _Required sinks, so they say nothing about long-term retention.
+      const own = sinks.filter(s => !['_Default', '_Required'].includes(s.name) && !s.disabled);
+      const auditSinks = own.filter(exportsAuditLogs);
+      if (own.length) {
+        evaluations.push(auditSinks.length
+          ? { control_framework: 'SCF', control_id: 'MON-02', status: 'pass', severity: 'info', message: `Audit logs are exported by: ${auditSinks.map(s => s.name).join(', ')}.` }
+          : { control_framework: 'SCF', control_id: 'MON-02', status: 'inconclusive', severity: 'medium', message: `Could not tell from their filters whether these sinks export audit logs: ${own.map(s => s.name).join(', ')}. Check that one includes cloudaudit.googleapis.com.` });
+        evaluations.push({
+          control_framework: 'SCF', control_id: 'MON-02.1', status: 'inconclusive', severity: 'medium',
+          message: `This scan does not read who can access the sink destinations. Check that none is public: ${[...new Set(own.map(s => s.destination))].join(', ')}.`
+        });
       } else {
         evaluations.push({
           control_framework: 'SCF', control_id: 'MON-02', status: 'fail', severity: 'high',
-          message: 'No log sinks configured. Admin Activity + Data Access logs are not being retained outside the default 30-day window.',
+          message: 'No log sink of this project exports its logs. Google keeps Admin Activity logs for 400 days, but Data Access logs only for 30 days by default. A sink on the folder or organization is not visible here.',
           remediation: { summary: 'Create a log sink exporting audit logs to long-term storage (GCS or BigQuery).', ref: 'engineer://generate-implementation/audit_logging/gcp', effort_hours: 1, automation: 'auto_fixable' }
         });
       }
     } catch (err) {
       evaluations.push({ control_framework: 'SCF', control_id: 'MON-02', status: 'inconclusive', severity: 'medium', message: `Log sinks fetch failed: ${err.message}` });
+      ctx.errors.push({ service: 'logging', error: err.message });
     }
     return [buildDoc(ctx, resource, evaluations)];
   },
 
   async kms(ctx, log) {
     const findings = [];
-    let keyrings;
-    try {
-      const locations = ['global', 'us', 'us-central1', 'us-east1', 'us-west1', 'europe', 'europe-west1', 'asia'];
-      keyrings = [];
-      for (const loc of locations) {
-        try {
-          const { stdout } = await gcloud(['kms', 'keyrings', 'list', `--location=${loc}`, `--project=${ctx.project}`, '--format=json'], { tolerateFailure: true });
-          const krs = JSON.parse(stdout || '[]');
-          for (const kr of krs) keyrings.push({ ...kr, location: loc });
-        } catch { }
+    const locations = ['global', 'us', 'us-central1', 'us-east1', 'us-west1', 'europe', 'europe-west1', 'asia'];
+    const keyrings = [];
+    const unreadable = [];
+    const projectDoc = evaluation => buildDoc(ctx, { type: 'gcp_kms', id: `kms-${ctx.project}`, uri: `//cloudresourcemanager.googleapis.com/projects/${ctx.project}`, account_id: ctx.project },
+      [{ control_framework: 'SCF', control_id: 'CRY-09', ...evaluation }]);
+    let lastError;
+    for (const loc of locations) {
+      try {
+        const { stdout } = await gcloud(['kms', 'keyrings', 'list', `--location=${loc}`, `--project=${ctx.project}`, '--format=json']);
+        for (const kr of JSON.parse(stdout || '[]')) keyrings.push({ ...kr, location: loc });
+      } catch (err) {
+        if (err.code === 'API_DISABLED') {
+          return [projectDoc({ status: 'not_applicable', severity: 'info', message: 'The Cloud KMS API is not enabled in this project.' })];
+        }
+        unreadable.push(loc);
+        lastError = err;
       }
-    } catch (err) {
-      return [buildDoc(ctx, { type: 'gcp_kms', id: `kms-${ctx.project}`, uri: `//cloudresourcemanager.googleapis.com/projects/${ctx.project}`, account_id: ctx.project },
-        [{ control_framework: 'SCF', control_id: 'CRY-09', status: 'inconclusive', severity: 'medium', message: `KMS enumeration failed: ${err.message}` }])];
     }
 
-    if (!keyrings.length) {
-      return [buildDoc(ctx, { type: 'gcp_kms', id: `kms-${ctx.project}`, uri: `//cloudresourcemanager.googleapis.com/projects/${ctx.project}`, account_id: ctx.project },
-        [{ control_framework: 'SCF', control_id: 'CRY-09', status: 'not_applicable', severity: 'info', message: 'No CMEK keyrings found in probed locations.' }])];
+    if (unreadable.length) {
+      findings.push(projectDoc({ status: 'inconclusive', severity: 'medium', message: `Could not list key rings in ${unreadable.join(', ')}: ${lastError.message}` }));
+      if (unreadable.length === locations.length) ctx.errors.push({ service: 'kms', error: lastError.message });
+    } else if (!keyrings.length) {
+      return [projectDoc({ status: 'not_applicable', severity: 'info', message: `No key rings found in the locations this scan covers: ${locations.join(', ')}.` })];
     }
 
     for (const kr of keyrings) {
@@ -369,7 +389,8 @@ const serviceHandlers = {
       const info = JSON.parse(stdout);
       const metadata = info.commonInstanceMetadata?.items || [];
       const osLogin = metadata.find(i => i.key === 'enable-oslogin');
-      if (osLogin?.value === 'TRUE') {
+      // Compute Engine accepts TRUE, Y, Yes and 1, in any case.
+      if (/^(true|y|yes|1)$/i.test(osLogin?.value)) {
         evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'pass', severity: 'info' });
       } else {
         evaluations.push({
@@ -379,11 +400,25 @@ const serviceHandlers = {
         });
       }
     } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'inconclusive', severity: 'low', message: err.message });
+      if (err.code === 'API_DISABLED') {
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'not_applicable', severity: 'info', message: 'The Compute Engine API is not enabled in this project.' });
+      } else {
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'inconclusive', severity: 'low', message: err.message });
+        ctx.errors.push({ service: 'compute', error: err.message });
+      }
     }
     return [buildDoc(ctx, resource, evaluations)];
   }
 };
+
+// A sink without a filter exports everything. A filter counts when it only picks logs by name, joined by OR:
+// any other condition could leave audit entries out, and is for a person to judge.
+function exportsAuditLogs({ filter, exclusions }) {
+  if (exclusions?.length) return false;
+  if (!filter || filter === '(empty filter)') return true;
+  const rest = filter.replace(/(?<![-\w])logName\s*(=~|[:=])\s*("[^"]*"|[^\s()"]+)|(?<![-\w])log_id\("[^"]*"\)/gi, '');
+  return filter.includes('cloudaudit.googleapis.com') && /^(\s|[()]|\bOR\b)*$/.test(rest);
+}
 
 function buildDoc(ctx, resource, evaluations) {
   return {
@@ -397,18 +432,23 @@ function buildDoc(ctx, resource, evaluations) {
   };
 }
 
-async function gcloud(args, opts = {}) {
+async function gcloud(args) {
   try {
     return await execFileP('gcloud', args, { maxBuffer: 64 * 1024 * 1024 });
   } catch (err) {
     const stderr = String(err.stderr || '').trim();
-    if (/reauthentication is needed|credentials are no longer valid|AccessDeniedException.*ReauthFailed/i.test(stderr)) {
-      const e = new Error(`gcloud auth expired: ${stderr.split('\n')[0]}`);
-      e.code = 'AUTH_FAILED';
-      throw e;
+    // gcloud may print warnings before the error.
+    const lines = stderr.split('\n');
+    const message = lines.find(l => l.startsWith('ERROR')) || lines[0] || err.message;
+    if (/active account selected|problem refreshing .*auth tokens|reauthentication|credentials are no longer valid|does not have any valid credentials|invalid_grant|UNAUTHENTICATED|ReauthFailed/i.test(stderr)) {
+      fail(EXIT.AUTH, `gcloud credentials are missing or expired: ${message} Run gcloud auth login.`);
     }
-    if (opts.tolerateFailure) return { stdout: '', stderr };
-    throw new Error(stderr.split('\n')[0] || err.message);
+    if (/RESOURCE_EXHAUSTED|Quota exceeded|rateLimitExceeded|HTTPError 429/i.test(stderr)) {
+      fail(EXIT.RATE_LIMITED, `GCP rate limited the scan: ${message} Retry later.`);
+    }
+    const e = new Error(message);
+    if (/API has not been used in project|SERVICE_DISABLED|not enabled on project/i.test(stderr)) e.code = 'API_DISABLED';
+    throw e;
   }
 }
 
