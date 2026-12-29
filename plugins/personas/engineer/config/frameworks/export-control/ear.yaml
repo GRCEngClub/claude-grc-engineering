@@ -37,13 +37,19 @@ key_requirements:
 
   encryption:
     description: |
-      Products with encryption need classification and License Exception ENC (15 CFR 740.17),
-      not FIPS validation. FIPS-compliant end-to-end encryption matters for storing
-      controlled technology: 15 CFR 734.18(a)(5) takes it out of the export definition.
+      Classify products with encryption first. The result decides what they need: License
+      Exception ENC (15 CFR 740.17), another authorization, or no license, as for many
+      mass-market items. FIPS validation is not required in a product.
+      Storing controlled technology or software is a separate question. 15 CFR 734.18(a)(5)
+      says it is not an export if it is unclassified, end-to-end encrypted, secured with
+      modules that comply with FIPS 140-2 or a successor plus implementation, key management
+      and other controls that follow NIST guidance (or equally effective means), and not
+      intentionally stored in a Country Group D:5 country.
     cloud_controls:
       - Self-classification or a BIS classification request for encryption items
-      - License Exception ENC reports filed on time
+      - License Exception ENC conditions and reports, where ENC is used
       - End-to-end encryption that no third party can decrypt, where the carve-out is used
+      - No intentional storage in Country Group D:5, where the carve-out is used
 
 controls:
   EAR-1:
@@ -123,7 +129,8 @@ controls:
   EAR-3:
     title: Encryption Items and FIPS
     description: |
-      Classify products with encryption and meet the conditions of License Exception ENC.
+      Classify products with encryption first, then use License Exception ENC, another
+      authorization, or no license where none is required.
       The commands below only show whether stored data is encrypted. Provider-managed
       encryption at rest does not meet the 15 CFR 734.18(a)(5) carve-out by itself.
     cloud_tests:
@@ -131,7 +138,7 @@ controls:
         commands:
           - cmd: "aws kms list-keys"
             description: "List KMS keys; look up the current certificate in the NIST CMVP search"
-            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, or is equally effective. An active certificate is good evidence. Otherwise not applicable"
+            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, and implementation and key management follow NIST guidance, or the means are equally effective. A FIPS 140-3 certificate is good evidence; in an existing system, so is a historical FIPS 140-2 certificate. Otherwise not applicable"
           - cmd: "aws ec2 describe-volumes --query 'Volumes[?Encrypted==`true`]'"
             description: "List encrypted volumes"
             pass_criteria: "Volumes with controlled technology are encrypted"
@@ -145,7 +152,8 @@ controls:
           echo ""
           echo "=== Module Validation (only for the 15 CFR 734.18(a)(5) carve-out) ==="
           echo "Record the certificate and its status from https://csrc.nist.gov/projects/cryptographic-module-validation-program"
-          echo "FIPS 140-2 certificates moved to the historical list on 2026-09-22; look for FIPS 140-3."
+          echo "New systems: look for FIPS 140-3. FIPS 140-2 certificates are historical since 2026-09-22;"
+          echo "NIST supports them in existing systems until a FIPS 140-3 module can replace them."
           echo ""
           echo "=== Encryption Coverage ==="
           echo "EBS Volumes:"
@@ -165,12 +173,12 @@ controls:
         commands:
           - cmd: "az keyvault list --query '[].properties.enabledForDiskEncryption'"
             description: "List Key Vaults; look up the current certificate in the NIST CMVP search"
-            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, or is equally effective. An active certificate is good evidence. Otherwise not applicable"
+            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, and implementation and key management follow NIST guidance, or the means are equally effective. A FIPS 140-3 certificate is good evidence; in an existing system, so is a historical FIPS 140-2 certificate. Otherwise not applicable"
       gcp:
         commands:
           - cmd: "gcloud kms keys list --location=global --keyring=KEY_RING"
             description: "List Cloud KMS keys; look up the current certificate in the NIST CMVP search"
-            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, or is equally effective. An active certificate is good evidence. Otherwise not applicable"
+            pass_criteria: "Only if the design relies on the 15 CFR 734.18(a)(5) carve-out: the module complies with FIPS 140-2 or a successor, and implementation and key management follow NIST guidance, or the means are equally effective. A FIPS 140-3 certificate is good evidence; in an existing system, so is a historical FIPS 140-2 certificate. Otherwise not applicable"
 
   EAR-4:
     title: Geographic Access Controls
@@ -345,7 +353,9 @@ controls:
           echo "TSU (Technology and Software, Unrestricted):"
           echo "  - Minimum technology and software to operate a lawfully exported item"
           echo "  - Sales technology, bug fixes, mass-market software without encryption"
-          echo "  - Published information needs no exception: it is not subject to the EAR"
+          echo "  - Published information needs no exception: it is not subject to the EAR, except"
+          echo "    5D002 encryption software that does not meet 15 CFR 742.15(b) and certain"
+          echo "    firearm production files (15 CFR 734.7(b) and (c))"
           echo ""
           echo "BAG (Baggage):"
           echo "  - Personal baggage exports"

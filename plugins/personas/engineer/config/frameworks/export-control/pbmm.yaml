@@ -25,7 +25,7 @@ classification_levels:
     controls: Basic security hygiene
   protected_a:
     description: Limited or moderate injury if compromised
-    controls: CCCS Low Cloud Control Profile, if integrity and availability are low too
+    controls: CCCS Low Cloud Control Profile for SaaS, if integrity and availability are low too
   protected_b:
     description: Sensitive information causing serious injury if compromised
     controls: CCCS Medium Cloud Control Profile
@@ -71,25 +71,38 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== S3 Bucket Locations ==="
-          for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
-            location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) || location="COULD NOT READ"
-            case "$location" in
-              ca-central-1|ca-west-1) echo "IN CANADA: $bucket -> $location" ;;
-              None) echo "REVIEW: $bucket -> us-east-1" ;;
-              *) echo "REVIEW: $bucket -> $location" ;;
-            esac
-          done
+          if buckets=$(aws s3api list-buckets --query 'Buckets[*].Name' --output text); then
+            for bucket in $buckets; do
+              location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) \
+                || { echo "INCOMPLETE: location of $bucket"; continue; }
+              case "$location" in
+                ca-central-1|ca-west-1) echo "IN CANADA: $bucket -> $location" ;;
+                None) echo "REVIEW: $bucket -> us-east-1" ;;
+                *) echo "REVIEW: $bucket -> $location" ;;
+              esac
+            done
+          else
+            echo "INCOMPLETE: list of buckets"
+          fi
           echo ""
           echo "=== EC2 and RDS Instances Outside Canada ==="
-          for region in $(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); do
-            case "$region" in ca-central-1|ca-west-1) continue ;; esac
-            for id in $(aws ec2 describe-instances --region "$region" --query 'Reservations[*].Instances[*].InstanceId' --output text) \
-                      $(aws rds describe-db-instances --region "$region" --query 'DBInstances[*].DBInstanceIdentifier' --output text); do
-              echo "REVIEW: $id -> $region"
+          if regions=$(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); then
+            for region in $regions; do
+              case "$region" in ca-central-1|ca-west-1) continue ;; esac
+              ec2=$(aws ec2 describe-instances --region "$region" --query 'Reservations[*].Instances[*].InstanceId' --output text) \
+                || echo "INCOMPLETE: EC2 instances in $region"
+              rds=$(aws rds describe-db-instances --region "$region" --query 'DBInstances[*].DBInstanceIdentifier' --output text) \
+                || echo "INCOMPLETE: RDS instances in $region"
+              for id in $ec2 $rds; do
+                echo "REVIEW: $id -> $region"
+              done
             done
-          done
+          else
+            echo "INCOMPLETE: list of regions, so nothing outside Canada was checked"
+          fi
           echo ""
-          echo "NOTE: Compare each REVIEW line with the department's direction on data residency."
+          echo "NOTE: An INCOMPLETE line could not be read. It is not evidence that nothing is there."
+          echo "Compare each REVIEW line with the department's direction on data residency."
           echo "Without a documented exception, Protected B data outside Canada is a gap."
       azure:
         commands:

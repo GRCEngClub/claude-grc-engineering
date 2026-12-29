@@ -51,7 +51,8 @@ key_requirements:
       condition of the 22 CFR 120.54(a)(5) carve-out, and DFARS 252.204-7012 with NIST SP
       800-171 requires FIPS-validated cryptography for most Defense Department data.
     cloud_controls:
-      - FIPS 140-3 validated modules (140-2 certificates are historical since 2026-09-22)
+      - FIPS 140-3 validated modules in new systems
+      - In existing systems, a historical FIPS 140-2 certificate until a FIPS 140-3 module can replace it
       - Customer-managed encryption keys
       - Encryption for all data at rest
 
@@ -148,7 +149,7 @@ controls:
         commands:
           - cmd: "aws kms list-keys"
             description: "List KMS keys"
-            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
+            pass_criteria: "New system: a module with an active FIPS 140-3 certificate. Existing system: also a historical FIPS 140-2 certificate, with a plan to replace the module"
           - cmd: "aws ec2 describe-volumes --query 'Volumes[*].{VolumeId:VolumeId,Encrypted:Encrypted}'"
             description: "Check EBS encryption"
             pass_criteria: "All volumes encrypted"
@@ -178,7 +179,7 @@ controls:
         commands:
           - cmd: "az keyvault list --query '[].{Name:name,EnableSoftDelete:enableSoftDelete}'"
             description: "List Key Vaults"
-            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
+            pass_criteria: "New system: a module with an active FIPS 140-3 certificate. Existing system: also a historical FIPS 140-2 certificate, with a plan to replace the module"
       gcp:
         commands:
           - cmd: "gcloud kms keyrings list --location=us"

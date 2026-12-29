@@ -214,26 +214,29 @@ controls:
 
   ISMAP-PHYS-1:
     title: Physical Security
-    description: Physical and environmental security per ISO 27001 A.11
+    description: |
+      Physical and environmental security per ISO 27001 A.11. The evidence is the data center
+      provider's report. The commands list where resources are, so that the right reports are
+      collected. ISMAP does not require Japan; a customer can require it in the contract.
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ec2 describe-availability-zones --region ap-northeast-1"
-            description: "Check Tokyo region availability"
-            pass_criteria: "Tokyo region used for Japan data"
-          - cmd: "aws ec2 describe-availability-zones --region ap-northeast-3"
-            description: "Check Osaka region availability"
-            pass_criteria: "Osaka region available for redundancy"
+          - cmd: "aws ec2 describe-instances --region REGION --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table"
+            description: "List instance locations; repeat for every enabled region"
+            pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
+          - cmd: "aws rds describe-db-instances --region REGION --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table"
+            description: "List database locations; repeat for every enabled region"
+            pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
       azure:
         commands:
-          - cmd: "az account list-locations --query '[?contains(name,`japan`)].name'"
-            description: "List Japan locations"
-            pass_criteria: "Japan East/West regions used"
+          - cmd: "az resource list --query '[].{Name:name,Location:location,Type:type}' --output table"
+            description: "List resources with their locations"
+            pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
       gcp:
         commands:
-          - cmd: "gcloud compute regions describe asia-northeast1"
-            description: "Check Tokyo region"
-            pass_criteria: "Tokyo region used"
+          - cmd: "gcloud asset search-all-resources --format='table(name,location)'"
+            description: "List resources with their locations"
+            pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
 
   ISMAP-OPS-1:
     title: Operations Security
