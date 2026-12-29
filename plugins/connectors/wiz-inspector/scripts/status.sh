@@ -18,7 +18,14 @@ CLIENT_SECRET_ENV=$(awk -F'"' '/^client_secret_env:/ {print $2; exit}' "$CONFIG_
 PROJECT_ID=$(awk -F'"' '/^project_id:/ {print $2; exit}' "$CONFIG_FILE")
 CLIENT_ID_ENV="${CLIENT_ID_ENV:-WIZ_CLIENT_ID}"
 CLIENT_SECRET_ENV="${CLIENT_SECRET_ENV:-WIZ_CLIENT_SECRET}"
-if [[ -f "$ENV_FILE" ]]; then source "$ENV_FILE"; fi
+# Exported credentials win over saved ones, as in collect. Saved values are read, not run: a password may hold $ or quotes.
+if [[ -f "$ENV_FILE" ]]; then
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Z0-9_]+)=\"?(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]%\"}"
+    [[ -n "${!key:-}" ]] || printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
+fi
 CLIENT_ID="${!CLIENT_ID_ENV:-${WIZ_CLIENT_ID:-}}"
 CLIENT_SECRET="${!CLIENT_SECRET_ENV:-${WIZ_CLIENT_SECRET:-}}"
 if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" || -z "$API_URL" ]]; then
