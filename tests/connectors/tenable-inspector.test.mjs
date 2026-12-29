@@ -32,6 +32,7 @@ test('a recurring scan that completes passes; being listed is not enough', async
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
   assert.equal(stdout, 'tenable-inspector: 5 resources, 9 evaluations, 0 failing.\n');
+  assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(['1', '2', '3', '4'].map(id => statuses(findings, id)['VPM-02']), ['pass', 'inconclusive', 'inconclusive', 'inconclusive']);
   assert.match(evaluation(findings, '4', 'VPM-02').message, /last ended as 'aborted'/);

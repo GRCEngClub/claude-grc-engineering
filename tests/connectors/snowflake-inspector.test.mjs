@@ -36,6 +36,7 @@ test('a well configured account passes what a query can prove, and nothing else'
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
   assert.equal(stdout, 'snowflake-inspector: 1 resources, 6 evaluations, 0 failing.\n');
+  assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, ACCOUNT), {
     'IAC-02': 'pass', 'NET-06': 'pass', 'DCH-09': 'pass',

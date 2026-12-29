@@ -39,6 +39,7 @@ test('a compliant tenant passes', async t => {
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
   assert.equal(stdout, 'drata-inspector: 1 resources, 3 evaluations, 0 failing (0 high, 0 medium).\n');
+  assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'pass', 'MON-01.2': 'pass', 'DCH-04': 'pass' });
 });
 

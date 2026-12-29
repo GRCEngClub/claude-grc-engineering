@@ -36,6 +36,7 @@ test('a well configured deployment passes', async t => {
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
   assert.equal(stdout, 'splunk-inspector: 6 resources, 6 evaluations, 0 failing (0 high, 0 medium).\n');
+  assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, BASE), { 'IAC-04': 'pass', 'IAC-07': 'pass', 'LOG-08': 'pass' });
   assert.deepEqual(['main', 'analyst'].map(id => statuses(findings, id)), [{ 'LOG-05': 'pass' }, { 'IAC-07': 'pass' }]);
