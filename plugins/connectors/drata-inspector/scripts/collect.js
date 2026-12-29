@@ -53,7 +53,7 @@ async function main(argv) {
       log(`drata ${commandArgs.join(' ')}`);
       outputs[name] = await runDrataJson(drata, commandArgs, env);
     } catch (err) {
-      if (String(err.message).match(/Missing Drata API key|auth|unauthorized|forbidden/i)) fail(EXIT.AUTH, err.message);
+      log(`${name} did not complete: ${err.message}`);
       errors.push({ workflow: name, error: err.message });
       outputs[name] = null;
     }
@@ -96,28 +96,44 @@ async function main(argv) {
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 
+// The controls each workflow speaks to, for when it says nothing.
+const WORKFLOW_CONTROLS = {
+  summary: ['GOV-03', 'MON-01.2', 'DCH-04'],
+  controls_failing: ['GOV-03'],
+  monitors_failing: ['MON-01.2'],
+  connections: ['DCH-04'],
+  personnel: ['IAC-02'],
+  evidence: ['GOV-08']
+};
+
 function buildFindings({ outputs, runId, collectedAt, region, errors }) {
   const docs = [];
   const orgEvaluations = [];
   const summary = outputs.summary;
   if (summary) {
-    orgEvaluations.push(summary.status === 'COMPLIANT'
-      ? pass('GOV-03', 'Drata summary reports compliant status.')
-      : failHigh('GOV-03', `Drata summary reports ${summary.status || 'NEEDS_ATTENTION'} status.`, 'Review Drata summary recommendations and remediate failing controls, monitors, personnel issues, and disconnected integrations.'));
+    if (summary.status !== 'COMPLIANT' && summary.status !== 'NEEDS_ATTENTION') orgEvaluations.push(inconclusive('GOV-03', 'Drata summary did not report a status.'));
+    else if (summary.status === 'NEEDS_ATTENTION') orgEvaluations.push(failHigh('GOV-03', 'Drata summary reports NEEDS_ATTENTION status.', 'Review Drata summary recommendations and remediate failing controls, monitors, personnel issues, and disconnected integrations.'));
+    // drata-cli calls an empty tenant compliant too.
+    else if (!(Number(summary.controls?.total) > 0)) orgEvaluations.push(inconclusive('GOV-03', 'Drata summary reports compliant status but no controls. Check that controls are set up in Drata.'));
+    else orgEvaluations.push(pass('GOV-03', 'Drata summary reports compliant status.'));
+
     const failedMonitors = Number(summary.monitors?.failed || 0);
-    orgEvaluations.push(failedMonitors > 0
-      ? failHigh('MON-01.2', `Drata reports ${failedMonitors} failing monitor(s).`, 'Investigate failing Drata monitors and restore automated control checks.')
-      : pass('MON-01.2', 'Drata reports no failing monitors in the summary workflow.'));
+    if (failedMonitors > 0) orgEvaluations.push(failHigh('MON-01.2', `Drata reports ${failedMonitors} failing monitor(s).`, 'Investigate failing Drata monitors and restore automated control checks.'));
+    else if (Number(summary.monitors?.passing) > 0) orgEvaluations.push(pass('MON-01.2', 'Drata reports no failing monitors in the summary workflow.'));
+    else orgEvaluations.push(inconclusive('MON-01.2', 'Drata reports no monitor that passes or fails. Check that monitors are enabled in Drata.'));
+
     const disconnected = Number(summary.connections?.disconnected || 0) + Number(summary.connections?.failed || 0) + Number(summary.connections?.never_connected || 0);
-    orgEvaluations.push(disconnected > 0
-      ? failMedium('DCH-04', `Drata reports ${disconnected} integration connection(s) disconnected, failed, or never connected.`, 'Reconnect Drata integrations used for automated evidence collection.')
-      : pass('DCH-04', 'Drata reports integration connections are active in the summary workflow.'));
-  } else {
-    orgEvaluations.push(inconclusive('GOV-03', 'Drata summary workflow did not complete.'));
+    if (disconnected > 0) orgEvaluations.push(failMedium('DCH-04', `Drata reports ${disconnected} integration connection(s) disconnected, failed, or never connected.`, 'Reconnect Drata integrations used for automated evidence collection.'));
+    else if (Number(summary.connections?.connected) > 0) orgEvaluations.push(pass('DCH-04', 'Drata reports integration connections are active in the summary workflow.'));
+    else orgEvaluations.push(inconclusive('DCH-04', 'Drata reports no integration connection. Check that evidence sources are connected in Drata.'));
   }
 
   for (const err of errors) {
-    orgEvaluations.push(inconclusive('GOV-03', `Drata workflow ${err.workflow} did not complete: ${err.error}`));
+    for (const controlId of WORKFLOW_CONTROLS[err.workflow]) orgEvaluations.push(inconclusive(controlId, `Drata workflow ${err.workflow} did not complete: ${err.error}`));
+  }
+  for (const [workflow, output] of Object.entries(outputs)) {
+    if (!(output?.matching > output?.showing)) continue;
+    for (const controlId of WORKFLOW_CONTROLS[workflow]) orgEvaluations.push(inconclusive(controlId, `Drata workflow ${workflow} listed ${output.showing} of ${output.matching} items. Raise --limit to see the rest.`));
   }
 
   docs.push(doc({
@@ -176,17 +192,18 @@ function buildFindings({ outputs, runId, collectedAt, region, errors }) {
     }));
   }
 
-  for (const person of outputs.personnel?.personnel || []) {
+  // drata-cli also returns the person's email address. The Drata ID is enough to find them.
+  for (const { id, email, status, failing_devices } of outputs.personnel?.personnel || []) {
     docs.push(doc({
       runId,
       collectedAt,
       type: 'drata_personnel',
-      id: String(person.id || person.email),
+      id: String(id),
       uri: null,
       accountId: region,
-      evaluations: [failMedium('IAC-02', `Drata personnel record has ${person.failing_devices || 0} failing device compliance check(s).`, 'Resolve personnel device compliance issues or document approved exceptions.')],
-      raw: { personnel: person },
-      metadata: { email_present: Boolean(person.email), employment_status: person.status || null }
+      evaluations: [failMedium('IAC-02', `Drata personnel record has ${failing_devices || 0} failing device compliance check(s).`, 'Resolve personnel device compliance issues or document approved exceptions.')],
+      raw: { personnel: { id, status, failing_devices } },
+      metadata: { email_present: Boolean(email), employment_status: status || null }
     }));
   }
 
@@ -235,7 +252,17 @@ function doc({ runId, collectedAt, type, id, uri, accountId, evaluations, raw, m
 }
 
 async function runDrataJson(drata, args, env) {
-  const { stdout, stderr } = await execFileP(drata, args, { env, maxBuffer: 20 * 1024 * 1024 });
+  let stdout, stderr;
+  try {
+    ({ stdout, stderr } = await execFileP(drata, args, { env, maxBuffer: 20 * 1024 * 1024 }));
+  } catch (err) {
+    if (err.code === 'ENOENT') fail(EXIT.NOT_CONFIGURED, `drata CLI not found ('${drata}'). Install it with: npm install -g drata-cli`);
+    // With --json, drata prints its error on stdout as { ok: false, error: { code, message, details } }.
+    let reported;
+    try { reported = JSON.parse(err.stdout).error; } catch { /* not a drata-cli error */ }
+    if (reported?.code === 'missing_api_key' || reported?.details?.status === 401) fail(EXIT.AUTH, `Drata API key missing or rejected: ${reported.message}`);
+    throw new Error(reported?.message || err.stderr?.trim() || err.message);
+  }
   try {
     return JSON.parse(stdout);
   } catch (err) {

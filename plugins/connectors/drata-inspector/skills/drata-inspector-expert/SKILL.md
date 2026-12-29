@@ -33,7 +33,7 @@ Resource types:
 
 - Treat Drata-native control codes as source metadata. The connector emits SCF IDs for normalized downstream reporting.
 - Keep Drata as the evidence source of record; use these Findings for cross-framework gap analysis and engineering remediation.
-- `inconclusive` means a `drata-cli` workflow failed or permissions were insufficient.
+- `inconclusive` means a `drata-cli` workflow failed, permissions were insufficient, a list was cut short, or Drata had nothing to report on. The message says which.
 
 ## Remediation Patterns
 
