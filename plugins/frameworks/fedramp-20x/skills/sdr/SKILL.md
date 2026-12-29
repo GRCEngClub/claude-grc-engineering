@@ -30,7 +30,13 @@ The Security Decision Record (SDR) replaced the System Security Plan. It also to
 node "${CLAUDE_PLUGIN_ROOT}/scripts/sdr.js" init --class=C --out=sdr-working.json
 ```
 
-Lists every rule that applies to providers and every KSI for that 20x class: 154 rules and 46 KSIs for Class B or C, 42 rules and 7 KSIs for Class A. Keys beginning with `_` (`_name`, `_force`, `_statement`) are there to help whoever fills it in and are dropped from the built record. FedRAMP has not published the Class D rules for 20x, so `init` refuses `D`.
+Lists every rule that applies to providers and every KSI for that 20x class: 161 rules and 46 KSIs for Class B or C, and 71 rules and the 3 required KSIs for Class A. Keys beginning with `_` (`_name`, `_force`, `_statement`) are there to help whoever fills it in and are dropped from the built record. FedRAMP has not published the Class D rules for 20x, so `init` refuses `D`.
+
+Class A also addresses any 5 optional KSIs of the provider's choice (`FRC-CLA-KSI`). Name them when starting the file, or add their entries later; `check` reports a gap until there are 5:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/sdr.js" init --class=A --ksis=KSI-IAM-APM,KSI-IAM-JIT,KSI-MLA-OSM,KSI-RPL-ABO,KSI-INR-RIR --out=sdr-working.json
+```
 
 ## Fill it in
 
@@ -56,7 +62,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/sdr.js" check sdr-working.json
 Reports three kinds of thing:
 
 - **Errors** stop a build: an ID that is not in the rules, a duplicate, a status or evidence type outside the allowed values, a malformed URI.
-- **Gaps**: an applicable rule or KSI with no entry, or an entry missing a statement, status, test or evidence.
+- **Gaps**: an applicable rule or KSI with no entry, or an entry missing a statement, status, test or evidence. What an entry needs depends on the class: for Class A, `SDR-CSO-FRR` asks only how each rule is implemented, and no FedRAMP independent assessment is required, so missing assessments, tests and evidence are not gaps.
 - **Notes**: entries recorded as not fully implemented, KSIs with fewer tests than the class expects, a working file created against an older rules release.
 
 ## Build

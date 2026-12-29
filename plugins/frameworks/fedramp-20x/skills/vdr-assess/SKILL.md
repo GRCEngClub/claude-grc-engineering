@@ -1,6 +1,6 @@
 ---
 name: vdr-assess
-description: Review a provider's vulnerability detection, evaluation, response and reporting against FedRAMP's VDR and VER rulesets, with the class-based timeframes. Use when preparing for the December 2026 VDR and VER deadline or checking an existing vulnerability programme.
+description: Review a provider's vulnerability detection, evaluation, response and reporting against FedRAMP's VDR and VER rulesets, with the class-based timeframes. Use when working towards the VDR and VER rulesets, mandatory since December 2026, or checking an existing vulnerability programme.
 ---
 
 # Vulnerability detection, evaluation and reporting review
@@ -10,7 +10,9 @@ FedRAMP's vulnerability rules are two rulesets:
 - **VDR**, Vulnerability Detection and Response: find vulnerabilities, and mitigate or remediate them within timeframes.
 - **VER**, Vulnerability Evaluation and Reporting: evaluate each one, rate it, and report activity.
 
-They apply to **every** certified offering, 20x and Rev5. They become mandatory on **December 7, 2026**, with a grace period to March 7, 2027.
+They apply to 20x and Rev5 alike, except that VER covers Class B, C and D only. Both have been mandatory since **December 7, 2026**, under CISA BOD 26-04, with a grace period to March 7, 2027.
+
+**Class A** must detect, mitigate and remediate (VDR), but FedRAMP sets it no evaluation, reporting or mitigation deadlines. Review step 2 and the mitigation half of step 4 for a Class A provider. Treat evaluation, accepted vulnerabilities and reporting (every `VER-` rule below) as good practice, not as requirements.
 
 ## Arguments
 
@@ -33,7 +35,7 @@ Use the printed numbers. Do not quote timeframes from memory: they differ by cla
 
 - **Breadth.** `VDR-CSO-DET` requires systematic, persistent and prompt discovery by whatever techniques fit: assessment, scanning, threat intelligence, disclosure mechanisms, bug bounties, penetration testing, incident response, automated control testing, supply chain monitoring. A programme that is only a scanner does not meet it. An out-of-date statement in the Security Decision Record counts as a vulnerability, and so does a failure of the detection process itself.
 - **Sampling.** Effectively identical resources may be sampled (`VDR-CSO-SIR`) unless that makes detection less effective. Ask how samples are chosen.
-- **Cadence.** The rules set how often detection runs on sampled resources, on resources likely to drift and on resources unlikely to drift, by class. The `rules` command lists them (`VDR-TFR-PSD`, `-PDD`, `-PCD`).
+- **Cadence.** The rules set how often detection runs on sampled resources, on resources likely to drift and on resources unlikely to drift, by class. The `timeframes` command prints them (`VDR-TFR-PSD`, `-PDD`, `-PCD`).
 - Check that scanning never requires weakening security, and that new resources are not deployed with Known Exploited Vulnerabilities.
 
 ## Step 3: evaluation (VER)

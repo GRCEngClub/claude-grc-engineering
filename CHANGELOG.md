@@ -8,14 +8,22 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
 - **Script tests.** `npm run test:unit` runs the plugin scripts as real processes in a sandbox with stubbed CLIs and network, and CI runs it on every pull request. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#writing-tests) shows how to add one (#313).
+- **FedRAMP rule updates arrive as pull requests.** A weekly workflow runs `tools/build-fedramp-index.mjs`, which now also refreshes the FedRAMP fields in the `engineer` plugin, and opens a PR when FedRAMP has published a release. The tool stops, instead of writing a wrong index, when the dataset has a shape it does not know.
 
 ### Changed
 
+- **FedRAMP rules release `CR26.v33`.** `fedramp-20x` and the `engineer` FedRAMP files move from `2026.11.02.01`. Releases are now named by baseline and revision, and the rules come from the `main` branch of `FedRAMP/rules` (#316).
+  - **Class A** addresses 3 required KSIs (`KSI-CMT-LMC`, `KSI-CNA-RNT`, `KSI-SVC-SIN`) and any 5 others the provider chooses, in place of 7 named ones. `sdr.js init --class=A --ksis=<ID,ID>` starts a record with the chosen ones, and `check` asks for 5. 71 provider rules apply, up from 42.
+  - **Class A has no vulnerability evaluation, reporting or acceptance deadlines.** The VER ruleset no longer covers it. `ver-report.js` still builds the reports for Class A, without due dates.
+  - **Class B** has 6 optional KSIs, up from 5: `KSI-MLA-EVC` joined them.
+  - `rules.js timeframes` also prints the detection cadences. `rules.js rules --class=D` lists Rev5, the only type with a Class D.
+  - JSON output: `class_a`, `class_b` and `class_c` of a KSI are all `required` or `optional`. In the engineer plugin's `fedramp-20x-ksi.yaml`, `classes.a` uses the same words in place of `named` and `not_named`, and `statements_by_class` is gone, because FedRAMP now gives each KSI one statement.
 - **`scan-iac` report fields.** The JSON report adds `resourcesChecked`, `notEvaluated`, `uncheckedResources`, `skippedFiles`, `unmappedFrameworks` and, under `summary`, `evaluated`, `failed`, `notEvaluated` and `hiddenBySeverity`. `summary.partial` is gone; it was always 0. `summary.compliancePercentage` and the values in `complianceByFramework` are `null` when nothing was evaluated, so a script that compares them with a threshold has to handle `null` as a failure. The CI examples do.
 - **`map-control` reports evidence, not compliance.** It matches text, so an open security group used to be listed as "Satisfied". Matches now read "Evidence found, review needed". Commented-out lines no longer match, and a file that is not Terraform or Kubernetes is an error instead of an empty report. Its two skills no longer list formats and frameworks the script rejects.
 
 ### Fixed
 
+- **`sdr.js check` asked Class A for things FedRAMP does not.** Class A needs no FedRAMP independent assessment and no validation statement per rule, so their absence is no longer reported as a gap.
 - **`scan-iac` scored resources it never checked as compliant.** A privileged Kubernetes Deployment, a CloudFormation template or an unknown framework got 100%. Only controls that a check really ran for count now, and the report lists what was not checked. It also checks Kubernetes workloads (privileged containers, host namespaces, root users, unpinned images, credentials in environment variables), Azure and Google Cloud firewall rules, standalone AWS security group rules, IPv6 sources and port ranges, and judges each ingress rule on its own (#318).
 - **`scan-iac` crashed on CloudFormation YAML**, and `--severity` and `--exclude` did nothing. CloudFormation, ARM and Pulumi files are now listed as skipped, both options work, and a bad directory, format or severity gives a one-line error (#318).
 - **`gap-assessment` counted old runs again.** A control that was fixed stayed failing for as long as the earlier run was in the cache. Each resource now uses its latest run (#328).

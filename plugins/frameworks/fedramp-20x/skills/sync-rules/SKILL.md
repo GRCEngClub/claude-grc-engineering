@@ -37,7 +37,7 @@ Downloads the published release to `~/.cache/claude-grc/fedramp/fedramp-consolid
 
 ## What changed in a release
 
-FedRAMP keeps a changelog at <https://www.fedramp.gov/2026/changelog/> and in `CHANGELOG.yml` in the rules repository. Read it rather than guessing from a diff. Treat the version as an opaque label: FedRAMP has said the numbering scheme will change.
+FedRAMP keeps a changelog at <https://www.fedramp.gov/2026/changelog/> and in `CHANGELOG.yml` in the rules repository. Read it rather than guessing from a diff. A release is named by its baseline and revision, such as `CR26.v33`. Releases before December 2026 had date-based names such as `2026.11.02.01`; a cached copy with such a name is out of date.
 
 ## Notes
 
