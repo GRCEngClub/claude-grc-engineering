@@ -288,6 +288,8 @@ const serviceHandlers = {
   }
 };
 
+const CLIENT_APP_TYPES = ['browser', 'mobileAppsAndDesktopClients', 'exchangeActiveSync', 'other'];
+
 // True only for a policy that asks every user for MFA in every app at every sign-in.
 function requiresMfaEverywhere(policy) {
   const grant = policy.grantControls || {};
@@ -297,13 +299,19 @@ function requiresMfaEverywhere(policy) {
   if (grant.authenticationStrength) controls.push(grant.authenticationStrength.requirementsSatisfied === 'mfa' ? 'mfa' : 'authenticationStrength');
   // With OR, any other control in the list can stand in for MFA.
   const mfa = controls.includes('mfa') && (grant.operator !== 'OR' || controls.length === 1);
-  const narrowed = ['devices', 'locations', 'platforms', 'signInRiskLevels', 'userRiskLevels', 'insiderRiskLevels', 'authenticationFlows']
+  // A location or platform condition can also say "all of them".
+  const partly = (included, excluded, all) => !included?.includes(all) || Boolean(excluded?.length);
+  const { locations, platforms } = conditions;
+  const clientAppTypes = conditions.clientAppTypes || [];
+  const narrowed = ['devices', 'signInRiskLevels', 'userRiskLevels', 'insiderRiskLevels', 'authenticationFlows']
     .some(k => conditions[k] && conditions[k].length !== 0)
+    || Boolean(locations && partly(locations.includeLocations, locations.excludeLocations, 'All'))
+    || Boolean(platforms && partly(platforms.includePlatforms, platforms.excludePlatforms, 'all'))
     || conditions.applications?.applicationFilter?.mode === 'include';
   return mfa && !narrowed
     && Boolean(conditions.users?.includeUsers?.includes('All'))
     && Boolean(conditions.applications?.includeApplications?.includes('All'))
-    && Boolean(conditions.clientAppTypes?.includes('all'));
+    && (clientAppTypes.includes('all') || CLIENT_APP_TYPES.every(type => clientAppTypes.includes(type)));
 }
 
 // Who and what a policy leaves out, in words.

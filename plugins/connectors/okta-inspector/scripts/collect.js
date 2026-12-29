@@ -280,14 +280,14 @@ const checks = {
     }
 
     let adminsWithoutMFA = 0;
-    let adminsSingleFactor = 0;
+    let adminsWithoutBackup = 0;
     let unread = rolesUnread;
     for (const id of admins) {
       try {
         const factors = await oktaList(ctx, `/api/v1/users/${id}/factors`);
         const active = factors.filter(f => f.status === 'ACTIVE' && !NOT_MFA_FACTOR_TYPES.includes(f.factorType));
         if (active.length === 0) adminsWithoutMFA++;
-        else if (active.length < 2) adminsSingleFactor++;
+        if (active.length < 2) adminsWithoutBackup++;
       } catch (err) {
         ctx.unreadable('admin factors', err);
         unread++;
@@ -306,15 +306,15 @@ const checks = {
     } else {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info' });
     }
-    if (adminsSingleFactor > 0) {
+    if (adminsWithoutBackup > 0) {
       evaluations.push({
         control_framework: 'SCF', control_id: 'IAC-10', status: 'fail', severity: 'high',
-        message: `${adminsSingleFactor} super-admin(s) have only 1 MFA factor (no backup).`,
+        message: `${adminsWithoutBackup} super-admin(s) have fewer than 2 MFA factors, so no backup.`,
         remediation: { summary: 'Require enrollment of at least two distinct factor types per admin.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       });
     } else if (unread) {
       evaluations.push(inconclusive('IAC-10', unreadMessage));
-    } else if (!adminsWithoutMFA) {
+    } else {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'pass', severity: 'info' });
     }
 

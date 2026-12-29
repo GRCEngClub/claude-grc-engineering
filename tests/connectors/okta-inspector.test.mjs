@@ -73,8 +73,9 @@ for (const [name, answers, resource, control, status, severity, message, extra] 
   ['an account never used', { users: { json: [{ id: 'u1', lastLogin: null, activated: daysAgo(200) }] } }, 'users-org1', 'IAC-15.3', 'fail', 'medium', /never logged in/],
   ['a super admin without MFA', { factors1: factors(0) }, 'admin-factors-org1', 'IAC-06', 'fail', 'critical', /1 super-admin user\(s\) have no MFA/],
   ['a super admin with only a security question', { factors1: factors(1, 'question') }, 'admin-factors-org1', 'IAC-06', 'fail', 'critical', /1 super-admin user\(s\) have no MFA/],
-  ['a super admin whose backup is email', { factors1: { json: [...factors(1).json, ...factors(1, 'email').json] } }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /only 1 MFA factor/],
-  ['a super admin with one factor', { factors1: factors(1) }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /only 1 MFA factor/],
+  ['a super admin whose backup is email', { factors1: { json: [...factors(1).json, ...factors(1, 'email').json] } }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /1 super-admin\(s\) have fewer than 2 MFA factors/],
+  ['a super admin without any factor', { factors1: factors(0) }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /1 super-admin\(s\) have fewer than 2 MFA factors/],
+  ['a super admin with one factor', { factors1: factors(1) }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /1 super-admin\(s\) have fewer than 2 MFA factors/],
   ['six super admins', { admins: { json: { value: sixAdmins } } }, 'admin-factors-org1', 'IAC-16', 'fail', 'medium', /^6 super admins/, [{ url: /\/users\/s\d\/roles$/, ...superAdmin }, { url: /\/users\/s\d\/factors$/, ...factors(2) }]],
 ]) {
   test(`${name}: ${control} is ${status}`, async t => {

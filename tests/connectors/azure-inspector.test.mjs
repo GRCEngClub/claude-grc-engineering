@@ -96,6 +96,11 @@ for (const [name, narrower] of [
   ['covers one app', policy({}, { applications: { includeApplications: ['app-1'] } })],
   ['applies to risky sign-ins only', policy({}, { signInRiskLevels: ['high'] })],
   ['skips trusted locations', policy({}, { locations: { includeLocations: ['All'], excludeLocations: ['AllTrusted'] } })],
+  ['covers one platform', policy({}, { platforms: { includePlatforms: ['iOS'], excludePlatforms: [] } })],
+  ['skips one platform', policy({}, { platforms: { includePlatforms: ['all'], excludePlatforms: ['linux'] } })],
+  ['picks devices by a filter', policy({}, { devices: { deviceFilter: { mode: 'exclude', rule: 'device.isCompliant -eq True' } } })],
+  ['names no client app types', policy({}, { clientAppTypes: null })],
+  ['covers browsers only', policy({}, { clientAppTypes: ['browser'] })],
   ['picks apps by a filter', policy({}, { applications: { includeApplications: ['All'], applicationFilter: { mode: 'include', rule: 'x' } } })],
   ['uses an authentication strength with single-factor methods', policy({ grantControls: strength({ requirementsSatisfied: 'none', allowedCombinations: ['password'] }) })],
   ['uses an authentication strength Azure says nothing about', policy({ grantControls: strength({}) })],
@@ -105,6 +110,17 @@ for (const [name, narrower] of [
     const found = evaluation(await setup(t, [policies(narrower)]).findings('--services=entra'), TENANT, 'IAC-06');
     assert.equal(found.status, 'inconclusive');
     assert.match(found.message, /none requires MFA for all users/);
+  });
+}
+
+for (const [name, conditions] of [
+  ['every location', { locations: { includeLocations: ['All'], excludeLocations: [] } }],
+  ['every platform', { platforms: { includePlatforms: ['all'], excludePlatforms: [] } }],
+  ['every client app type by name', { clientAppTypes: ['browser', 'mobileAppsAndDesktopClients', 'exchangeActiveSync', 'other'] }],
+]) {
+  test(`an MFA policy that lists ${name} is not narrowed by it`, async t => {
+    const found = evaluation(await setup(t, [policies(policy({}, conditions))]).findings('--services=entra'), TENANT, 'IAC-06');
+    assert.equal(found.status, 'pass');
   });
 }
 
