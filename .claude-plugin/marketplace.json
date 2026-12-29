@@ -157,22 +157,22 @@
     {
       "name": "us-export",
       "source": "./plugins/frameworks/us-export",
-      "description": "US Export Controls: ITAR (defense) + EAR (dual-use commercial) compliance"
+      "description": "US export controls plugin for ITAR and EAR with jurisdiction triage, an evidence checklist, gap assessments, data residency checks and a side-by-side matrix"
     },
     {
       "name": "us-hipaa-security",
       "source": "./plugins/frameworks/us-hipaa-security",
-      "description": "HIPAA Security Rule (45 CFR Part 164, Subpart C) for ePHI protection with Administrative, Physical, and Technical Safeguards"
+      "description": "HIPAA Security Rule plugin with scope determination, an evidence checklist by safeguard category, and an SCF-backed gap assessment for covered entities and business associates"
     },
     {
       "name": "pbmm",
       "source": "./plugins/frameworks/pbmm",
-      "description": "Canadian PBMM (Protected B Medium Medium) with ITSG-33 controls"
+      "description": "Canadian PBMM (Protected B, Medium Integrity, Medium Availability): security category selection, readiness assessment, evidence checklist, cloud provider assessments and data residency"
     },
     {
       "name": "ismap",
       "source": "./plugins/frameworks/ismap",
-      "description": "Japanese ISMAP government cloud security (ISO 27001/27017/27018)"
+      "description": "Japanese ISMAP government cloud security: readiness assessment, evidence checklist, registration process, ISO/IEC 27001 and 27017 mapping, and data location disclosures"
     },
     {
       "name": "irap",
@@ -272,7 +272,7 @@
     {
       "name": "singapore-pdpa",
       "source": "./plugins/frameworks/singapore-pdpa",
-      "description": "Singapore - Personal Data Protection Ac (PDPA) (2012) \u2014 reference-depth plugin backed by the SCF crosswalk (30 SCF \u2192 14 framework controls)."
+      "description": "Singapore Personal Data Protection Act 2012 (PDPA) plugin with scope determination, an evidence checklist by obligation, and an SCF-backed gap assessment"
     },
     {
       "name": "us-finra",
@@ -287,7 +287,7 @@
     {
       "name": "ch-fadp",
       "source": "./plugins/frameworks/ch-fadp",
-      "description": "Swiss Federal Act on Data Protection (nFADP) \u2014 stub-depth plugin backed by the SCF crosswalk (35 SCF \u2192 90 framework controls)."
+      "description": "Swiss Federal Act on Data Protection (FADP) - Reference plugin with scope determination, an evidence checklist organized by article, and SCF-backed gap assessment"
     },
     {
       "name": "ind-dpdpa",

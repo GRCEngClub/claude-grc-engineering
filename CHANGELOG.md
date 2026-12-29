@@ -9,9 +9,13 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
 - **Script tests.** `npm run test:unit` runs the plugin scripts as real processes in a sandbox with stubbed CLIs and network, and CI runs it on every pull request. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#writing-tests) shows how to add one (#313).
 - **`npm run test:unit` plugin-rule checks.** `tests/plugin-rules.test.mjs` walks `plugins/` in CI and checks self-contained imports, `${CLAUDE_PLUGIN_ROOT}` script paths, `--help` exit codes and side effects, `SKILL.md` frontmatter and escaped dollar-digits, version sync with `marketplace.json`, absence of `commands/` folders, and plugin output paths (#313).
+- **Scope and evidence skills for six framework plugins** (#314): `/us-hipaa-security:scope`, `/ch-fadp:scope`, and `evidence-checklist` for `ch-fadp`, `ismap`, `pbmm` and `us-export`. `us-hipaa-security`, `ismap`, `pbmm` and `us-export` gain a README.
 
 ### Changed
 
+- **BREAKING: `/us-hipaa-security:us-hipaa-security` is now `/us-hipaa-security:us-hipaa-security-expert`**, the name pattern of every other framework plugin (#314).
+- **`ch-fadp` moves from Stub to Reference, and `singapore-pdpa` is finished.** Its 14 `TODO` markers are replaced with content from the act and the regulator's guidelines (#314).
+- **Framework plugin guide.** It says what counts as scope determination, names only commands that exist, and points to current examples for each depth (#314).
 - **`scan-iac` report fields.** The JSON report adds `resourcesChecked`, `notEvaluated`, `uncheckedResources`, `skippedFiles`, `unmappedFrameworks` and, under `summary`, `evaluated`, `failed`, `notEvaluated` and `hiddenBySeverity`. `summary.partial` is gone; it was always 0. `summary.compliancePercentage` and the values in `complianceByFramework` are `null` when nothing was evaluated, so a script that compares them with a threshold has to handle `null` as a failure. The CI examples do.
 - **`map-control` reports evidence, not compliance.** It matches text, so an open security group used to be listed as "Satisfied". Matches now read "Evidence found, review needed". Comments of any kind no longer match, `storage_encrypted = true` is listed once instead of twice, and a file that is not Terraform or Kubernetes is an error instead of an empty report. Its two skills no longer list formats and frameworks the script rejects.
 
@@ -25,6 +29,27 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **`tools/scaffold-framework.js` rewrote all of `marketplace.json`.** Adding a plugin turned the escapes in every other entry into literal characters. It now only adds the new entry's lines (#323).
 - **`github-inspector` reported secret scanning as unknown** for `--scope=@me` and organisation scopes, because GitHub's list endpoints leave the setting out. It now reads each repository (#326).
 - **`--help` across plugin scripts.** `engineer`, connector, framework, reporting and workflow CLI scripts now handle `--help` and `-h` by printing usage to standard output and exiting 0 without writing files, checking credentials or using the network (#319).
+- **`us-export` listed Syria as a comprehensively embargoed country.** BIS moved it out of Country Group E:1 on December 8, 2026. The remaining license requirements are described in its place (#325).
+- **`us-export` stated export rules that do not exist or are out of date**, here and in the `engineer` ITAR and EAR mappings. Corrected against the current regulations:
+  - the EAR requires five years of records too (15 CFR 762.6), and has its own encryption carve-out (15 CFR 734.18);
+  - neither rule requires FIPS-validated encryption in general, the `EAR-3` checks ask for it only where a design relies on the carve-out, and the BIS encryption registration is gone;
+  - the BIS rule on affiliates owned 50 percent or more by listed parties is explained, with its suspension through January 10, 2027;
+  - published encryption software can stay subject to the EAR, and the 30-day wait for License Exception ENC excludes time on hold;
+  - jurisdiction follows the item, not its use;
+  - DDTC registration fees have three tiers, and the penalty amounts are current.
+- **`engineer` rejected `ear` as an export control framework** although its mapping ships with the plugin. It now loads.
+- **`us-hipaa-security` penalties, citations and safeguard labels.** Required and Addressable marks, the breach notice duty of business associates and the example SCF control IDs now match the rule and the crosswalk (#314).
+- **`nydfs` gave wrong advice on 23 NYCRR Part 500.** All six skills are rewritten against the regulation as amended in 2023 and current DFS pages, and the plugin gains a README. The main corrections:
+  - small entities are **not** exempt from multi-factor authentication, and the exemption limits are 20 people, \$7.5 million revenue or \$15 million assets, any one of which is enough;
+  - the annual filing is a certification **or** an acknowledgment of noncompliance, signed by the highest-ranking executive and the CISO (without a CISO, the senior officer responsible for the program), not by the board;
+  - vulnerability scans follow the risk assessment instead of a fixed twice-a-year rule, and penetration tests cover both inside and outside;
+  - transaction records and support for the filing are kept five years and audit trails three, not six or seven;
+  - the 24-hour extortion payment notice is included;
+  - rules that do not exist are gone: a 15-day notice before a CISO change, a section on wireless access, "Class B" entities, and quotations that were not in the regulation;
+  - cost and salary figures without a source are gone, and evidence commands that could not run are replaced.
+
+  `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
+- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction, and prints `INCOMPLETE` for what it could not read. The ISMAP mapping no longer asks for regions in Japan, which the program does not require, and lists resource locations the same way.
 
 ## [0.2.0] — 2026-11-27
 

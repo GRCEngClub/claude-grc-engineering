@@ -27,7 +27,7 @@ Run a comprehensive gap assessment of the HIPAA Security Rule (45 CFR Part 164, 
 
 Before starting the assessment, confirm the following with the user:
 
-1. **Entity Type**: Are you a Covered Entity (healthcare provider, health plan, clearinghouse) or Business Associate (vendor handling ePHI on behalf of a CE)?
+1. **Entity Type**: Are you a Covered Entity, a Business Associate (including a subcontractor of one), or a hybrid entity? If this is not settled, run `/us-hipaa-security:scope` first.
 
 2. **ePHI Systems in Scope**: What systems handle electronic Protected Health Information?
    - Clinical systems (EHR/EMR, e-prescribing)
@@ -53,28 +53,28 @@ The assessment generates findings grouped by safeguard category:
 
 | Control Reference | CFR Section | SCF Control ID | Current Status | Risk Level | Recommended Remediation | Req/Addr |
 |-------------------|-------------|----------------|----------------|------------|-------------------------|----------|
-| Example: Risk Analysis | §164.308(a)(1)(ii)(A) | PRI-01 | Gap | Critical | Conduct organization-wide risk analysis covering all ePHI systems | Required |
-| Example: Security Awareness Training | §164.308(a)(5)(i) | CFG-02 | Partially | High | Implement formal training program with completion tracking | Required |
-| Example: Encryption at Rest | §164.312(a)(2)(iv) | IAC-08 | Implemented | Low | Continue current implementation | Addressable |
+| Example: Risk Analysis | §164.308(a)(1)(ii)(A) | RSK-04 | Gap | Critical | Conduct organization-wide risk analysis covering all ePHI systems | Required |
+| Example: Security Awareness Training | §164.308(a)(5)(i) | SAT-02 | Partially | High | Implement formal training program with completion tracking | Required |
+| Example: Encryption at Rest | §164.312(a)(2)(iv) | CRY-01 | Implemented | Low | Continue current implementation | Addressable |
 
 **Status Categories**:
 
-- **Implemented**: Fully compliant with no identified gaps
-- **Partially**: Partially compliant but requires improvement
-- **Gap**: Not implemented - non-compliant
+- **Implemented**: Evidence shows the specification is in place
+- **Partially**: In place for some systems, or without evidence for part of it
+- **Gap**: Not implemented, or no evidence
 - **N/A**: Not applicable to organization's scope
 
 **Risk Levels**:
 
-- **Critical**: Immediate violation, blocks audit, high likelihood of OCR enforcement
+- **Critical**: A required specification is missing for systems with ePHI
 - **High**: Serious gap, should remediate before audit
 - **Medium**: Important improvement
 - **Low**: Best practice recommendation
 
 **Req/Addr Column**:
 
-- **Required**: Must implement exactly as stated
-- **Addressable**: Must implement, document equivalent alternative, or document rationale
+- **Required**: Must be implemented; the method is up to the organization (§164.306(b))
+- **Addressable**: Implement it if reasonable and appropriate. If not, document why, and implement an equivalent alternative if that is reasonable and appropriate (§164.306(d)(3))
 
 ### Physical Safeguards (§164.310)
 
@@ -153,6 +153,7 @@ This assessment leverages the Secure Controls Framework (SCF) crosswalk for usa-
 
 ## Related Commands
 
+- `/us-hipaa-security:scope` - Determine entity type and systems in scope
 - `/us-hipaa-security:evidence-checklist` - Generate evidence request list for audits
 - `/engineer:gap-assessment` - Direct access to gap assessment with framework options
 
@@ -180,7 +181,7 @@ Based on OCR enforcement actions and Resolution Agreements, the most common HIPA
 - Breach notification compliance
 - Security incident response procedures
 
-**Penalty Tiers** (per violation category per year)
+**Penalty Tiers** (per violation)
 
 *As of January 28, 2026* (45 CFR 102.3 / Federal Register annual inflation adjustment)
 
@@ -189,7 +190,7 @@ Based on OCR enforcement actions and Resolution Agreements, the most common HIPA
 - Tier 3: \$14,602 – \$73,011 (willful neglect, corrected)
 - Tier 4: \$73,011 – \$2,190,294 (willful neglect, not corrected)
 
-Annual cap: \$2,190,294 per violation category.
+Annual cap for identical violations: \$2,190,294. HHS applies lower annual caps to Tiers 1 to 3 as a matter of enforcement discretion (84 FR 18151).
 
 ---
 

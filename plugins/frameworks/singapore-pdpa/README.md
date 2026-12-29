@@ -1,25 +1,25 @@
-# singapore-pdpa — Singapore - Personal Data Protection Ac (PDPA) (2012)
+# singapore-pdpa: Singapore Personal Data Protection Act 2012 (PDPA)
 
-Reference-depth framework plugin. Install and run:
+Reference-depth framework plugin for Singapore's Personal Data Protection Act 2012. Install and run:
 
 ```bash
 /plugin install singapore-pdpa@grc-engineering-suite
-/singapore-pdpa:scope                    # determine applicability first
-/singapore-pdpa:evidence-checklist       # see what to collect
-/singapore-pdpa:assess                   # run the gap assessment
+/singapore-pdpa:scope                    # organization or data intermediary, and which duties apply
+/singapore-pdpa:evidence-checklist       # what to collect, by obligation
+/singapore-pdpa:assess                   # gap assessment, reported by obligation
 ```
 
 ## Status: Reference
 
-This plugin is at **Reference depth** — it provides scope determination, evidence checklist, and a framework-specific gap assessment, all backed by the SCF crosswalk (30 SCF controls → 14 Singapore - Personal Data Protection Ac (PDPA) (2012) controls).
+The plugin has scope determination, an evidence checklist by data protection obligation, and a gap assessment backed by the SCF crosswalk (30 SCF controls to 14 PDPA items).
 
 ### Level up to Full
 
-Full depth adds framework-native workflow commands tied to the audit ritual. If you have domain expertise for Singapore - Personal Data Protection Ac (PDPA) (2012), see the [Framework Plugin Guide](../../../docs/FRAMEWORK-PLUGIN-GUIDE.md) for the level-up checklist.
+Full depth adds framework-native workflow commands, for example breach assessment against the notification thresholds, a legitimate interests assessment, or a transfer check. If you practice Singapore data protection law, see the [Framework Plugin Guide](../../../docs/FRAMEWORK-PLUGIN-GUIDE.md).
 
 ## Metadata
 
-| | |
+| Key | Value |
 |---|---|
 | SCF framework ID | `apac-sgp-pdpa-2012` |
 | Region | APAC |
@@ -27,8 +27,11 @@ Full depth adds framework-native workflow commands tied to the audit ritual. If 
 | SCF controls mapped | 30 |
 | Framework controls mapped | 14 |
 | Depth | Reference |
+| Regulator | Personal Data Protection Commission (PDPC) |
 
 ## References
 
-- [Secure Controls Framework](https://securecontrolsframework.com) — crosswalk source (CC BY-ND 4.0)
+- [Personal Data Protection Act 2012](https://sso.agc.gov.sg/Act/PDPA2012)
+- [PDPC](https://www.pdpc.gov.sg)
+- [Secure Controls Framework](https://securecontrolsframework.com), crosswalk source (CC BY-ND 4.0)
 - [SCF API entry](https://grcengclub.github.io/scf-api/api/crosswalks/apac-sgp-pdpa-2012.json)
