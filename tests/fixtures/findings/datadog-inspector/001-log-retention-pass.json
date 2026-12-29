@@ -14,10 +14,10 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "GOV-03",
+      "control_id": "DCH-07",
       "status": "pass",
       "severity": "info",
-      "message": "Datadog API and application keys validated for organization inventory."
+      "message": "Datadog log indexes expose retention of at least 7 days."
     }
   ]
 }

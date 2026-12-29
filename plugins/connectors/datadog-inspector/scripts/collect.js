@@ -35,21 +35,30 @@ async function main(argv) {
   const startedAt = Date.now();
   const runId = makeRunId();
   const evaluations = [];
-  const raw = {};
+  const errors = [];
+  const raw = {}; // Only the fields a check used: monitors and audit events name people.
+  const probe = async (endpoint) => {
+    try {
+      return { ok: true, raw: await dd(endpoint, { apiKey, appKey, site }), error: null };
+    } catch (err) {
+      errors.push({ endpoint, error: err.message });
+      return { ok: false, raw: null, error: err.message };
+    }
+  };
 
   try {
-    raw.validate = await dd('/api/v1/validate', { apiKey, appKey, site });
-    if (raw.validate.valid) evaluations.push(pass('GOV-03', 'Datadog API and application keys validated for organization inventory.'));
+    raw.validate = { valid: (await dd('/api/v1/validate', { apiKey, appKey, site })).valid };
+    if (raw.validate.valid) evaluations.push(inconclusive('GOV-03', 'Datadog accepted the API key, which says nothing about this control. Check that your security policies and procedures are reviewed on schedule.'));
     else fail(EXIT.AUTH, 'Datadog credential validation returned invalid.');
   } catch (err) {
     fail(EXIT.AUTH, `Datadog credential validation failed: ${err.message}`);
   }
 
-  const logs = await probe('/api/v1/logs/config/indexes', { apiKey, appKey, site });
-  raw.logs = logs.raw;
+  const logs = await probe('/api/v1/logs/config/indexes');
+  raw.logs = logs.raw?.indexes?.map(({ name, num_retention_days }) => ({ name, num_retention_days }));
   if (logs.ok) {
     const indexes = logs.raw?.indexes || [];
-    const missingRetention = indexes.filter(i => !i.retention_days || i.retention_days < 7);
+    const missingRetention = indexes.filter(i => !(i.num_retention_days >= 7));
     if (indexes.length === 0) evaluations.push(inconclusive('DCH-07', 'Datadog log indexes API returned no indexes; verify logging scope manually.'));
     else if (missingRetention.length) evaluations.push(failHigh('DCH-07', `${missingRetention.length} Datadog log index(es) have less than 7 days of retention or no retention value.`, 'Set retention on Datadog log indexes according to compliance and incident-response requirements.'));
     else evaluations.push(pass('DCH-07', 'Datadog log indexes expose retention of at least 7 days.'));
@@ -57,10 +66,10 @@ async function main(argv) {
     evaluations.push(inconclusive('DCH-07', `Datadog log index retention could not be evaluated: ${logs.error}`));
   }
 
-  const monitors = await probe('/api/v1/monitor', { apiKey, appKey, site });
-  raw.monitors = monitors.raw;
+  const monitors = await probe('/api/v1/monitor');
   if (monitors.ok) {
     const list = Array.isArray(monitors.raw) ? monitors.raw : [];
+    raw.monitors = list.map(({ id, name, priority }) => ({ id, name, priority }));
     const critical = list.filter(isCriticalMonitor);
     if (critical.length) evaluations.push(pass('MON-01.2', `Datadog monitor inventory includes ${critical.length} critical or production monitor(s).`));
     else evaluations.push(failHigh('MON-01.2', 'No critical or production Datadog monitors were detected.', 'Define monitors for critical services and resources, with severity and routing aligned to incident response.'));
@@ -68,20 +77,21 @@ async function main(argv) {
     evaluations.push(inconclusive('MON-01.2', `Datadog monitor coverage could not be evaluated: ${monitors.error}`));
   }
 
-  const audit = await probe('/api/v2/audit/events?filter[from]=now-1d&page[limit]=1', { apiKey, appKey, site });
-  raw.audit = audit.raw;
-  if (audit.ok) evaluations.push(pass('LOG-08', 'Datadog audit events API is available for review.'));
-  else evaluations.push(inconclusive('LOG-08', `Datadog audit log coverage could not be evaluated: ${audit.error}`));
+  const yesterday = new Date(Date.now() - 86400000).toISOString();
+  const audit = await probe(`/api/v2/audit/events?filter[from]=${yesterday}&page[limit]=1`);
+  raw.audit = { events_since: yesterday, found: audit.raw?.data?.length ?? null };
+  if (!audit.ok) evaluations.push(inconclusive('LOG-08', `Datadog audit log coverage could not be evaluated: ${audit.error}`));
+  else if (raw.audit.found) evaluations.push(pass('LOG-08', 'Datadog Audit Trail recorded events in the last 24 hours.'));
+  else evaluations.push(inconclusive('LOG-08', 'Datadog Audit Trail returned no events for the last 24 hours. Check under Organization Settings > Audit Trail that it is on.'));
 
-  const roles = await probe('/api/v2/roles?page[size]=10', { apiKey, appKey, site });
-  raw.roles = roles.raw;
-  if (roles.ok) evaluations.push(pass('IAC-07', 'Datadog RBAC role inventory is available for review.'));
+  const roles = await probe('/api/v2/roles?page[size]=100');
+  raw.roles = roles.raw?.data?.map(({ id, attributes }) => ({ id, name: attributes?.name, user_count: attributes?.user_count }));
+  if (roles.ok) evaluations.push(inconclusive('IAC-07', `Datadog roles found: ${roles.raw?.meta?.page?.total_count ?? raw.roles?.length ?? 'unknown'}. Check that each role grants only what it needs and that people who left have no access.`));
   else evaluations.push(inconclusive('IAC-07', `Datadog RBAC roles could not be evaluated: ${roles.error}`));
 
-  const authn = await probe('/api/v2/saml_configurations', { apiKey, appKey, site });
-  raw.sso = authn.raw;
-  if (authn.ok) evaluations.push(pass('IAC-04', 'Datadog SAML/SSO configuration endpoint is available for review.'));
-  else evaluations.push(inconclusive('IAC-04', `Datadog SSO enforcement could not be evaluated from available API permissions: ${authn.error}`));
+  const orgs = await probe('/api/v1/org');
+  raw.sso = orgs.raw?.orgs?.map(({ public_id, settings }) => ({ public_id, saml: settings?.saml?.enabled, saml_strict_mode: settings?.saml_strict_mode?.enabled }));
+  evaluations.push(orgs.ok ? ssoEvaluation(raw.sso || []) : inconclusive('IAC-04', `Datadog SSO enforcement could not be evaluated from available API permissions: ${orgs.error}`));
 
   const findings = [{
     schema_version: '1.0.0',
@@ -125,7 +135,7 @@ async function main(argv) {
     counters,
     severities,
     failing_severities: failingSeverities,
-    errors: evaluations.filter(e => e.status === 'inconclusive').length
+    errors: errors.length
   };
   await fs.appendFile(RUNS_LOG, JSON.stringify(manifest) + '\n');
 
@@ -153,14 +163,6 @@ async function dd(endpoint, { apiKey, appKey, site }) {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.errors?.join('; ') || body.error || `http_${response.status}`);
   return body;
-}
-
-async function probe(endpoint, opts) {
-  try {
-    return { ok: true, raw: await dd(endpoint, opts), error: null };
-  } catch (err) {
-    return { ok: false, raw: null, error: err.message };
-  }
 }
 
 async function loadEnv() {
@@ -250,6 +252,14 @@ function fail(code, msg) {
  */
 function isCriticalMonitor(m) {
   return Number(m?.priority) === 1 || /\b(critical|prod|production)\b/i.test(String(m?.name || ''));
+}
+
+// Strict mode means SAML is the only default way in. Without it, passwords or
+// Google sign-in may still be on, and the API does not say which.
+function ssoEvaluation(orgs) {
+  if (orgs.some(o => o.saml === false)) return failHigh('IAC-04', 'SAML single sign-on is off for Datadog.', 'Configure SAML in Datadog, then turn off the other login methods.');
+  if (orgs.length && orgs.every(o => o.saml_strict_mode === true)) return pass('IAC-04', 'Datadog requires SAML single sign-on (SAML strict). Exceptions for single users are not checked.');
+  return inconclusive('IAC-04', 'Datadog does not report SAML strict mode as on. Check under Organization Settings > Login Methods that only SAML is enabled.');
 }
 
 // `process.argv[1]` is undefined under `node --eval` and some embedders, where
