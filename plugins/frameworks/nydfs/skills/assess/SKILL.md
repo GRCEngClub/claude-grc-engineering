@@ -1,303 +1,135 @@
 ---
 name: assess
-description: NYDFS 23 NYCRR 500 compliance readiness assessment
+description: Decide whether 23 NYCRR Part 500 applies, which exemption or company class an entity falls under, and assess its readiness section by section
 ---
 
 # NYDFS Assessment
 
-Evaluates organizational readiness for New York Department of Financial Services (NYDFS) 23 NYCRR 500 cybersecurity requirements.
+Works out which parts of 23 NYCRR Part 500 apply to an entity, then checks readiness for them. The text followed is the regulation as amended on November 1, 2023. Every transitional period of that amendment ended by November 1, 2025, so all of it is now in force.
+
+## Usage
+
+```bash
+/nydfs:assess [class-a|standard|limited-exemption] [full|gap-analysis|annual-certification] [--sources=<connector-list>]
+```
+
+Delegates the control part to:
+
+```bash
+/engineer:gap-assessment "NYDFS" [--sources=<connector-list>]
+```
 
 ## Arguments
 
-- Argument 1 - Entity type (required: covered-entity, limited-exemption, full-scope)
-- Argument 2 - Assessment scope (optional: full, gap-analysis, annual-certification)
+- **Entity type** (optional, first argument). Leave it out to work through the scope questions below. `covered-entity` and `full-scope`, used by earlier versions, mean `standard`.
+- **Type** (optional, second argument):
+  - `full` (default): scope, every applicable section, and the filing
+  - `gap-analysis`: only what is missing, by section
+  - `annual-certification`: whether the evidence supports a certification for the calendar year, see `/nydfs:certification`
+- `--sources=<connector-list>` (optional): connector plugins to pull evidence from.
 
-## NYDFS 23 NYCRR 500 Overview
+## Step 1: is it a covered entity?
 
-**Effective Date**: March 1, 2017 (with phased implementation through 2019)
-**Amended**: November 1, 2023 (significant updates)
-**Applicability**: Financial services institutions operating in New York State
-**Annual Certification**: Required by April 15th each year
+A covered entity is any person, individual or organization, that operates under a license, registration, charter, certificate, permit, accreditation or similar authorization under New York's Banking Law, Insurance Law or Financial Services Law, or that is required to (500.1(e)). It does not matter whether another agency also regulates it.
 
-## Entity Types
+This includes state-chartered banks, licensed branches of foreign banks, insurers, individual insurance agents and brokers, mortgage bankers, brokers and servicers, money transmitters and virtual currency licensees. DFS also counts health maintenance organizations and continuing care retirement communities.
 
-| Type | Description | Requirements | Exemptions |
-|------|-------------|--------------|------------|
-| **Covered Entity** | <10 employees, <\$5M revenue, <\$10M assets | Full compliance | Limited exemptions available |
-| **Limited Exemption** | Qualifies for certain exemptions | Reduced requirements | Must file exemption notice |
-| **Full Scope** | Does not qualify for exemptions | All 23 sections apply | No exemptions |
+A vendor to a covered entity is not covered for that reason alone. The covered entity must hold it to a security policy (500.11).
 
-**Covered Entities Under 23 NYCRR 500**:
+## Step 2: does an exemption apply?
 
-- Banks, trust companies, private bankers
-- Insurance companies, agents, brokers
-- Licensed lenders, mortgage companies
-- Money transmitters
-- Any entity operating under NY banking/insurance law
+| Exemption | Who | Effect | Notice of Exemption | Annual filing |
+|---|---|---|---|---|
+| 500.19(a) | **Any one** of: fewer than 20 employees and independent contractors, counting affiliates everywhere; less than \$7.5 million gross annual revenue in each of the last three fiscal years (all of the entity's own business plus the New York business of its affiliates); less than \$15 million year-end total assets, counting affiliates | Limited | Yes | Yes |
+| 500.19(b) | Employee, agent, representative, designee or wholly owned subsidiary that is fully covered by another covered entity's program | Full | Yes | No |
+| 500.19(c) | No information systems and no nonpublic information | Limited | Yes | Yes |
+| 500.19(d) | Captive insurer holding no nonpublic information except about its parent or affiliates | Limited | Yes | Yes |
+| 500.19(e) | Individual insurance broker who qualifies under (c) and has done no brokerage for at least a year | Full | Yes | No |
+| 500.19(g) | Listed license types, such as inactive individual insurance agents and certain reinsurers | Full | No | No |
 
-## 23 Sections of 23 NYCRR 500
+- The notice is due within 30 days of deciding that the exemption applies. It stays valid while the entity qualifies.
+- An entity that stops qualifying has 180 days to comply with everything that then applies (500.19(h)).
+- A second DFS license can cancel a full exemption. Check every license the entity holds.
 
-### Governance and Risk Management
+### What a 500.19(a) entity still has to do
 
-**500.02 - Cybersecurity Program**
+| Still applies | Does not apply |
+|---|---|
+| Program 500.2(a), (b), (d), (e) | Independent audit 500.2(c) |
+| Policy 500.3 | Governance and CISO 500.4 |
+| Access privileges 500.7(a), (b) | Vulnerability management, including penetration tests 500.5 |
+| Risk assessment 500.9 | Audit trail 500.6 |
+| Third-party policy 500.11 | Class A access controls 500.7(c) |
+| **MFA 500.12**, for remote access, third-party applications with nonpublic information, and privileged accounts | Application security 500.8 |
+| Asset inventory and disposal 500.13 | Cybersecurity personnel 500.10 |
+| Awareness training 500.14(a)(3) | Monitoring and malicious code controls 500.14(a)(1), (a)(2), (b) |
+| Notices and annual filing 500.17 | Encryption 500.15, incident response and continuity plans 500.16 |
 
-- Risk-based cybersecurity program required
-- Written policies and procedures
-- Annual risk assessment
-- Protects confidentiality, integrity, availability
+The exemption is from this regulation only. Other laws and contracts can still require an incident plan or encryption.
 
-**500.03 - Cybersecurity Policy**
+A 500.19(c) or (d) entity has less to do: risk assessment (500.9), third-party policy (500.11), asset inventory and disposal (500.13) and notices (500.17).
 
-- Board-approved written policy
-- Senior leadership oversight
-- Addresses 9 required areas (encryption, MFA, monitoring, etc.)
+## Step 3: is it a Class A company?
 
-**500.04 - Chief Information Security Officer (CISO)**
+Class A means at least \$20 million gross annual revenue in each of the last two fiscal years (all of the entity's own business plus the New York business of its affiliates), **and** either:
 
-- Designated CISO required
-- Can be employee, affiliate, third-party
-- Reports to Board or senior officer
-- Oversees cybersecurity program
+- more than 2,000 employees on average over the last two fiscal years, or
+- more than \$1 billion gross annual revenue in each of the last two fiscal years.
 
-**500.09 - Risk Assessment**
+The last two tests count affiliates anywhere in the world. In every figure, include only affiliates that share information systems, cybersecurity resources or part of the cybersecurity program with the entity (500.1(d)).
 
-- Annual risk assessment required
-- Documented methodology
-- Identifies reasonably foreseeable threats
-- Informs cybersecurity program design
+Class A companies have extra duties: independent audits (500.2(c)), privileged access management and blocking of common passwords (500.7(c)), and endpoint detection with centralized logging (500.14(b)). There is no "Class B": everyone else is a covered entity with the standard duties.
 
-### Technical Controls
+## Step 4: check each section
 
-**500.06 - Audit Trail**
+| Section | What to check |
+|---|---|
+| 500.2 Program | Based on the risk assessment; covers identify, protect, detect, respond, recover and report. An affiliate's program may be adopted if it meets the regulation |
+| 500.3 Policy | Covers the 15 listed areas as applicable; approved **at least annually** by a senior officer or the senior governing body; procedures exist and are used |
+| 500.4 Governance | CISO designated; written report to the senior governing body at least annually; material issues reported promptly; the governing body exercises oversight |
+| 500.5 Vulnerability management | Penetration tests from inside and outside at least annually; automated scans at a frequency set by the risk assessment and promptly after material changes; manual review of what scans miss; fixes by risk |
+| 500.6 Audit trail | Material financial transactions can be reconstructed; logs support detection and response; records kept five years |
+| 500.7 Access | Least privilege; few privileged accounts, used only when needed; review at least annually; access ended promptly on departure; remote-control protocols disabled or secured; password policy |
+| 500.8 Application security | Secure development procedures; evaluation of external applications; reviewed at least annually |
+| 500.9 Risk assessment | Documented; follows written criteria; updated at least annually and on material change |
+| 500.10 Personnel | Qualified staff, trained and kept current |
+| 500.11 Third parties | Written policy; due diligence, contract terms, periodic assessment |
+| 500.12 MFA | **Every individual accessing any information system**, unless the CISO approved compensating controls in writing within the last year |
+| 500.13 Assets and data | Complete inventory with owner, location, classification, support expiry and recovery time objective; periodic secure disposal of personal and health information that is no longer needed |
+| 500.14 Monitoring and training | User activity monitored; web and email filtering; training at least annually, including social engineering |
+| 500.15 Encryption | Written policy; in transit over external networks and at rest. The CISO can approve compensating controls **only for data at rest**, reviewed at least annually |
+| 500.16 Incident response and continuity | Incident response plan **and** business continuity and disaster recovery plan; both tested at least annually; restore from backups tested at least annually; backups protected |
+| 500.17 Notices | 72-hour incident notice, 24-hour extortion payment notice, annual filing by April 15 |
 
-- Maintain audit logs
-- Monitor authorized user activity
-- Detect unauthorized access
-- Reconstruct transactions
+500.18 (confidentiality), 500.20 (enforcement) and 500.21 to 500.24 set no controls to assess.
 
-**500.07 - Access Privileges**
+## Weaknesses DFS has reported
 
-- Limit user access privileges
-- Periodic review of access rights
-- Disable/modify access promptly when access no longer required
-- Annual recertification
+DFS published guidance on risk assessments on [September 10, 2026](https://www.dfs.ny.gov/industry_guidance/industry_letters/il20260910-cyber-risk-assessment). It lists gaps found in examinations and investigations. Test for these first:
 
-**500.11 - Multi-Factor Authentication (MFA)**
+1. **Incomplete scope**: outdated asset inventory, unknown location of nonpublic information, missing cloud services and vendors
+2. **Inconsistent method**: control effectiveness not evaluated, inherent and residual risk not separated
+3. **Changing and connected risks ignored**: new technology, concentration on one provider, single points of failure
+4. **No ownership**: no risk owners, undocumented risk decisions, no update after a material change
+5. **No link to the program**: controls and spending that cannot be traced to an identified risk
 
-- MFA required for:
-  - Accessing internal networks from external networks
-  - Privileged accounts
-  - Accounts accessing nonpublic information
-- Risk-based implementation acceptable
+DFS does not prescribe a framework. The letter names the NIST Cybersecurity Framework 2.0, the Cyber Risk Institute Profile and ISO/IEC 27005 as common choices.
 
-**500.12 - Limitations on Data Retention**
+## Output
 
-- Dispose of nonpublic information per schedule
-- Disposition in accordance with policies
-- Not retained longer than reasonably necessary
+1. **Scope**: licenses held, entity type, exemption with the figures behind it, Class A test, and notices filed
+2. **Section results**: evidenced, partly evidenced, no evidence, or not applicable with the reason
+3. **Gaps in priority order**, with the section and the owner
+4. **Filing position**: what the evidence would support for the calendar year. The signatories decide, see `/nydfs:certification`
+5. **Open questions** for the CISO or counsel
 
-**500.14 - Training and Monitoring**
-
-- Regular cybersecurity awareness training
-- Personnel updates when needed
-- Monitor activity to detect threats
-
-**500.15 - Encryption of Nonpublic Information**
-
-- Encryption in transit and at rest
-- Risk-based approach acceptable
-- If not encrypted, compensating controls required
-- CISO-approved encryption standards
-
-### Incident Response and Business Continuity
-
-**500.16 - Incident Response Plan**
-
-- Written plan for cybersecurity events
-- Include goals, procedures, roles
-- Address internal processes, external communications
-- Test annually
-
-**500.17 - Business Continuity and Disaster Recovery**
-
-- Written BC/DR plan
-- Address data backup and recovery
-- Response to disruption
-- Test annually
-
-**500.19 - Notices to Superintendent**
-
-- Notify NYDFS within 72 hours of cybersecurity events
-- Events affecting normal operations or nonpublic information
-- Submit notice electronically
-
-### Third-Party Management
-
-**500.10 - Cybersecurity Personnel and Intelligence**
-
-- Qualified cybersecurity personnel
-- Stay current on threats and countermeasures
-- Threat intelligence updates
-
-**500.11 - Third-Party Service Provider Security Policy**
-
-- Written policy on third-party service providers
-- Identify, assess, monitor risks
-- Due diligence before engagement
-- Contractual protections
-- Annual review
-
-### Vulnerability Management
-
-**500.05 - Penetration Testing and Vulnerability Assessments**
-
-- Annual penetration testing
-- Bi-annual vulnerability assessments
-- Based on identified risks
-- Conducted by qualified personnel
-- Remediate critical vulnerabilities promptly
-
-**500.08 - Application Security**
-
-- Written procedures for secure application development
-- Periodic assessment and testing
-- Address secure coding practices
-
-### Additional Requirements
-
-**500.13 - Limitations on Wireless Access**
-
-- Authorize and monitor wireless access points
-- Encryption for wireless networks
-- Review periodically
-
-**500.18 - Material Changes**
-
-- Notify Superintendent of material changes to CISO designation
-- 15 days advance notice
-
-**500.20 - Exemptions**
-
-- Limited exemptions available for small entities
-- Must file notice with Superintendent
-- Exemptions for: MFA, annual pen test, CISO, some policies
-
-**500.23 - Effective Dates**
-
-- Phased implementation (2017-2019)
-- Amendment effective November 1, 2023
-- Annual certification due by April 15
-
-## 2023 Amendments (Key Changes)
-
-**Expanded Coverage**:
-
-- Applies to all entities operating under NY banking/insurance law
-- Reduced exemption thresholds
-
-**Enhanced Requirements**:
-
-- Class A directors must oversee cybersecurity risk (banks)
-- Privilege access management detailed
-- Encryption requirements strengthened
-- Incident response notification timeline to 72 hours
-- Business continuity testing requirements
-- Asset inventory and classification required
-
-**New Definitions**:
-
-- Affiliate, Authorized User, Privileged Account
-- Senior Governing Body clarified
-
-## Assessment Output
-
-1. **Compliance Score**: Overall readiness percentage across 23 sections
-2. **Section-by-Section Status**:
-   - Compliant: Meets requirements
-   - Partial: Some controls in place
-   - Non-Compliant: Significant gaps
-   - Not Applicable: Exemption claimed
-3. **Critical Gaps**:
-   - CISO designation
-   - Annual certification readiness
-   - Penetration testing status
-   - MFA deployment
-   - Incident response notification process
-   - Third-party risk management
-4. **Annual Certification Preparedness**: Board certification due April 15
-5. **Remediation Roadmap**: Prioritized action plan
-6. **Timeline to Compliance**: Projected compliance date
-7. **Cost Estimate**: Budget for remediation
-
-## Common Compliance Gaps
-
-1. **CISO Requirements (500.04)**:
-   - No designated CISO
-   - CISO not reporting to Board/senior leadership
-   - Insufficient cybersecurity expertise
-
-2. **Annual Certification (500.17)**:
-   - Late submission (past April 15 deadline)
-   - Incomplete certification
-   - Board not reviewing
-
-3. **Penetration Testing (500.05)**:
-   - Not conducted annually
-   - Not risk-based
-   - Critical vulnerabilities not remediated
-
-4. **MFA (500.11)**:
-   - Not implemented for all required access
-   - Weak MFA (SMS-based)
-   - Exemptions not documented
-
-5. **Incident Response (500.16, 500.19)**:
-   - No written IR plan
-   - Plan not tested
-   - 72-hour notification process not established
-
-6. **Third-Party Risk (500.11)**:
-   - No formal TPRM program
-   - Vendor contracts lack cybersecurity requirements
-   - No ongoing monitoring
-
-7. **Encryption (500.15)**:
-   - Data at rest not encrypted
-   - Compensating controls not documented
-   - Encryption standards not CISO-approved
-
-## Annual Certification Process
-
-**Due Date**: April 15 (for prior calendar year)
-**Certifier**: Board of Directors or Senior Officer
-**Submission**: Electronic via NYDFS portal
-**Statement**: Compliance with 23 NYCRR 500
-**Attachments**: May include exemptions, explanations
-
-**Certification Statement Requires**:
-
-- Review of cybersecurity program
-- Attestation of compliance (or explanation of non-compliance)
-- Material changes since last certification
-- Board/senior officer signature
+Do not give a compliance percentage. The regulation has no score, and one serious gap can be material on its own.
 
 ## Examples
 
 ```bash
-# Full assessment for covered entity
-/nydfs:assess covered-entity full
-
-# Gap analysis for limited exemption entity
+/nydfs:assess
+/nydfs:assess class-a full --sources=aws-inspector,okta-inspector
 /nydfs:assess limited-exemption gap-analysis
-
-# Annual certification readiness check
-/nydfs:assess full-scope annual-certification
+/nydfs:assess standard annual-certification
 ```
-
-## Key Resources
-
-- **23 NYCRR 500**: Full regulation text
-- **NYDFS Cybersecurity Resource Center**: Guidance documents
-- **FAQ**: NYDFS published FAQs on compliance
-- **Amendment Summary (2023)**: Key changes from November 2023 updates
-- **Superintendent's Reports**: Annual cybersecurity industry reports

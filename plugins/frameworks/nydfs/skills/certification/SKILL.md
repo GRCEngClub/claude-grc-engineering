@@ -1,385 +1,120 @@
 ---
 name: certification
-description: Annual NYDFS 23 NYCRR 500 certification guidance
+description: Prepare the annual NYDFS compliance filing under 500.17(b), a Certification of Material Compliance or an Acknowledgment of Noncompliance, due April 15
 ---
 
-# NYDFS Annual Certification
+# NYDFS Annual Compliance Filing
 
-Comprehensive guidance for preparing and submitting the annual NYDFS 23 NYCRR 500 Certification of Compliance required by April 15th.
+Prepares the yearly notice that 23 NYCRR 500.17(b) requires. An entity files **one of two** documents by April 15, about the previous calendar year:
+
+| Document | When | Content |
+|---|---|---|
+| **Certification of Material Compliance** | The entity materially complied with everything that applies to it during the year | A statement of material compliance, based on data and documentation that can demonstrate it |
+| **Acknowledgment of Noncompliance** | It did not | Every section not materially complied with, the nature and extent of the noncompliance, and a remediation timeline or confirmation that it is fixed |
+
+An entity that was not materially compliant may not file a certification, even if it has fixed the problem since.
+
+## Usage
+
+```bash
+/nydfs:certification [year] [pre-assessment|board-preparation|submission-ready]
+```
 
 ## Arguments
 
-- Argument 1 - Certification year (optional: 2024, 2025, etc.)
-- Argument 2 - Preparation stage (optional: pre-assessment, board-preparation, submission-ready)
+- **Year** (optional, first argument): the year of filing. `2027` means the filing due April 15, 2027, about calendar year 2026.
+- **Stage** (optional, second argument):
+  - `pre-assessment`: collect evidence and find gaps
+  - `board-preparation`: brief the signatories and the senior governing body
+  - `submission-ready`: final check before filing
 
-## Regulatory Requirement
+The filing due April 15, 2027 is the first about a full calendar year with every part of the 2023 amendment in force. MFA for all users (500.12) and the asset inventory (500.13(a)) applied only from November 1, 2025.
 
-**Section 500.17**: Annual Certification of Compliance
+## Who files
 
-- **Due Date**: April 15 each year
-- **Covers**: Prior calendar year (Jan 1 - Dec 31)
-- **Certifier**: Board of Directors or Senior Officer
-- **Submission**: Electronic via NYDFS online portal
-- **Penalties**: Non-compliance can result in enforcement action
+- Every covered entity, unless it has a **full** exemption under 500.19(b), (e) or (g).
+- Entities with a **limited** exemption under 500.19(a), (c) or (d) file too, about the sections that apply to them. See `/nydfs:assess`.
 
-## Who Must Certify
+## Who signs
 
-**Certifying Officer**:
+Two people: the **highest-ranking executive** and the **CISO**. Without a CISO, the senior officer responsible for the cybersecurity program signs in the CISO's place.
 
-- Member of Board of Directors, OR
-- Senior Officer (CEO, COO, CFO, CISO)
-- Must have authority and knowledge
-- Personal attestation required
+- A CISO who works for an affiliate or a vendor may sign, if that person really oversees the program.
+- An individual licensee signs alone.
+- The regulation does not ask the board to sign or approve the filing. The senior governing body has its own duties under 500.4(d), and briefing it is good practice.
 
-**Covered Entities**:
+## What counts as material
 
-- All entities subject to 23 NYCRR 500
-- Banks, insurance companies, financial services firms
-- Operating under NY Department of Financial Services authority
+DFS says to judge noncompliance in the context of the entity: industry, size, type and amount of data, and the nature, duration, scope and possible impact of the failure.
 
-**Exemptions**:
+| Example from the DFS FAQ | Likely result |
+|---|---|
+| No risk assessment | Material |
+| No procedures for third-party service providers | Material |
+| One short, inadvertent lapse with little or no impact | Not material |
+| Several small violations together | Can be material |
 
-- Entities qualifying for limited exemptions still must certify
-- Must note exemptions in certification
-- Cannot exempt from certification requirement itself
+Write down why each lapse was judged material or not. DFS expects that record.
 
-## Certification Statement Components
+## Steps
 
-### 1. Compliance Attestation
+### 1. Pre-assessment (January)
 
-**Affirm**:
+1. Confirm the scope: licenses, exemption, Class A status, and whether any of them changed during the year.
+2. For every applicable section, list the evidence **for the whole calendar year** with `/nydfs:evidence-checklist`.
+3. List every lapse: section, start and end date, systems and data affected, impact, and fix.
+4. Check that yearly duties fell inside the year: policy approval, CISO report, penetration test, access review, risk assessment review, training, plan tests, restore test, and CISO review of compensating controls.
 
-- Reviewed cybersecurity program
-- Program complies with 23 NYCRR 500
-- Reasonable assurance of security
-- Controls appropriate to risk
+### 2. Briefing (February to March)
 
-**Alternative** (if not fully compliant):
+1. Assess whether each lapse, and all of them together, are material.
+2. Brief the two signatories on the evidence, not only on the conclusion. They sign for it.
+3. Report material issues to the senior governing body (500.4(c)).
+4. Ask counsel to review the choice between the two documents.
 
-- State areas of non-compliance
-- Provide remediation plan
-- Timeline for achieving compliance
-- Compensating controls in place
+### 3. Filing (by April 15)
 
-### 2. Cybersecurity Program Review
+1. File between January 1 and April 15 through the [DFS Portal](https://myportal.dfs.ny.gov/). It needs a DFS ID with multi-factor authentication, so set up access early.
+2. Do **not** attach evidence. DFS asks only for the form, plus the sections, description and timeline in an acknowledgment.
+3. Keep the emailed receipt number. It is the only confirmation, and a license renewal may need it.
+4. No email? Write to `CyberRegSupport@dfs.ny.gov`.
 
-**Evidence of Review**:
+DFS publishes step-by-step instructions on its [submissions page](https://www.dfs.ny.gov/cybersecurity/submissions). Use the wording of the DFS form; do not write your own certification text.
 
-- Annual risk assessment conducted
-- Policies and procedures reviewed
-- Technical controls evaluated
-- Third-party risks assessed
-- Incidents reviewed
-- Penetration testing completed
-- Vulnerability assessments current
+### 4. Afterwards
 
-**Board Oversight**:
+- Keep everything that supports the filing for **five years** (500.17(b)(3)): records, data, areas that needed improvement, and remediation plans with timelines.
+- Track the fixes promised in an acknowledgment. Missing them affects the next filing.
 
-- CISO report to Board
-- Cybersecurity program effectiveness
-- Material cybersecurity events
-- Budget and resources allocated
+## Submission-ready checklist
 
-### 3. Material Changes
+- [ ] Exemption and Class A status confirmed for the year; Notice of Exemption still correct
+- [ ] Evidence for each applicable section, dated within the year
+- [ ] Lapses listed, with a written view on materiality
+- [ ] Written CISO report delivered to the senior governing body during the year, if 500.4 applies
+- [ ] Compensating controls approved in writing by the CISO and reviewed within the last 12 months
+- [ ] Incidents and extortion payments during the year were notified, or the reason why no notice was due is on file
+- [ ] For an acknowledgment: every section, the nature and extent, and a timeline or completion date
+- [ ] Both signatories have reviewed the evidence
+- [ ] DFS Portal access works
+- [ ] Evidence stored for five years
 
-**Report Changes**:
+## Common mistakes
 
-- CISO designation changes (15-day notice required separately)
-- Significant policy updates
-- Major incidents or breaches
-- Material system changes
-- Third-party relationships
-- Organizational restructuring affecting security
+- **Certifying because it is fixed now.** The filing is about the whole previous year.
+- **Certifying to avoid an acknowledgment.** Providing false or misleading information is one of the factors DFS considers for penalties (500.20(c)).
+- **Leaving out limited-exemption entities.** They file every year.
+- **Filing a Notice of Exemption every year.** It stays valid until something changes; amend or terminate it then.
+- **Mixing up deadlines.** April 15 is for this filing. Incidents have a 72-hour limit and extortion payments a 24-hour limit.
 
-### 4. Exemptions Claimed
+## Enforcement
 
-**If Qualifying for Exemptions**:
-
-- List each exemption claimed (per 500.19)
-- Justification for exemption
-- Alternative controls implemented
-- Small entity status confirmation
-
-**Common Exemptions** (for qualified small entities):
-
-- MFA requirement (500.12)
-- Annual penetration testing (500.05)
-- CISO designation (500.04)
-- Certain policy requirements
-
-## Certification Preparation Process
-
-### Phase 1: Pre-Assessment (90 days before April 15)
-
-**January - Gap Analysis**:
-
-1. Review all 23 sections of 500
-2. Document current compliance status
-3. Identify gaps and deficiencies
-4. Assess exemption eligibility
-5. Prioritize remediation efforts
-
-**Key Questions**:
-
-- Is CISO designated and qualified?
-- Was annual penetration test completed?
-- Are vulnerability assessments current?
-- Is MFA implemented for required access?
-- Do we have incident response plan?
-- Is third-party risk management program operational?
-- Are audit logs maintained?
-- Is encryption deployed per policy?
-
-### Phase 2: Remediation (60 days before)
-
-**February - Address Gaps**:
-
-1. Implement missing controls
-2. Update policies and procedures
-3. Complete required assessments
-4. Conduct necessary testing
-5. Document compensating controls
-6. Prepare evidence packages
-
-**Focus Areas**:
-
-- Critical vulnerabilities from pen test
-- MFA deployment completion
-- IR plan testing
-- Third-party vendor assessments
-- Access recertification
-- Training completion
-
-### Phase 3: Board Preparation (30 days before)
-
-**March - Executive Review**:
-
-1. Prepare Board presentation
-2. CISO report on program status
-3. Review certification statement
-4. Discuss material events
-5. Address non-compliance areas
-6. Approve certification
-
-**Board Materials Should Include**:
-
-- Cybersecurity program overview
-- Risk assessment summary
-- Compliance status by section
-- Incidents and response
-- Third-party risk summary
-- Budget and resource allocation
-- Certification statement for approval
-- Remediation plans for gaps
-
-### Phase 4: Submission (by April 15)
-
-**April 1-15 - File Certification**:
-
-1. Obtain Board/officer signature
-2. Complete online portal form
-3. Upload required documentation
-4. Submit by April 15 deadline
-5. Retain confirmation receipt
-6. Document in compliance records
-
-## Certification Portal Submission
-
-**NYDFS Online Portal**:
-
-- Register entity if first-time filing
-- Use secure login credentials
-- Complete web-based form
-- Upload supporting documents
-- Electronic signature
-- Confirmation email
-
-**Information Required**:
-
-- Entity legal name and NYDFS license number
-- Certifying officer name and title
-- Certification statement text
-- Exemptions claimed (if any)
-- Supporting documentation
-- Contact information
-
-## Common Certification Pitfalls
-
-### 1. Late Filing
-
-**Problem**: Missing April 15 deadline
-**Consequence**: Regulatory enforcement, fines
-**Solution**: Calendar reminders, preparation timeline, early submission
-
-### 2. Incomplete Certification
-
-**Problem**: Missing required elements
-**Consequence**: Rejection, resubmission required
-**Solution**: Use checklist, review prior submissions, consult guidance
-
-### 3. Unqualified Certifier
-
-**Problem**: Certifier lacks authority or knowledge
-**Consequence**: Invalid certification
-**Solution**: Confirm Board member or senior officer, CISO involvement
-
-### 4. Undocumented Exemptions
-
-**Problem**: Claiming exemptions without proper justification
-**Consequence**: Exemptions denied, enforcement
-**Solution**: File exemption notices, document eligibility, implement alternatives
-
-### 5. Material Omissions
-
-**Problem**: Failing to disclose non-compliance or incidents
-**Consequence**: False certification, penalties
-**Solution**: Comprehensive review, legal counsel, transparency
-
-### 6. Insufficient Board Oversight
-
-**Problem**: Board not engaged in cybersecurity
-**Consequence**: Ineffective program, regulatory concern
-**Solution**: Regular Board reporting, CISO access, cybersecurity committee
-
-## Best Practices
-
-### Continuous Compliance
-
-- Don't wait until March to assess compliance
-- Ongoing monitoring throughout year
-- Quarterly internal reviews
-- Real-time remediation
-- Regular Board updates
-
-### Documentation
-
-- Maintain evidence files
-- Track policy approvals
-- Log security activities
-- Retain test results
-- Archive certifications
-
-### Internal Controls
-
-- Assign certification coordinator
-- Cross-functional review team
-- Legal and compliance involvement
-- External audit/validation
-- Version control on policies
-
-### Board Engagement
-
-- Quarterly cybersecurity updates
-- Annual in-depth review
-- Budget approval
-- Incident notifications
-- Strategic alignment
-
-## Certification Statement Template
-
-**Sample Certification Language**:
-
-"I, [Name], [Title] of [Covered Entity], certify that:
-
-1. I have reviewed the cybersecurity program maintained by [Covered Entity] to protect the confidentiality, integrity, and availability of the entity's Information Systems;
-
-2. The cybersecurity program has been designed to perform the following core cybersecurity functions: identify, protect, detect, respond, and recover;
-
-3. The cybersecurity program is compliant with the requirements of 23 NYCRR 500 for the period January 1, [Year] through December 31, [Year];
-
-4. [Covered Entity] has implemented a written cybersecurity policy that addresses:
-   - Information security
-   - Data governance and classification
-   - Asset inventory and device management
-   - Access controls and identity management
-   - Business continuity and disaster recovery planning
-   - Systems operations and availability concerns
-   - Systems and network security
-   - Systems and application development and quality assurance
-   - Physical security and environmental controls
-   - Customer data privacy
-   - Vendor and third-party service provider management
-   - Risk assessment
-   - Incident response
-
-5. [Any material changes to CISO designation or other material changes]
-
-6. [Any exemptions claimed under 500.19]
-
-Signature: _______________
-Date: _______________"
-
-## Post-Certification Activities
-
-**After Submission**:
-
-- Retain confirmation receipt (7 years)
-- File in corporate records
-- Share with internal audit
-- Update compliance calendar for next year
-- Begin ongoing monitoring
-- Address any findings from preparation
-
-**If NYDFS Follows Up**:
-
-- Respond promptly to inquiries
-- Provide requested documentation
-- Coordinate with legal counsel
-- Cooperate with examinations
-- Implement recommendations
-
-## Enforcement and Penalties
-
-**Potential Consequences of Non-Compliance**:
-
-- Civil monetary penalties
-- Consent orders
-- Enhanced monitoring
-- License revocation (severe cases)
-- Reputational damage
-- Personal liability for certifiers
-
-**Recent Enforcement Actions**:
-
-- NYDFS has issued fines for late certifications
-- Penalties for material misstatements
-- Consent orders for program deficiencies
-- Enhanced scrutiny for repeat violations
+A single prohibited act or failure to act is a violation, and so is failing to comply materially with any section for 24 hours (500.20(b)). For penalties, DFS considers 16 listed factors, including cooperation, good faith, history, harm to consumers and false information. Leave penalty amounts to counsel; they depend on the law under which the entity is licensed.
 
 ## Examples
 
 ```bash
-# Prepare for 2025 certification (covering 2024)
-/nydfs:certification 2025 pre-assessment
-
-# Board preparation stage for current year
-/nydfs:certification 2025 board-preparation
-
-# Final submission readiness check
-/nydfs:certification 2025 submission-ready
+/nydfs:certification 2027 pre-assessment
+/nydfs:certification 2027 board-preparation
+/nydfs:certification 2027 submission-ready
 ```
-
-## Key Dates Calendar
-
-**Annual Certification Cycle**:
-
-- **January 1-31**: Gap assessment, remediation planning
-- **February 1-28**: Remediation execution, testing
-- **March 1-31**: Board preparation, review, approval
-- **April 1-15**: Portal submission (DEADLINE: April 15)
-- **April-December**: Continuous monitoring, next year preparation
-
-**Other Important Dates**:
-
-- **72 hours**: Incident notification deadline (500.17)
-- **15 days**: CISO change notification (500.18)
-- **Ongoing**: Third-party risk assessments, training, monitoring
-
-## Resources
-
-- **NYDFS Certification Portal**: Online submission system
-- **23 NYCRR 500.17**: Certification regulation text
-- **NYDFS FAQs**: Certification-specific guidance
-- **Sample Certifications**: NYDFS published examples
-- **Compliance Checklist**: Section-by-section review
-- **Industry Best Practices**: Financial services cybersecurity standards

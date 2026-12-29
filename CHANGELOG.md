@@ -26,6 +26,16 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
   - DDTC registration fees have three tiers, and the penalty amounts are current.
 - **`engineer` rejected `ear` as an export control framework** although its mapping ships with the plugin. It now loads.
 - **`us-hipaa-security` penalties, citations and safeguard labels.** Required and Addressable marks, the breach notice duty of business associates and the example SCF control IDs now match the rule and the crosswalk (#314).
+- **`nydfs` gave wrong advice on 23 NYCRR Part 500.** All six skills are rewritten against the regulation as amended in 2023 and current DFS pages, and the plugin gains a README. The main corrections:
+  - small entities are **not** exempt from multi-factor authentication, and the exemption limits are 20 people, \$7.5 million revenue or \$15 million assets, any one of which is enough;
+  - the annual filing is a certification **or** an acknowledgment of noncompliance, signed by the highest-ranking executive and the CISO, not by the board;
+  - vulnerability scans follow the risk assessment instead of a fixed twice-a-year rule, and penetration tests cover both inside and outside;
+  - records are kept five years, not six or seven;
+  - the 24-hour extortion payment notice is included;
+  - rules that do not exist are gone: a 15-day notice before a CISO change, a section on wireless access, "Class B" entities, and quotations that were not in the regulation;
+  - cost and salary figures without a source are gone, and evidence commands that could not run are replaced.
+
+  `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
 - **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314).
 
 ## [0.2.0] — 2026-11-27
