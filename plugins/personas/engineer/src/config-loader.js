@@ -516,12 +516,12 @@ export async function getKSICloudCommands(ksiId, provider) {
 
 /**
  * Load an export control framework
- * @param {string} framework - Framework name (itar, irap, ismap, pbmm)
+ * @param {string} framework - Framework name (itar, ear, irap, ismap, pbmm)
  * @returns {Promise<Object>} Export control framework configuration
  */
 export async function loadExportControlFramework(framework) {
   const normalizedFramework = framework.toLowerCase();
-  const validFrameworks = ['itar', 'irap', 'ismap', 'pbmm'];
+  const validFrameworks = ['itar', 'ear', 'irap', 'ismap', 'pbmm'];
 
   if (!validFrameworks.includes(normalizedFramework)) {
     throw new Error(`Unknown export control framework: ${framework}. Must be one of: ${validFrameworks.join(', ')}`);

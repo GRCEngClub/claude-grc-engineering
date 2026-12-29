@@ -25,6 +25,8 @@ exclude = [
   "^https://www\\.cyber\\.gov\\.au",
   "^https://www\\.protectivesecurity\\.gov\\.au",
   "^https://www\\.hostingcertification\\.gov\\.au",
+  # bis.gov is often too slow for the link check, and at times answers 522
+  "^https://www\\.bis\\.gov",
   "^https://github\\.com/ethanolivertroy/frdocx-to-froscal-ssp$",
 ]
 

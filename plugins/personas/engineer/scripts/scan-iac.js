@@ -283,12 +283,6 @@ class IaCScanner {
   }
 
   scanYaml(filePath, content) {
-    // CloudFormation's short tags (!Ref, !Sub) are not standard YAML, so the
-    // format is recognised from the text before parsing.
-    if (/^["']?AWSTemplateFormatVersion["']?\s*:/m.test(content) || /^\s+["']?Type["']?\s*:\s*["']?AWS::\w/m.test(content)) {
-      this.skipFile(filePath, 'CloudFormation templates are not supported');
-      return;
-    }
     if (/^Pulumi(\..+)?\.ya?ml$/.test(path.basename(filePath))) {
       this.skipFile(filePath, 'Pulumi stacks are not supported');
       return;
@@ -296,14 +290,15 @@ class IaCScanner {
 
     let docs;
     try {
-      docs = yaml.loadAll(content);
+      docs = yaml.loadAll(content, null, { schema: YAML_WITH_CUSTOM_TAGS });
     } catch (err) {
       this.skipFile(filePath, `not valid YAML (${String(err.reason || err.message).split('\n')[0]})`);
       return;
     }
 
     const resources = docs.flatMap(kubernetesObjects);
-    if (resources.length === 0) this.skipFile(filePath, 'not recognised as infrastructure code');
+    if (docs.some(isCloudFormation)) this.skipFile(filePath, 'CloudFormation templates are not supported');
+    else if (resources.length === 0) this.skipFile(filePath, 'not recognised as infrastructure code');
     for (const doc of resources) this.scanKubernetesResource(doc, filePath);
   }
 
@@ -323,7 +318,7 @@ class IaCScanner {
       return;
     }
 
-    if (doc?.AWSTemplateFormatVersion || Object.values(doc?.Resources ?? {}).some(r => /^AWS::/.test(r?.Type ?? ''))) {
+    if (isCloudFormation(doc)) {
       this.skipFile(filePath, 'CloudFormation templates are not supported');
     } else if (typeof doc?.$schema === 'string' && /deploymentTemplate/i.test(doc.$schema)) {
       this.skipFile(filePath, 'Azure ARM templates are not supported');
@@ -639,6 +634,15 @@ function mapsTo(control, frameworkLabel) {
   const family = familyOf(frameworkLabel);
   return family !== null && control.startsWith(`${family} `);
 }
+
+// CloudFormation's short tags (!Ref, !Sub) are not standard YAML. The value under
+// a tag is kept as it is, so the rest of the file can still be read.
+const YAML_WITH_CUSTOM_TAGS = yaml.DEFAULT_SCHEMA.extend(
+  ['scalar', 'sequence', 'mapping'].map(kind => new yaml.Type('!', { kind, multi: true, construct: value => value })),
+);
+
+const isCloudFormation = doc => Boolean(doc?.AWSTemplateFormatVersion)
+  || Object.values(doc?.Resources ?? {}).some(r => /^AWS::/.test(r?.Type ?? ''));
 
 function kubernetesObjects(doc) {
   if (!doc || typeof doc !== 'object' || typeof doc.kind !== 'string') return [];

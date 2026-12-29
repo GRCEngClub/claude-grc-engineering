@@ -29,23 +29,23 @@ The USML contains 21 categories of defense articles:
 
 | Category | Description | Examples |
 |----------|-------------|----------|
-| I | Firearms | Rifles, pistols, machine guns |
-| II | Guns and Armament | Artillery, rockets, grenades |
-| III | Ammunition | Military ammunition |
-| IV | Launch Vehicles | Missiles, rockets, launch vehicles |
+| I | Firearms | Fully automatic firearms, silencers. Most semi-automatic firearms are on the CCL |
+| II | Guns and Armament | Artillery, mortars, large-caliber guns |
+| III | Ammunition and Ordnance | Ammunition for Category I and II weapons |
+| IV | Launch Vehicles, Missiles, Bombs | Missiles, rockets, torpedoes, bombs, mines |
 | V | Explosives | Plastic explosives, detonators |
-| VI | Vessels of War | Naval ships, submarines |
+| VI | Surface Vessels of War | Naval ships |
 | VII | Tanks and Military Vehicles | Armored vehicles, tanks |
 | VIII | Aircraft | Military aircraft, drones |
 | IX | Military Training Equipment | Simulators, training devices |
 | X | Protective Personnel Equipment | Body armor, helmets |
 | XI | Military Electronics | Radar, jamming equipment |
-| XII | Fire Control Systems | Targeting systems |
+| XII | Fire Control, Laser, Imaging, Guidance | Targeting systems, night vision |
 | XIII | Materials and Miscellaneous | Specialized materials |
 | XIV | Toxicological Agents | Chemical agents |
 | XV | Spacecraft | Satellites, space vehicles |
 | XVI | Nuclear Weapons | (See separate regulations) |
-| XVII | Classified Articles | Items requiring security clearance |
+| XVII | Classified Articles | Classified articles and data not listed elsewhere |
 | XVIII | Directed Energy Weapons | Lasers, particle beams |
 | XIX | Gas Turbine Engines | Military jet engines |
 | XX | Submersible Vessels | Submarines |
@@ -60,9 +60,9 @@ If NOT on USML, check if on CCL:
 | 0 | Nuclear | Nuclear materials, equipment |
 | 1 | Materials | Special materials, composites |
 | 2 | Materials Processing | Machine tools, equipment |
-| 3 | Electronics | Semiconductors, computers |
+| 3 | Electronics | Semiconductors, chip-making equipment |
 | 4 | Computers | Processors, supercomputers |
-| 5 | Telecommunications | Encryption, networking |
+| 5 | Telecommunications and Information Security | Networking (Part 1), encryption (Part 2) |
 | 6 | Sensors and Lasers | Sensors, optical equipment |
 | 7 | Navigation and Avionics | GPS, inertial systems |
 | 8 | Marine | Marine equipment |
@@ -83,8 +83,8 @@ If NOT on USML, check if on CCL:
 **Analysis**: Encryption software → CCL Category 5 Part 2 → **EAR applies**
 **ECCN**: Likely 5D002 (encryption software)
 **License Exception**: ENC may apply
-**Requirements**: Self-classification, BIS reporting, embargo screening
-**Recommendation**: Commercial cloud with FIPS 140-2, geo-blocking
+**Requirements**: Self-classification or a classification request, reports to BIS, party and destination screening
+**Recommendation**: Commercial cloud, with geo-blocking and screening before download
 
 ### Scenario 3: Semiconductor Manufacturer
 
@@ -97,28 +97,31 @@ If NOT on USML, check if on CCL:
 ### Scenario 4: Aerospace Company
 
 **Product**: Jet engine components for both military and commercial aircraft
-**Analysis**: Dual-use → **Both ITAR and EAR may apply**
+**Analysis**: Decide for each part. Jurisdiction follows the item, not the customer:
 
-- Military use → ITAR (USML Category XIX)
-- Commercial use → EAR (CCL Category 9)
-**Requirements**: Separate systems for military vs commercial, jurisdiction by use
+- Listed in USML Category XIX, or caught by one of its "specially designed" paragraphs → ITAR, even when sold to a commercial customer
+- Not on the USML → EAR (CCL Category 9), even when sold to the military. "600 series" ECCNs cover many military parts
+- A defense article stays under the ITAR after it is built into something else ([22 CFR 120.11(c)](https://www.ecfr.gov/current/title-22/section-120.11))
+
+**Requirements**: A documented determination per part number, and separate handling for ITAR parts and data
 **Recommendation**: Segregated environments (GovCloud for ITAR, commercial for EAR)
 
 ### Scenario 5: Cloud Service Provider
 
 **Product**: Infrastructure as a Service (IaaS)
-**Analysis**: Cloud services generally → **EAR applies** (as a tool)
-**Customers** may have ITAR/EAR obligations
-**Requirements**: Provide FIPS encryption, data residency controls, access logs
+**Analysis**: Providing computing capacity is not in itself an export of an item, according to BIS guidance. Software sent to customers can be subject to the EAR, and sanctions rules still apply to the provider
+**Customers** who upload controlled data are normally the exporters
+**Requirements**: Offer FIPS-validated encryption, data residency controls and access logs
 **Recommendation**: Offer GovCloud/Government regions for ITAR customers
 
 ## Gray Areas and Dual Jurisdiction
 
 **Dual-Use Technology**:
 
-- May be on both USML and CCL
-- **Rule**: If on USML, ITAR takes precedence
-- Commodity Jurisdiction (CJ) request can clarify
+- An item is under one regulation, not both. Start with the USML, then the CCL ([22 CFR 120.11](https://www.ecfr.gov/current/title-22/section-120.11), 15 CFR part 774 supplement no. 4)
+- "Specially designed" decides many parts and components, and the two rules define it separately (22 CFR 120.41, 15 CFR 772.1)
+- A company, a product line or a system can still hold items under both
+- A Commodity Jurisdiction (CJ) request settles doubt
 
 **Technical Data**:
 
@@ -142,7 +145,7 @@ If uncertain, submit CJ request to State Department:
 1. Submit detailed product description to DDTC
 2. DDTC reviews against USML
 3. Decision: USML (ITAR) or CCL (EAR jurisdiction)
-4. Timeline: 60 days (can extend)
+4. Timeline: preliminary response within 10 working days. After 45 days without a final determination you can ask for expedited processing ([22 CFR 120.12](https://www.ecfr.gov/current/title-22/section-120.12))
 
 **Cost**: No fee
 **Form**: DS-4076 Commodity Jurisdiction Request
@@ -153,10 +156,10 @@ If uncertain, submit CJ request to State Department:
 |--------------|-------------------|-----------|------------------|
 | Military weapons | ITAR | State DDTC | US persons, US regions, registration |
 | Defense technical data | ITAR | State DDTC | US persons, classification, marking |
-| Encryption software | EAR | Commerce BIS | FIPS 140, screening, ECCN 5D002 |
+| Encryption software | EAR | Commerce BIS | ECCN 5D002 or 5D992, ENC conditions and reports, screening |
 | Semiconductors | EAR | Commerce BIS | Entity List, classification |
-| Dual-use tech | ITAR + EAR | Both | Segregate by use case |
-| Cloud services (tool) | EAR | Commerce BIS | Support customer compliance |
+| Dual-use tech | One or the other, item by item | State or Commerce | Order of review, documented per item |
+| Cloud services | Usually the customer's duty | Both | Support customer compliance |
 
 ## Examples
 
@@ -185,12 +188,12 @@ If uncertain, submit CJ request to State Department:
 **If EAR applies**:
 
 - Use `/us-export:ear-assess` for detailed requirements
-- Commercial cloud with FIPS 140-2 and geo-blocking
+- Commercial cloud with geo-blocking
 - Implement denied party screening
 
 **If both apply**:
 
-- Segregate systems by use case
+- Segregate systems by jurisdiction of the item
 - Use `/us-export:assess both` for comprehensive evaluation
 - Consider separate environments (GovCloud + commercial)
 
