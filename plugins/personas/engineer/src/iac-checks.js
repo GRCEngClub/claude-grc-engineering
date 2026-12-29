@@ -2,6 +2,8 @@
 // Each returns an array of issues; an empty array means the check ran and passed.
 // `null` means the resource could not be checked, which is not the same as a pass.
 
+import { withoutQuotedBraces } from './terraform-blocks.js';
+
 const ANYWHERE = ['0.0.0.0/0', '::/0'];
 const ADMIN_PORTS = [
   { port: 22, check: 'open-ssh', label: 'SSH' },
@@ -168,12 +170,12 @@ function azureRule(attribute) {
 
 export const IAM_POLICY_RESOURCES = ['aws_iam_policy', 'aws_iam_role_policy', 'aws_iam_user_policy', 'aws_iam_group_policy'];
 
-// The `{ ... }` around a position. Braces inside strings come in pairs (`${...}`).
-function enclosingObject(text, position) {
+// The `{ ... }` around a position. `outline` is the text without the braces in strings.
+function enclosingObject(text, outline, position) {
   const seek = (from, step, own, other) => {
-    for (let i = from, depth = 0; i >= 0 && i < text.length; i += step) {
-      if (text[i] === other) depth++;
-      else if (text[i] === own && depth-- === 0) return i;
+    for (let i = from, depth = 0; i >= 0 && i < outline.length; i += step) {
+      if (outline[i] === other) depth++;
+      else if (outline[i] === own && depth-- === 0) return i;
     }
     return -1;
   };
@@ -185,7 +187,8 @@ export function iamPolicyIssues(body) {
   // A policy taken from a data source, a file or a variable is not in this text.
   const effects = [...body.matchAll(/\bEffect"?\s*[:=]\s*(?:"(\w+)")?/g)];
   if (!effects.length) return null;
-  const statements = effects.filter(match => match[1] !== 'Deny').map(match => ({ allows: match[1] === 'Allow', text: enclosingObject(body, match.index) }));
+  const outline = withoutQuotedBraces(body);
+  const statements = effects.filter(match => match[1] !== 'Deny').map(match => ({ allows: match[1] === 'Allow', text: enclosingObject(body, outline, match.index) }));
   const isWildcard = ({ text }) => text !== null && text.includes('"*"');
   if (statements.some(statement => statement.allows && isWildcard(statement))) {
     return [{

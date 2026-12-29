@@ -355,6 +355,10 @@ for (const [name, resource, expected] of [
   ['a wildcard Allow beside a Deny', POLICY('Effect = "Deny", Action = "iam:*", Resource = "arn:x"', 'Condition = { Bool = { "aws:x" = "true" } }, Effect = "Allow", Action = "*", Resource = "*"'), 0],
   ['a wildcard Deny in a JSON document', 'resource "aws_iam_policy" "p" {\n  policy = <<EOP\n{ "Statement": [{ "Action": "*", "Effect": "Deny", "Resource": "*" }, { "Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:x" }] }\nEOP\n}', 100],
   ['actions from a variable', POLICY('Effect = "Allow", Action = var.actions, Resource = "arn:x"'), null],
+  ['a wildcard Allow after a closing brace in a string', POLICY('Effect = "Allow", Condition = { StringEquals = { "aws:PrincipalTag/team" = "ops}" } }, Action = "*", Resource = "*"'), 0],
+  ['a narrow Allow with an opening brace in a string beside a wildcard Deny', POLICY(`${NARROW}, Sid = "{"`, 'Effect = "Deny", Action = "*", Resource = "*"'), 100],
+  ['a brace in a string of a JSON document', 'resource "aws_iam_policy" "p" {\n  policy = <<EOP\n{ "Statement": [{ "Effect": "Allow", "Condition": { "StringLike": { "aws:x": "a\\"}" } }, "Action": "*", "Resource": "*" }] }\nEOP\n}', 0],
+  ['a brace in a string inside an interpolation', POLICY('Effect = "Allow", Sid = "${replace(var.sid, "}", "")}", Action = "*", Resource = "*"'), 0],
   ['a wildcard whose effect is a variable', POLICY('Effect = var.effect, Action = "*", Resource = "*"'), null],
 ]) {
   test(`an IAM policy with ${name} scores ${expected}`, async t => {

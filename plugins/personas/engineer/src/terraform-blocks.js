@@ -115,6 +115,19 @@ export function withoutTerraformComments(content) {
   return classify(content).withoutComments;
 }
 
+// The braces inside strings become spaces, so the ones left are the structure of
+// the text. Works on HCL and on the JSON in a heredoc; positions stay the same.
+export function withoutQuotedBraces(text) {
+  let result = '';
+  for (let i = 0; i < text.length;) {
+    const end = text[i] === '"' ? endOfString(text, i + 1) : i + 1;
+    const piece = text.slice(i, end);
+    result += text[i] === '"' ? piece.replace(/[{}]/g, ' ') : piece;
+    i = end;
+  }
+  return result;
+}
+
 let classified = { content: null, result: null };
 
 function classify(content) {
