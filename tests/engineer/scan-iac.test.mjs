@@ -292,6 +292,21 @@ resource "google_compute_firewall" "ping" {
 });
 
 // Each rule would expose SSH if it let the internet in.
+for (const [protocol, from, cidr, expected] of [
+  ['var.protocol', 0, '0.0.0.0/0', ['open-ingress-unresolved']],
+  ['var.protocol', 443, '0.0.0.0/0', ['open-ingress-unresolved']],
+  ['var.protocol', 22, '0.0.0.0/0', ['open-ssh']],
+  ['var.protocol', 0, '10.0.0.0/8', []],
+  ['-1', 0, '0.0.0.0/0', ['open-all-ports']],
+  ['6', 22, '0.0.0.0/0', ['open-ssh']],
+  ['17', 22, '0.0.0.0/0', []],
+]) {
+  test(`a security group rule with protocol = ${protocol}, port ${from}, open to ${cidr} reports ${expected.join(', ') || 'nothing'}`, async t => {
+    const report = await scan(t, { 'main.tf': `resource "aws_security_group" "g" {\n  ingress {\n    from_port = ${from}\n    to_port = ${from}\n    protocol = ${protocol}\n    cidr_blocks = ["${cidr}"]\n  }\n}` });
+    assert.deepEqual(checks(report), expected);
+  });
+}
+
 const AWS_RULE = lines => `resource "aws_security_group_rule" "r" {\n  from_port = 22\n  to_port = 22\n  protocol = "tcp"\n${lines}\n}`;
 const AZURE_RULE = lines => `resource "azurerm_network_security_rule" "r" {\n  protocol = "Tcp"\n  destination_port_range = "22"\n${lines}\n}`;
 const GOOGLE_RULE = lines => `resource "google_compute_firewall" "r" {\n  allow {\n    protocol = "tcp"\n    ports = ["22"]\n  }\n${lines}\n}`;

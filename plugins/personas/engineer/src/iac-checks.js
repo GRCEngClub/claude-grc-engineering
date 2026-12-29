@@ -97,12 +97,14 @@ function exposureIssues(rules, what) {
 }
 
 function awsRule({ cidrs, protocol, from, to, inbound = true }) {
-  const name = unquote(protocol);
-  const all = name === '-1' || name === 'all' || protocol === '-1';
+  const name = /^-?\d+$/.test(protocol ?? '') ? protocol : unquote(protocol);
+  const all = name === '-1' || name === 'all';
   return {
     open: allOf(inbound, includesAny(cidrs, ANYWHERE)),
     carriesTcp: all || name === null || name === 'tcp' || name === '6',
-    ranges: all ? [[0, 65535]] : [portRange(from, to)],
+    // With "-1" AWS opens every port and ignores the range, so a protocol set by
+    // an expression leaves the ports open too.
+    ranges: all ? [[0, 65535]] : name === null ? [portRange(from, to), null] : [portRange(from, to)],
   };
 }
 
