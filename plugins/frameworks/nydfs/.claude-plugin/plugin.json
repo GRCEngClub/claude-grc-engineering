@@ -1,7 +1,7 @@
 {
   "name": "nydfs",
   "description": "NYDFS 23 NYCRR Part 500 as amended in 2023: scope and exemptions, readiness, evidence, testing, CISO duties and the annual compliance filing",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
   },

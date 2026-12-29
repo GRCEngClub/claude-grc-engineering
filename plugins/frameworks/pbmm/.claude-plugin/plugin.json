@@ -1,7 +1,7 @@
 {
   "name": "pbmm",
   "description": "Canadian PBMM (Protected B, Medium Integrity, Medium Availability): security category selection, readiness assessment, evidence checklist, cloud provider assessments and data residency",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
   },

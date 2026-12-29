@@ -1,7 +1,7 @@
 {
   "name": "singapore-pdpa",
   "description": "Singapore Personal Data Protection Act 2012 (PDPA) plugin with scope determination, an evidence checklist by obligation, and an SCF-backed gap assessment",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {"name": "GRC Engineering Club Contributors"},
   "repository": "https://github.com/GRCEngClub/claude-grc-engineering",
   "license": "MIT",

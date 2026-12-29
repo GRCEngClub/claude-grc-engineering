@@ -4,6 +4,18 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-28
+
+This release is about results you can rely on. Connectors, `scan-iac`, `gap-assessment` and the evidence scripts now report what they really checked, and say so when they could not check something. It also adds the EU AI Act plugin, evidence collection by control ID, and tests that run the plugin scripts.
+
+**Upgrading from 0.2.0.** Update every plugin you installed, because plugins call each other's commands: run `/plugin marketplace update grc-engineering-suite`, then `/plugin update <name>@grc-engineering-suite` for each. Then:
+
+- Run your connectors again before the next `gap-assessment`. Many findings moved to another SCF control, and expect fewer passes and more `inconclusive` results than before.
+- Use `/us-hipaa-security:us-hipaa-security-expert` in place of `/us-hipaa-security:us-hipaa-security`.
+- Leave out `python` when you call `/engineer:collect-evidence`. It writes bash scripts only.
+- Check anything that reads the JSON report of `scan-iac` or `rules.js`. Some fields changed.
+- Run `/vdr-automation:setup` again if you use that plugin.
+
 ### Added
 
 - **EU AI Act framework plugin (stub).** Added `eu-ai-act` for the EU Artificial Intelligence Act, Regulation (EU) 2024/1689, scaffolded at Stub depth from the SCF crosswalk (`emea-eu-ai-act-2024`, 119 SCF controls → 279 framework controls, counts verified against scf-api v2026.1), with marketplace registration. Reference-depth level-up (scope, evidence checklist, substantive SKILL) planned as a follow-up.
@@ -12,8 +24,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **`npm run test:unit` plugin-rule checks.** `tests/plugin-rules.test.mjs` walks `plugins/` in CI and checks self-contained imports, `${CLAUDE_PLUGIN_ROOT}` script paths, `--help` exit codes and side effects, `SKILL.md` frontmatter and escaped dollar-digits, version sync with `marketplace.json`, absence of `commands/` folders, and plugin output paths (#313).
 - **Scope and evidence skills for six framework plugins** (#314): `/us-hipaa-security:scope`, `/ch-fadp:scope`, and `evidence-checklist` for `ch-fadp`, `ismap`, `pbmm` and `us-export`. `us-hipaa-security`, `ismap`, `pbmm` and `us-export` gain a README.
 - **FedRAMP rule updates arrive as pull requests.** A weekly workflow runs `tools/build-fedramp-index.mjs`, which now also refreshes the FedRAMP fields in the `engineer` plugin, and opens a PR when FedRAMP has published a release. Each release gets its own branch, so a later run never overwrites what a reviewer changed. The tool stops, instead of writing a wrong index, when the dataset has a shape it does not know.
-
-- **`/engineer:collect-evidence` accepts control IDs and frameworks.** Name a NIST 800-53 control (`AC-2`), a FedRAMP 20x KSI (`KSI-IAM-APM`), a FedRAMP Rev5 control list (`fedramp-moderate`), or `itar`, `ear`, `irap`, `ismap`, `pbmm` or one of their controls. It writes one bash script that finds the resources itself, checks each of them and reports every check as output, `NONE FOUND`, `NOT CONFIGURED`, `INCOMPLETE` or `SKIPPED`. A command that fails, also inside a pipe or a loop, makes its check `INCOMPLETE` and the exit status 1. Before, only a few built-in descriptions gave a script. A description still works as it did.
+- **`/engineer:collect-evidence` accepts control IDs and frameworks.** Name a NIST 800-53 control (`AC-2`), a FedRAMP 20x KSI (`KSI-IAM-APM`), a FedRAMP Rev5 control list (`fedramp-moderate`), or `itar`, `ear`, `irap`, `ismap`, `pbmm` or one of their controls. It writes one bash script that finds the resources itself, checks each of them and reports every check as output, `NONE FOUND`, `NOT CONFIGURED`, `INCOMPLETE` or `SKIPPED`. A command that fails, also inside a pipe or a loop, makes its check `INCOMPLETE` and the exit status 1. Before, only a few built-in descriptions gave a script.
 
 ### Changed
 
