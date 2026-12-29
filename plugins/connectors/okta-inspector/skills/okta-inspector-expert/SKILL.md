@@ -71,7 +71,7 @@ Okta has built-in admin roles: Super Admin, Org Admin, App Admin, Group Admin, H
 Not covered yet:
 
 - **Factor types evaluated** (is the admin using SMS instead of WebAuthn? FedRAMP's IA-2 guidance requires phishing-resistant MFA, which SMS is not)
-- **Okta Identity Engine** (OIE) policy features: authenticators, phishing-resistant constraints
+- **Okta Identity Engine** (OIE) policy features beyond required enrollment: authentication policies, phishing-resistant constraints
 - **Password hashing algorithm** (bcrypt vs older)
 - **API token inventory and age** (how many tokens exist, how old, what scope)
 - **ThreatInsight / suspicious login analytics**

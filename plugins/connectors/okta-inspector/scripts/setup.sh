@@ -54,9 +54,15 @@ EOF
   exit 2
 fi
 
-HTTP_CODE=$(curl -sS -o /tmp/okta-me.json -w '%{http_code}' \
-  -H "Authorization: SSWS $TOKEN" -H 'Accept: application/json' \
-  "https://$DOMAIN/api/v1/users/me" || echo "000")
+# Prints the response body, then the HTTP code on a line of its own (000 when Okta cannot be reached).
+okta_get() {
+  curl -sS -w '\n%{http_code}' -H "Authorization: SSWS $TOKEN" -H 'Accept: application/json' "https://$DOMAIN$1" || true
+}
+field() { node -e "try{const d=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log($1||'unknown')}catch{console.log('unknown')}"; }
+
+RESPONSE=$(okta_get /api/v1/users/me)
+HTTP_CODE="${RESPONSE##*$'\n'}"
+BODY="${RESPONSE%$'\n'*}"
 
 case "$HTTP_CODE" in
   200) ;;
@@ -64,19 +70,16 @@ case "$HTTP_CODE" in
   403) echo "[$SOURCE:setup] 403 — token lacks required scopes (need at least Read-only admin)." >&2; exit 2 ;;
   404) echo "[$SOURCE:setup] 404 — domain '$DOMAIN' not recognized by Okta." >&2; exit 2 ;;
   000) echo "[$SOURCE:setup] Network failure contacting https://$DOMAIN." >&2; exit 2 ;;
-  *)   echo "[$SOURCE:setup] Unexpected HTTP $HTTP_CODE from /users/me." >&2; cat /tmp/okta-me.json >&2; exit 2 ;;
+  *)   echo "[$SOURCE:setup] Unexpected HTTP $HTTP_CODE from /users/me." >&2; printf '%s\n' "$BODY" >&2; exit 2 ;;
 esac
 
-CALLER=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/okta-me.json','utf8'));console.log(d.profile?.login||d.profile?.email||d.id||'unknown')}catch{console.log('unknown')}")
+CALLER=$(printf '%s' "$BODY" | field 'd.profile?.login||d.profile?.email||d.id')
 
-HTTP_CODE=$(curl -sS -o /tmp/okta-org.json -w '%{http_code}' \
-  -H "Authorization: SSWS $TOKEN" -H 'Accept: application/json' \
-  "https://$DOMAIN/api/v1/org" || echo "000")
+RESPONSE=$(okta_get /api/v1/org)
 ORG_ID="unknown"
-if [[ "$HTTP_CODE" == "200" ]]; then
-  ORG_ID=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/okta-org.json','utf8'));console.log(d.id||'unknown')}catch{console.log('unknown')}")
+if [[ "${RESPONSE##*$'\n'}" == "200" ]]; then
+  ORG_ID=$(printf '%s' "${RESPONSE%$'\n'*}" | field 'd.id')
 fi
-rm -f /tmp/okta-me.json /tmp/okta-org.json
 
 mkdir -p "$CONFIG_DIR"
 cat > "$CONFIG_FILE" <<EOF

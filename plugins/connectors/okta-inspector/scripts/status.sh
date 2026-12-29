@@ -25,10 +25,9 @@ if [[ -z "$TOKEN" ]]; then
   exit 2
 fi
 
-HTTP=$(curl -sS -o /tmp/okta-status.json -w '%{http_code}' \
+HTTP=$(curl -sS -o /dev/null -w '%{http_code}' \
   -H "Authorization: SSWS $TOKEN" -H 'Accept: application/json' \
-  "https://$DOMAIN/api/v1/users/me" 2>/dev/null || echo "000")
-rm -f /tmp/okta-status.json
+  "https://$DOMAIN/api/v1/users/me" 2>/dev/null)
 
 printf '  domain:        %s\n' "$DOMAIN"
 printf '  org id:        %s\n' "$ORG_ID"

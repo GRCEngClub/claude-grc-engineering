@@ -30,7 +30,9 @@ async function main(argv) {
   const token = process.env[tokenEnv];
   if (!token) fail(EXIT.AUTH, `Token env var ${tokenEnv} is not set. Export it and re-run.`);
 
-  const services = args.services?.length ? args.services : ['policies', 'users', 'factors'];
+  const services = args.services?.length ? args.services : Object.keys(SERVICES);
+  const unknown = services.filter(svc => !SERVICES[svc]);
+  if (unknown.length) fail(EXIT.USAGE, `Unknown service: ${unknown.join(', ')}. Use ${Object.keys(SERVICES).join(', ')}.`);
   const inactiveThreshold = args.inactiveThresholdDays ?? config.defaults?.inactive_threshold_days ?? 90;
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
@@ -38,23 +40,24 @@ async function main(argv) {
   const startedAt = Date.now();
   log(`domain=${domain} services=${services.join(',')}`);
 
-  const ctx = { domain, orgId, token, runId, inactiveThreshold };
   const findings = [];
   const errors = [];
-
-  for (const svc of services) {
-    try {
-      const results = await serviceHandlers[svc](ctx, log);
-      findings.push(...results);
-    } catch (err) {
+  const ctx = {
+    domain, orgId, token, runId, inactiveThreshold, log,
+    unreadable(what, err) {
       if (err.code === 'OKTA_AUTH') fail(EXIT.AUTH, err.message);
-      if (err.code === 'OKTA_RATE_LIMIT') {
-        errors.push({ service: svc, error: 'rate limited' });
-        log(`rate limit hit on ${svc}; emitting partial result`);
-        continue;
-      }
-      errors.push({ service: svc, error: err.message });
-      log(`${svc} failed: ${err.message}`);
+      errors.push({ service: what, error: err.message, rate_limited: err.code === 'OKTA_RATE_LIMIT' });
+      log(`${what} failed: ${err.message}`);
+    }
+  };
+
+  for (const [check, controls] of services.flatMap(svc => Object.entries(SERVICES[svc]))) {
+    try {
+      findings.push(...await checks[check](ctx, log));
+    } catch (err) {
+      ctx.unreadable(check, err);
+      findings.push(buildDoc(ctx, { type: 'okta_org', id: orgId, account_id: orgId },
+        controls.map(id => inconclusive(id, `Could not be read: ${err.message}`))));
     }
   }
 
@@ -88,15 +91,25 @@ async function main(argv) {
     if (errors.length) process.stdout.write(`(${errors.length} partial errors)\n`);
   }
 
-  process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
+  process.exit(errors.some(e => e.rate_limited) ? EXIT.RATE_LIMITED : errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 
-const serviceHandlers = {
-  async policies(ctx, log) {
-    const findings = [];
+// What each service checks, and the controls left open when a check cannot run.
+const SERVICES = {
+  policies: { passwordPolicies: ['IAC-06'], mfaPolicies: ['IAC-01.2'], signOnPolicies: ['IAC-15', 'IAC-15.1'] },
+  users: { users: ['IAC-15.1'] },
+  factors: { adminFactors: ['IAC-07.1', 'IAC-01.2', 'IAC-01.3'] }
+};
 
-    const pwdPolicies = await oktaGet(ctx, '/api/v1/policies?type=PASSWORD');
-    log(`policies: ${pwdPolicies.length} password policies`);
+// Knowledge factors: requiring only these is not MFA.
+const NOT_MFA = ['okta_password', 'security_question'];
+
+const checks = {
+  async passwordPolicies(ctx, log) {
+    const findings = [];
+    const pwdPolicies = (await oktaList(ctx, '/api/v1/policies?type=PASSWORD')).filter(p => p.status !== 'INACTIVE');
+    log(`policies: ${pwdPolicies.length} active password policies`);
+    if (!pwdPolicies.length) throw new Error('Okta returned no active password policy.');
     for (const p of pwdPolicies) {
       const resource = { type: 'okta_password_policy', id: p.id, uri: `https://${ctx.domain}/admin/access/policies`, account_id: ctx.orgId };
       const evaluations = [];
@@ -123,13 +136,18 @@ const serviceHandlers = {
       }
       findings.push(buildDoc(ctx, resource, evaluations));
     }
+    return findings;
+  },
 
-    const mfaPolicies = await oktaGet(ctx, '/api/v1/policies?type=MFA_ENROLL');
+  async mfaPolicies(ctx, log) {
+    const findings = [];
+    const mfaPolicies = await oktaList(ctx, '/api/v1/policies?type=MFA_ENROLL');
     log(`policies: ${mfaPolicies.length} MFA enrollment policies`);
     let mfaRequired = false;
     for (const p of mfaPolicies) {
-      const settings = p.settings?.factors || {};
-      const requiredFactors = Object.entries(settings).filter(([_, cfg]) => cfg?.enroll?.self === 'REQUIRED');
+      // Classic Engine lists factors by name, Identity Engine lists authenticators by key.
+      const settings = [...Object.entries(p.settings?.factors || {}), ...(p.settings?.authenticators || []).map(a => [a.key, a])];
+      const requiredFactors = settings.filter(([key, cfg]) => cfg?.enroll?.self === 'REQUIRED' && !NOT_MFA.includes(key));
       if (p.status === 'ACTIVE' && requiredFactors.length > 0) mfaRequired = true;
     }
     const mfaResource = { type: 'okta_org_mfa_posture', id: `mfa-${ctx.orgId}`, account_id: ctx.orgId };
@@ -142,15 +160,19 @@ const serviceHandlers = {
         remediation: { summary: 'Configure an MFA enrollment policy requiring WebAuthn or TOTP for all users.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       }]));
     }
+    return findings;
+  },
 
-    const soPolicies = await oktaGet(ctx, '/api/v1/policies?type=OKTA_SIGN_ON');
-    log(`policies: ${soPolicies.length} sign-on policies`);
+  async signOnPolicies(ctx, log) {
+    const findings = [];
+    const soPolicies = (await oktaList(ctx, '/api/v1/policies?type=OKTA_SIGN_ON')).filter(p => p.status === 'ACTIVE');
+    log(`policies: ${soPolicies.length} active sign-on policies`);
+    if (!soPolicies.length) throw new Error('Okta returned no active sign-on policy.');
     for (const p of soPolicies) {
-      if (p.status !== 'ACTIVE') continue;
       const resource = { type: 'okta_signon_policy', id: p.id, uri: `https://${ctx.domain}/admin/access/policies`, account_id: ctx.orgId };
       const evaluations = [];
       try {
-        const rules = await oktaGet(ctx, `/api/v1/policies/${p.id}/rules`);
+        const rules = await oktaList(ctx, `/api/v1/policies/${p.id}/rules`);
         const longest = mostPermissiveSessionValue(rules, 'maxSessionLifetimeMinutes');
         const longestIdle = mostPermissiveSessionValue(rules, 'maxSessionIdleMinutes');
         evaluations.push(sessionEvaluation({
@@ -174,7 +196,8 @@ const serviceHandlers = {
           missingMessage: `Policy '${p.name}' has no rule declaring maxSessionIdleMinutes; idle timeout could not be evaluated.`
         }));
       } catch (err) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15', status: 'inconclusive', severity: 'low', message: `Rules fetch failed: ${err.message}` });
+        ctx.unreadable('sign-on rules', err);
+        evaluations.push(...['IAC-15', 'IAC-15.1'].map(id => inconclusive(id, `Rules fetch failed: ${err.message}`)));
       }
       findings.push(buildDoc(ctx, resource, evaluations));
     }
@@ -185,8 +208,9 @@ const serviceHandlers = {
   async users(ctx, log) {
     const threshold = ctx.inactiveThreshold;
     const thresholdDate = new Date(Date.now() - threshold * 86400000).toISOString();
-    const users = await oktaGetPaginated(ctx, `/api/v1/users?filter=status eq "ACTIVE"&limit=200`);
+    const users = await oktaList(ctx, `/api/v1/users?filter=status eq "ACTIVE"&limit=200`);
     log(`users: ${users.length} active users`);
+    if (!users.length) throw new Error('Okta returned no active users.');
     const stale = users.filter(u => {
       const last = u.lastLogin ? Date.parse(u.lastLogin) : null;
       if (!last) return false;
@@ -216,16 +240,23 @@ const serviceHandlers = {
     return [buildDoc(ctx, resource, evaluations)];
   },
 
-  async factors(ctx, log) {
-    let admins;
-    try {
-      admins = await oktaGet(ctx, '/api/v1/iam/assignees/users?roleType=SUPER_ADMIN');
-    } catch (err) {
-      return [buildDoc(ctx,
-        { type: 'okta_admin_factors', id: `admin-factors-${ctx.orgId}`, account_id: ctx.orgId },
-        [{ control_framework: 'SCF', control_id: 'IAC-01.2', status: 'inconclusive', severity: 'medium', message: `Super-admin enumeration failed: ${err.message}` }])];
+  async adminFactors(ctx, log) {
+    // Okta lists everyone with any admin role; which role takes a call per person.
+    const assignees = await oktaList(ctx, '/api/v1/iam/assignees/users');
+    const admins = [];
+    let rolesUnread = 0;
+    for (const { id } of assignees) {
+      try {
+        const roles = await oktaList(ctx, `/api/v1/users/${id}/roles`);
+        if (roles.some(role => role.type === 'SUPER_ADMIN' && role.status !== 'INACTIVE')) admins.push(id);
+      } catch (err) {
+        ctx.unreadable('admin roles', err);
+        rolesUnread++;
+      }
     }
     log(`factors: ${admins.length} super admins`);
+    // Every org has a super admin, so none means the token cannot see them.
+    if (!admins.length) throw new Error('Okta returned no super admins. Check that the token may read admin roles.');
     const resource = { type: 'okta_admin_factors', id: `admin-factors-${ctx.orgId}`, account_id: ctx.orgId };
     const evaluations = [];
 
@@ -235,20 +266,27 @@ const serviceHandlers = {
         message: `${admins.length} super admins exceeds typical baseline (≤5).`,
         remediation: { summary: 'Use role-based admin delegation instead of blanket super-admin.', ref: 'engineer://generate-implementation/admin_scope/okta', effort_hours: 2, automation: 'manual' }
       });
+    } else if (rolesUnread) {
+      evaluations.push(inconclusive('IAC-07.1', `${admins.length} super admins found, but the roles of ${rolesUnread} admin(s) could not be read.`));
     } else {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-07.1', status: 'pass', severity: 'info' });
     }
 
     let adminsWithoutMFA = 0;
     let adminsSingleFactor = 0;
-    for (const admin of admins) {
+    let unread = rolesUnread;
+    for (const id of admins) {
       try {
-        const factors = await oktaGet(ctx, `/api/v1/users/${admin.id || admin.userId || admin}/factors`);
+        const factors = await oktaList(ctx, `/api/v1/users/${id}/factors`);
         const active = factors.filter(f => f.status === 'ACTIVE');
         if (active.length === 0) adminsWithoutMFA++;
         else if (active.length < 2) adminsSingleFactor++;
-      } catch { adminsWithoutMFA++; }
+      } catch (err) {
+        ctx.unreadable('admin factors', err);
+        unread++;
+      }
     }
+    const unreadMessage = `The roles or MFA factors of ${unread} admin(s) could not be read.`;
 
     if (adminsWithoutMFA > 0) {
       evaluations.push({
@@ -256,6 +294,8 @@ const serviceHandlers = {
         message: `${adminsWithoutMFA} super-admin user(s) have no MFA factors enrolled.`,
         remediation: { summary: 'Require WebAuthn enrollment for all admins before next login.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       });
+    } else if (unread) {
+      evaluations.push(inconclusive('IAC-01.2', unreadMessage));
     } else {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.2', status: 'pass', severity: 'info' });
     }
@@ -265,6 +305,10 @@ const serviceHandlers = {
         message: `${adminsSingleFactor} super-admin(s) have only 1 MFA factor (no backup).`,
         remediation: { summary: 'Require enrollment of at least two distinct factor types per admin.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       });
+    } else if (unread) {
+      evaluations.push(inconclusive('IAC-01.3', unreadMessage));
+    } else if (!adminsWithoutMFA) {
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.3', status: 'pass', severity: 'info' });
     }
 
     return [buildDoc(ctx, resource, evaluations)];
@@ -309,6 +353,10 @@ function sessionEvaluation({ controlId, policyName, value, baselineMinutes, labe
   };
 }
 
+function inconclusive(controlId, message) {
+  return { control_framework: 'SCF', control_id: controlId, status: 'inconclusive', severity: 'low', message };
+}
+
 function buildDoc(ctx, resource, evaluations) {
   return {
     schema_version: '1.0.0',
@@ -321,36 +369,44 @@ function buildDoc(ctx, resource, evaluations) {
   };
 }
 
-async function oktaGet(ctx, pathAndQuery) {
-  const url = `https://${ctx.domain}${pathAndQuery}`;
+async function oktaGet(ctx, url, retry = true) {
+  const pathAndQuery = url.replace(`https://${ctx.domain}`, '');
   const res = await fetch(url, { headers: { 'Authorization': `SSWS ${ctx.token}`, 'Accept': 'application/json' } });
-  if (res.status === 401 || res.status === 403) {
-    const e = new Error(`Okta ${res.status} on ${pathAndQuery}. Token may be invalid or lack scope.`);
+  if (res.status === 401) {
+    const e = new Error(`Okta 401 on ${pathAndQuery}. Token is invalid or expired.`);
     e.code = 'OKTA_AUTH';
     throw e;
   }
   if (res.status === 429) {
+    // X-Rate-Limit-Reset is when the limit lifts, in epoch seconds. Okta's limits are per minute.
+    const wait = Number(res.headers.get('x-rate-limit-reset')) * 1000 - Date.now();
+    if (retry && wait < 90_000) {
+      ctx.log(`rate limited; waiting ${Math.max(1, Math.ceil(wait / 1000))}s`);
+      await new Promise(resolve => setTimeout(resolve, Math.max(1000, wait)));
+      return oktaGet(ctx, url, false);
+    }
     const e = new Error(`Okta rate limit on ${pathAndQuery}.`);
     e.code = 'OKTA_RATE_LIMIT';
     throw e;
   }
+  if (res.status === 403) throw new Error(`Okta 403 on ${pathAndQuery}. The token may not read this.`);
   if (!res.ok) throw new Error(`Okta HTTP ${res.status} on ${pathAndQuery}`);
-  return res.json();
+  return res;
 }
 
-async function oktaGetPaginated(ctx, pathAndQuery, maxPages = 10) {
+// Every page of a list. Most endpoints return an array and link to the next page
+// in a header; the IAM ones return { value, _links }.
+async function oktaList(ctx, pathAndQuery) {
   let url = `https://${ctx.domain}${pathAndQuery}`;
   const out = [];
-  for (let i = 0; i < maxPages && url; i++) {
-    const res = await fetch(url, { headers: { 'Authorization': `SSWS ${ctx.token}`, 'Accept': 'application/json' } });
-    if (res.status === 401 || res.status === 403) { const e = new Error(`Okta ${res.status}`); e.code = 'OKTA_AUTH'; throw e; }
-    if (res.status === 429) { const e = new Error('Okta rate limit'); e.code = 'OKTA_RATE_LIMIT'; throw e; }
-    if (!res.ok) throw new Error(`Okta HTTP ${res.status}`);
+  while (url) {
+    const res = await oktaGet(ctx, url);
     const data = await res.json();
-    if (Array.isArray(data)) out.push(...data);
-    const link = res.headers.get('link') || '';
-    const next = /<([^>]+)>;\s*rel="next"/.exec(link);
-    url = next ? next[1] : null;
+    const items = Array.isArray(data) ? data : data?.value;
+    if (!Array.isArray(items)) throw new Error(`Okta returned no list on ${pathAndQuery}`);
+    out.push(...items);
+    const next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get('link') || '')?.[1] ?? data._links?.next?.href;
+    url = next === url ? null : next;
   }
   return out;
 }
