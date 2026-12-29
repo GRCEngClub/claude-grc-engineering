@@ -1,0 +1,21 @@
+{
+  "name": "eu-ai-act",
+  "description": "EU Artificial Intelligence Act (AI Act) (2024) — stub plugin routing to /engineer:gap-assessment via the SCF crosswalk. Level up by adding framework-specific commands, implementation guidance, and evidence patterns.",
+  "version": "0.2.0",
+  "author": {"name": "GRC Engineering Club Contributors"},
+  "repository": "https://github.com/GRCEngClub/claude-grc-engineering",
+  "license": "MIT",
+  "metadata": {
+    "framework": {
+      "scf_framework_id": "emea-eu-ai-act-2024",
+      "display_name": "EU Artificial Intelligence Act (AI Act) (2024)",
+      "region": "EMEA",
+      "country": "",
+      "depth": "stub",
+      "scf_controls_mapped": 119,
+      "framework_controls_mapped": 279,
+      "industry": [],
+      "regulator": "National competent authorities (market surveillance and notifying authorities) designated by each EU Member State; European Commission, acting through the AI Office, for general-purpose AI models"
+    }
+  }
+}

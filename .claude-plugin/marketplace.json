@@ -361,6 +361,11 @@
       "name": "nist-ai-600-1",
       "source": "./plugins/frameworks/nist-ai-600-1",
       "description": "NIST AI 600-1 (Generative AI Profile) \u2014 reference-depth plugin with generative-AI scope, an evidence checklist by GAI risk, and SCF-backed review (139 SCF controls map to 250 profile items and suggested actions)."
+    },
+    {
+      "name": "eu-ai-act",
+      "source": "./plugins/frameworks/eu-ai-act",
+      "description": "EU Artificial Intelligence Act (AI Act) (2024) \u2014 stub-depth plugin backed by the SCF crosswalk (119 SCF \u2192 279 framework controls)."
     }
   ]
 }
