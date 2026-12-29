@@ -7,6 +7,26 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 ### Added
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
+- **Scope and evidence skills for six framework plugins** (#314): `/us-hipaa-security:scope`, `/ch-fadp:scope`, and `evidence-checklist` for `ch-fadp`, `ismap`, `pbmm` and `us-export`. `us-hipaa-security`, `ismap`, `pbmm` and `us-export` gain a README.
+
+### Changed
+
+- **BREAKING: `/us-hipaa-security:us-hipaa-security` is now `/us-hipaa-security:us-hipaa-security-expert`**, the name pattern of every other framework plugin (#314).
+- **`ch-fadp` moves from Stub to Reference, and `singapore-pdpa` is finished.** Its 14 `TODO` markers are replaced with content from the act and the regulator's guidelines (#314).
+- **Framework plugin guide.** It says what counts as scope determination, names only commands that exist, and points to current examples for each depth (#314).
+
+### Fixed
+
+- **`us-export` listed Syria as a comprehensively embargoed country.** BIS moved it out of Country Group E:1 on December 8, 2026. The remaining license requirements are described in its place (#325).
+- **`us-export` stated export rules that do not exist or are out of date**, here and in the `engineer` ITAR and EAR mappings. Corrected against the current regulations:
+  - the EAR requires five years of records too (15 CFR 762.6), and has its own encryption carve-out (15 CFR 734.18);
+  - neither rule requires FIPS-validated encryption in general, and the BIS encryption registration is gone;
+  - Entity List restrictions reach affiliates owned 50 percent or more;
+  - jurisdiction follows the item, not its use;
+  - DDTC registration fees have three tiers, and the penalty amounts are current.
+- **`engineer` rejected `ear` as an export control framework** although its mapping ships with the plugin. It now loads.
+- **`us-hipaa-security` penalties, citations and safeguard labels.** Required and Addressable marks, the breach notice duty of business associates and the example SCF control IDs now match the rule and the crosswalk (#314).
+- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314).
 
 ## [0.2.0] — 2026-11-27
 

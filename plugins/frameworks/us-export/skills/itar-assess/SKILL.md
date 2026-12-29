@@ -11,13 +11,15 @@ Deep dive assessment for International Traffic in Arms Regulations (ITAR) compli
 
 ## Arguments
 
-- Argument 1 - Assessment type (optional: readiness, remediation, certification) - defaults to "readiness"
+- Argument 1 - Assessment type (optional: readiness, remediation) - defaults to "readiness"
+
+There is no ITAR certification. DDTC registers companies and issues licenses; it does not certify systems.
 
 ## ITAR Control Assessment
 
 ### ITAR-1: US Person Verification
 
-**Requirement**: Only "US persons" as defined in [22 CFR 120.62](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120/subpart-C/section-120.62) may access ITAR-controlled technical data. That definition is broader than citizens and green-card holders. It also includes "protected individuals" under 8 USC 1324b(a)(3) (certain refugees, asylees, and specific visa holders) and US-incorporated entities / US governmental agencies for entity-level access. Access policies that narrow to "citizens or LPRs only" over-restrict and can trigger employment-law exposure. Use the full 120.62 definition.
+**Requirement**: Only "US persons" as defined in [22 CFR 120.62](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120/subpart-C/section-120.62) may access ITAR-controlled technical data. That definition is broader than citizens and green-card holders. It also includes "protected individuals" under 8 USC 1324b(a)(3) (which adds refugees and asylees; a work or student visa is not enough) and US-incorporated entities / US governmental agencies for entity-level access. Access policies that narrow to "citizens or LPRs only" over-restrict and can trigger employment-law exposure. Use the full 120.62 definition.
 
 **Assessment Questions**:
 
@@ -28,13 +30,13 @@ Deep dive assessment for International Traffic in Arms Regulations (ITAR) compli
 
 **Cloud Verification**:
 
-- IAM users tagged with citizenship status
+- IAM users tagged with the verification result (not with their nationality)
 - Access logs show US-person-only access
 - Foreign national access attempts are logged and blocked
 
 ### ITAR-2: Data-Residency Posture (US-Located by Default)
 
-**Posture summary**: ITAR technical data is stored in US-located systems by default. 22 CFR 120.54 carves out end-to-end-encrypted technical data from the release definition, so properly-encrypted-in-transit-and-at-rest deployment patterns have room that a strict "US regions only" rule doesn't capture. Default to US-located regions; raise the encryption-carve-out question with counsel before relying on it.
+**Posture summary**: ITAR technical data is stored in US-located systems by default. 22 CFR 120.54(a)(5) says that sending or storing unclassified technical data is not an export when it is end-to-end encrypted, no third party holds the means of decryption, and it does not go to or come from a 22 CFR 126.1 country. Ordinary encryption at rest and in transit is not enough, because the provider can decrypt. Default to US-located regions; raise the carve-out question with counsel before relying on it.
 
 **Assessment Questions**:
 
@@ -49,14 +51,15 @@ Deep dive assessment for International Traffic in Arms Regulations (ITAR) compli
 - **Azure**: USGov Virginia, USGov Texas, USGov Arizona
 - **GCP**: us-central1, us-east4, us-west1 (with Assured Workloads)
 
-### ITAR-3: FIPS 140-2 Encryption
+### ITAR-3: Encryption
 
-**Requirement**: All ITAR data must be encrypted with FIPS 140-2 validated cryptographic modules.
+**Requirement**: The ITAR has no general duty to encrypt. FIPS-compliant end-to-end encryption is a condition of the 120.54(a)(5) carve-out, and DFARS 252.204-7012 with NIST SP 800-171 requires FIPS-validated cryptography for the Controlled Unclassified Information that Defense Department technical data usually is.
 
 **Assessment Questions**:
 
 - Is all data encrypted at rest and in transit?
-- Are FIPS 140-2 Level 2+ validated HSMs used?
+- Are the cryptographic modules validated today? FIPS 140-2 certificates moved to the historical list on September 22, 2026, so look for FIPS 140-3.
+- Does the design rely on the carve-out? If so, can anyone but the sender and the recipient decrypt?
 - Are customer-managed encryption keys (CMEK) configured?
 
 **Verification**:
@@ -67,14 +70,14 @@ Deep dive assessment for International Traffic in Arms Regulations (ITAR) compli
 
 ### ITAR-4: Access Logging and Audit
 
-**Requirement summary**: 22 CFR 122.5 requires ITAR-registered exporters to retain *specific record categories* (manufacturing, export transactions, broker records) for 5 years. It is not a blanket "retain every cloud log for 5 years" rule. Map which of your cloud logs actually carry those record categories, and set 5-year retention on *those*. General security/audit logs that fall outside 122.5 can have shorter retention set by your own policy or other applicable frameworks.
+**Requirement summary**: 22 CFR 122.5 requires ITAR-registered exporters to retain *specific record categories* (manufacture, acquisition and disposition of defense articles, technical data, defense services, brokering, political contributions and fees) for 5 years from the expiry of the license or from the transaction. It is not a blanket "retain every cloud log for 5 years" rule. Map which of your cloud logs actually carry those record categories, and set 5-year retention on *those*. General security/audit logs that fall outside 122.5 can have shorter retention set by your own policy or other applicable frameworks.
 
 **Assessment Questions**:
 
 - Is CloudTrail or equivalent enabled for all regions?
 - Are data events logged for S3 and other services that may carry 122.5-scope records?
 - Which logs carry 122.5 record categories, and are those retained for 5 years?
-- Is log integrity protection enabled (log-file validation, separate account, MFA delete)?
+- Is log integrity protection enabled (log-file validation, separate account, MFA delete)? Electronic export records must show every change, who made it and when.
 
 ### ITAR-5: Network Isolation
 
@@ -108,11 +111,21 @@ Deep dive assessment for International Traffic in Arms Regulations (ITAR) compli
 
 ## DDTC Registration
 
-**Requirement**: Most organizations handling ITAR data must register with DDTC.
+**Requirement**: Anyone in the US who manufactures, exports or temporarily imports defense articles, or furnishes defense services, registers with DDTC ([22 CFR 122.1](https://www.ecfr.gov/current/title-22/section-122.1)). One occasion is enough. Manufacturers that never export register too.
 
-**Annual Fee**: \$3,000 per year
-**Form**: DS-2032 (Statement of Registration)
-**Renewal**: Annual before expiration
+**Form**: DS-2032 (Statement of Registration), signed by a senior officer who is a US person
+
+**Yearly fee** ([22 CFR 122.3](https://www.ecfr.gov/current/title-22/section-122.3)):
+
+| Tier | Who | Fee |
+|---|---|---|
+| 1 | New registrants, and renewals with no favorable determination in the reference period | \$3,000 |
+| 2 | Five or fewer favorable determinations | \$4,000 |
+| 3 | More than five | \$4,000 plus \$1,100 for each one above five |
+
+**Renewal**: every year, submitted at least 30 and at most 60 days before expiry
+
+**Changes** ([22 CFR 122.4](https://www.ecfr.gov/current/title-22/section-122.4)): tell DDTC within 5 days of a listed change, such as senior officers, ownership or address. Tell it 60 days before a sale or transfer to a foreign person.
 
 ## Recommended Cloud Platforms
 
@@ -133,14 +146,11 @@ Deep dive assessment for International Traffic in Arms Regulations (ITAR) compli
 
 # Remediation planning
 /us-export:itar-assess remediation
-
-# Pre-certification assessment
-/us-export:itar-assess certification
 ```
 
 ## Key Distinctions from EAR
 
-- **Personnel**: US persons only (ITAR) vs. No person restriction (EAR)
+- **Personnel**: US persons only (ITAR) vs. deemed export licensing by technology and nationality, 15 CFR 734.13 (EAR)
 - **Geography**: US-located data by default for ITAR, with the 22 CFR 120.54 encryption carve-out available; EAR geography is driven by ECCN-specific licensing and 15 CFR 746 sanctions
 - **Authority**: State Dept DDTC (ITAR) vs. Commerce BIS (EAR)
 - **Scope**: Defense articles (ITAR) vs. Dual-use commercial (EAR)

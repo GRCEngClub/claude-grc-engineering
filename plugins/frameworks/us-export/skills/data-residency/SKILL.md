@@ -18,7 +18,7 @@ Verifies data residency posture for ITAR (US-located by default) and EAR (BIS-dr
 
 ### Posture: US-Located Storage by Default
 
-ITAR-controlled technical data is stored in US-located systems by default. [22 CFR 120.54](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120) carves out properly-encrypted technical data from the release definition, so deployment patterns where end-to-end-encrypted data is stored or transmitted abroad can be defensible. This is not a free pass: the encryption has to actually be end-to-end, the keys have to be controlled by US persons, and counsel needs to bless the posture in writing for your specific USML category and CSP. When in doubt, default to US-located regions.
+ITAR-controlled technical data is stored in US-located systems by default. [22 CFR 120.54(a)(5)](https://www.ecfr.gov/current/title-22/section-120.54) says that sending or storing unclassified, end-to-end-encrypted technical data is not an export, so storage abroad can be defensible. This is not a free pass: the encryption has to be end-to-end with FIPS-compliant modules (or at least AES-128 strength), no third party may hold the means of decryption, the data may not be sent to, stored in or sent from a [22 CFR 126.1](https://www.ecfr.gov/current/title-22/section-126.1) country, and the recipient must be the sender, a US person in the US, or someone authorized. Get counsel to confirm the posture in writing. When in doubt, default to US-located regions.
 
 ### Recommended Cloud Regions
 
@@ -110,11 +110,11 @@ gcloud assured list --location=us-central1
 
 ### BIS-Driven, Not "Any Region Worldwide"
 
-EAR doesn't impose a uniform "store data in US-only regions" rule, but it also isn't "any region worldwide minus four embargoed countries." [15 CFR 734.6](https://www.ecfr.gov/current/title-15/section-734.6) makes clear that BIS determines what licensing applies. The relevant access controls depend on:
+EAR doesn't impose a uniform "store data in US-only regions" rule, but it also isn't "any region worldwide minus the embargoed countries." Storing controlled technology or source code abroad can be an export. [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) takes unclassified, end-to-end-encrypted technology and software out of that definition, on nearly the same terms as the ITAR carve-out, unless it is intentionally stored in a Country Group D:5 country. The relevant access controls depend on:
 
 - **Your item's ECCN** (or EAR99 status), per the Commerce Control List
 - **Whether a license exception applies** under [15 CFR 740](https://www.ecfr.gov/current/title-15/part-740) (ENC, TSU, etc.)
-- **Current sanctions** under [15 CFR 746](https://www.ecfr.gov/current/title-15/part-746), which extend well beyond the four "comprehensive embargo" countries
+- **Current sanctions** under [15 CFR 746](https://www.ecfr.gov/current/title-15/part-746), which extend well beyond the "comprehensive embargo" countries
 
 ### Sanctions Snapshot (Verify Before Acting)
 
@@ -135,7 +135,7 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 **Country-specific item-level controls** (verify scope against current BIS text):
 
 - **Russia** (RU) and **Belarus** (BY): broad item-level restrictions under [15 CFR 746.8](https://www.ecfr.gov/current/title-15/section-746.8); not a partial regime
-- **Venezuela** (VE): specific restrictions under [15 CFR 746.10](https://www.ecfr.gov/current/title-15/section-746.10)
+- **Venezuela** (VE): military end uses and end users under [15 CFR 744.21](https://www.ecfr.gov/current/title-15/section-744.21) and 744.22
 - **Other countries**: BIS publishes ongoing entity-list and country-specific actions; the BIS country guidance page is authoritative
 
 ### Geographic Access Controls
@@ -202,7 +202,7 @@ gcloud compute security-policies rules create 1000 \
 | Framework | Requirement | Allowed Regions | Blocked Regions |
 |-----------|-------------|-----------------|-----------------|
 | **ITAR** | US-located by default; 22 CFR 120.54 encryption carve-out available | us-gov-*, us-east-*, us-west-* by default | Non-US regions unless encryption posture is documented and counsel-approved |
-| **EAR** | BIS determines (15 CFR 734.6); ECCN-driven; sanctions per 15 CFR 746 | Depends on ECCN, license exceptions, and current sanctions | At minimum: comprehensive embargoes (CU, IR, KP), Crimea/DNR/LNR (746.6), Russia and Belarus item controls (746.8). Verify against current BIS country guidance. |
+| **EAR** | ECCN-driven; sanctions per 15 CFR 746; 15 CFR 734.18 encryption carve-out available | Depends on ECCN, license exceptions, and current sanctions | At minimum: comprehensive embargoes (CU, IR, KP), Crimea/DNR/LNR (746.6), Russia and Belarus item controls (746.8). Verify against current BIS country guidance. |
 
 ## Multi-Region Considerations
 
@@ -215,10 +215,10 @@ Primary: us-gov-west-1
 Backup: us-gov-east-1
 ```
 
-**Prohibited**: Cross-border replication
+**Not allowed without the carve-out or an authorization**: Cross-border replication
 
 ```
-us-east-1 → eu-west-1  ❌ PROHIBITED
+us-east-1 → eu-west-1  ❌ NOT BY DEFAULT
 us-gov-west-1 → us-gov-east-1  ✅ ALLOWED
 ```
 
@@ -244,14 +244,16 @@ Item-controlled access → Russia, Belarus  ❌ for items under 15 CFR 746.8
 
 "FedRAMP High" below is the wording the providers have used. FedRAMP now lists offerings as FedRAMP Certified with a Certification Class (Class D loosely aligns with High), so check the [FedRAMP Marketplace](https://marketplace.fedramp.gov/) for each provider's current listing.
 
-| Provider | ITAR Support | EAR Support | FIPS 140-2 | Notes |
-|----------|--------------|-------------|------------|-------|
-| **AWS GovCloud** | ✅ Highly Recommended | ✅ Yes | Level 2+ | FedRAMP High, US persons |
-| **AWS Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Level 2+ | Requires additional controls |
-| **Azure Government** | ✅ Highly Recommended | ✅ Yes | Level 2 | FedRAMP High |
-| **Azure Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Level 2 | Requires additional controls |
-| **GCP Assured Workloads** | ✅ Recommended | ✅ Yes | Level 3 | With ITAR configuration |
-| **GCP Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Level 3 | Requires configuration |
+| Provider | ITAR Support | EAR Support | Notes |
+|----------|--------------|-------------|-------|
+| **AWS GovCloud** | ✅ Highly Recommended | ✅ Yes | FedRAMP High, US persons |
+| **AWS Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Requires additional controls |
+| **Azure Government** | ✅ Highly Recommended | ✅ Yes | FedRAMP High |
+| **Azure Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Requires additional controls |
+| **GCP Assured Workloads** | ✅ Recommended | ✅ Yes | With ITAR configuration |
+| **GCP Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Requires configuration |
+
+All of them offer FIPS-validated key management. FIPS 140-2 certificates moved to the historical list on September 22, 2026, so look up the current FIPS 140-3 certificate of the service you use in the [NIST CMVP search](https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search).
 
 ## Verification Commands
 
@@ -260,7 +262,7 @@ Item-controlled access → Russia, Belarus  ❌ for items under 15 CFR 746.8
 **AWS**:
 
 ```bash
-# S3 bucket locations
+# S3 bucket locations ("None" means us-east-1)
 aws s3api list-buckets | jq -r '.Buckets[].Name' | while read bucket; do
   location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text)
   echo "$bucket: $location"
@@ -311,8 +313,8 @@ gcloud sql instances list --format='table(name,region)'
    - No replication to non-US regions
 
 3. **Verify US-Only Personnel**
-   - CSP support staff are US persons
-   - No foreign national access to infrastructure
+   - CSP support staff with access to unencrypted data are US persons
+   - No release of technical data to foreign persons without authorization
 
 ### For EAR Workloads
 
@@ -369,22 +371,22 @@ us-east-1 → ap-southeast-1 with no end-to-end encryption layer  ← high risk
 CloudFront with European edge locations caching ITAR-bearing payloads  ← high risk
 ```
 
-### EAR Violations
+### Common EAR Risk Patterns (Validate Each With Counsel)
 
-❌ **Allowing access from embargoed countries**
-
-```
-User login from Iran (IR)  ← VIOLATION
-```
-
-❌ **No geo-blocking configured**
+⚠ **Controlled software or technology reachable from embargoed countries**
 
 ```
-WAF rules allow all countries  ← VIOLATION
+User login from Iran (IR) to a repository with 5D002 source code  ← high risk
 ```
 
-❌ **Denied party not screened**
+⚠ **No geo-blocking configured**
 
 ```
-Entity List company granted access  ← VIOLATION
+WAF rules allow all countries  ← no control in place, although the EAR does not prescribe geo-blocking
+```
+
+⚠ **Party not screened**
+
+```
+Entity List company, or its 50 percent owned affiliate, granted access  ← high risk
 ```

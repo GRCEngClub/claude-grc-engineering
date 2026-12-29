@@ -36,11 +36,14 @@ key_requirements:
       - Verify end-use is not for prohibited purposes
 
   encryption:
-    description: Encryption products require FIPS 140 compliance and proper classification
+    description: |
+      Products with encryption need classification and License Exception ENC (15 CFR 740.17),
+      not FIPS validation. FIPS-compliant end-to-end encryption matters for storing
+      controlled technology: 15 CFR 734.18(a)(5) takes it out of the export definition.
     cloud_controls:
-      - FIPS 140-2/140-3 validated cryptographic modules
-      - Self-classification or BIS review for encryption items
-      - License exceptions (ENC) for certain encryption exports
+      - Self-classification or a BIS classification request for encryption items
+      - License Exception ENC reports filed on time
+      - End-to-end encryption that no third party can decrypt, where the carve-out is used
 
 controls:
   EAR-1:
@@ -88,7 +91,7 @@ controls:
           - cmd: "aws dynamodb scan --table-name DeniedPartiesScreening"
             description: "Check denied parties screening records"
             pass_criteria: "All customers screened against Entity List, DPL, UVL, SDN"
-          - cmd: "aws cloudwatch logs filter-log-events --log-group-name /aws/screening --filter-pattern 'DENIED'"
+          - cmd: "aws logs filter-log-events --log-group-name /aws/screening --filter-pattern 'DENIED'"
             description: "Check screening logs for denied parties"
             pass_criteria: "Denied party access attempts are logged and blocked"
         evidence_script: |
@@ -118,27 +121,31 @@ controls:
             pass_criteria: "Screening performed on user provisioning"
 
   EAR-3:
-    title: Encryption Compliance (FIPS 140)
-    description: Encryption items must use FIPS 140-2/140-3 validated modules
+    title: Encryption Items and FIPS
+    description: |
+      Classify products with encryption and meet the conditions of License Exception ENC.
+      The commands below only show whether stored data is encrypted. Provider-managed
+      encryption at rest does not meet the 15 CFR 734.18(a)(5) carve-out by itself.
     cloud_tests:
       aws:
         commands:
           - cmd: "aws kms list-keys"
-            description: "Verify KMS provides FIPS 140-2 Level 2/3 validated HSMs"
-            pass_criteria: "AWS KMS HSMs are FIPS 140-2 Level 2+ validated"
+            description: "List KMS keys; look up the current certificate in the NIST CMVP search"
+            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
           - cmd: "aws ec2 describe-volumes --query 'Volumes[?Encrypted==`true`]'"
-            description: "Check encrypted volumes use FIPS encryption"
-            pass_criteria: "All encryption uses FIPS 140 validated modules"
+            description: "List encrypted volumes"
+            pass_criteria: "Volumes with controlled technology are encrypted"
           - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
-            description: "Verify S3 uses SSE-KMS (FIPS 140)"
+            description: "Check bucket encryption"
             pass_criteria: "SSE-KMS encryption enabled"
         evidence_script: |
           #!/bin/bash
           echo "=== EAR-3 Encryption Compliance ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
-          echo "=== FIPS 140-2 Encryption Status ==="
-          echo "AWS KMS: FIPS 140-2 Level 2 validated (Certificate #3139, #3195, etc.)"
+          echo "=== Module Validation ==="
+          echo "Record the certificate and its status from https://csrc.nist.gov/projects/cryptographic-module-validation-program"
+          echo "FIPS 140-2 certificates moved to the historical list on 2026-09-22; look for FIPS 140-3."
           echo ""
           echo "=== Encryption Coverage ==="
           echo "EBS Volumes:"
@@ -150,20 +157,20 @@ controls:
             aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted (SSE-KMS)" || echo "NOT ENCRYPTED"
           done
           echo ""
-          echo "NOTE: Category 5 Part 2 encryption requires:"
-          echo "  - FIPS 140-2/140-3 validated modules"
-          echo "  - Self-classification or BIS review for ECCN 5D002/5A002"
-          echo "  - License Exception ENC may apply for certain encryption"
+          echo "NOTE: Products with encryption (Category 5 Part 2) require:"
+          echo "  - Self-classification or a classification request for ECCN 5D002/5A002"
+          echo "  - License Exception ENC conditions and reports (15 CFR 740.17), or a license"
+          echo "  - No FIPS validation: the EAR does not require it in a product"
       azure:
         commands:
           - cmd: "az keyvault list --query '[].properties.enabledForDiskEncryption'"
-            description: "Verify Key Vault FIPS 140-2 compliance"
-            pass_criteria: "Azure Key Vault uses FIPS 140-2 Level 2 HSMs"
+            description: "List Key Vaults; look up the current certificate in the NIST CMVP search"
+            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
       gcp:
         commands:
           - cmd: "gcloud kms keys list --location=global --keyring=KEY_RING"
-            description: "Verify Cloud KMS FIPS 140-2 compliance"
-            pass_criteria: "GCP Cloud KMS uses FIPS 140-2 Level 3 validated HSMs"
+            description: "List Cloud KMS keys; look up the current certificate in the NIST CMVP search"
+            pass_criteria: "Key management uses a module with an active FIPS 140 certificate"
 
   EAR-4:
     title: Geographic Access Controls
@@ -203,7 +210,7 @@ controls:
           echo ""
           echo "Item-level country controls (15 CFR 746.8 et al.):"
           echo "  - Russia (RU) and Belarus (BY): broad item-level restrictions"
-          echo "  - Venezuela (VE): restrictions per 15 CFR 746.10"
+          echo "  - Venezuela (VE): military end uses and end users, 15 CFR 744.21 and 744.22"
           echo "  - Other countries: see BIS country guidance for current actions"
           echo ""
           echo "=== CloudFront Geo-Restrictions ==="
@@ -223,7 +230,7 @@ controls:
 
   EAR-5:
     title: Technology Transfer Controls
-    description: Control the export of technical data and source code
+    description: Control the export of technology and source code
     cloud_tests:
       aws:
         commands:
@@ -241,8 +248,8 @@ controls:
           echo "=== EAR-5 Technology Transfer Controls ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
-          echo "=== Technical Data Definition (EAR 734.2) ==="
-          echo "  - Information required for design, development, production, or use"
+          echo "=== Technology Definition (15 CFR 772.1) ==="
+          echo "  - Information needed to develop, produce, use, operate, install, maintain, repair, overhaul or refurbish an item"
           echo "  - Blueprints, plans, diagrams, models, formulae, tables, engineering designs"
           echo "  - Manuals and instructions"
           echo "  - Source code (depending on ECCN)"
@@ -253,8 +260,8 @@ controls:
           echo "=== S3 Buckets with Technical Data ==="
           aws s3api list-buckets --query 'Buckets[?contains(Name,`technical`)||contains(Name,`source`)].Name' --output table
           echo ""
-          echo "NOTE: Deemed exports apply - foreign nationals accessing technical data"
-          echo "within the US may require license (EAR 734.13)"
+          echo "NOTE: Releasing technology or source code to a foreign person in the US is a"
+          echo "deemed export and may need a license (15 CFR 734.13)"
       azure:
         commands:
           - cmd: "az repos list --query '[].name'"
@@ -275,7 +282,7 @@ controls:
           - cmd: "aws artifact list-reports --query 'reportsList[?reportName==`EAR` || contains(reportName,`Export`)]'"
             description: "Check AWS Artifact for EAR-related compliance reports"
             pass_criteria: "AWS provides encryption and compliance documentation"
-          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.CustomerMasterKeySpec'"
+          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.KeyManager'"
             description: "Verify customer-managed encryption keys (CMEK)"
             pass_criteria: "CMEK configured for controlled data"
         evidence_script: |
@@ -284,18 +291,18 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== AWS Compliance for EAR ==="
-          echo "  - FIPS 140-2 validated encryption (AWS KMS)"
+          echo "  - FIPS-validated key management (AWS KMS)"
           echo "  - Customer-managed encryption keys (CMEK) available"
           echo "  - No access to customer data without permission"
           echo "  - Data residency controls via regions"
           echo ""
           echo "=== Azure Compliance for EAR ==="
-          echo "  - FIPS 140-2 Level 2 validated (Azure Key Vault HSMs)"
+          echo "  - FIPS-validated key management (Azure Key Vault HSMs)"
           echo "  - Customer Lockbox for access control"
           echo "  - Encryption at rest with customer-managed keys"
           echo ""
           echo "=== GCP Compliance for EAR ==="
-          echo "  - FIPS 140-2 Level 3 validated (Cloud KMS HSMs)"
+          echo "  - FIPS-validated key management (Cloud KMS HSMs)"
           echo "  - Customer-managed encryption keys (CMEK)"
           echo "  - VPC Service Controls for data perimeter"
           echo ""
@@ -332,13 +339,13 @@ controls:
           echo ""
           echo "ENC (Encryption):"
           echo "  - Applies to certain encryption items (ECCN 5A002, 5D002)"
-          echo "  - Self-classification reporting required"
+          echo "  - Yearly self-classification report, or a classification request, by item"
           echo "  - Available for most destinations except embargoed countries"
           echo ""
-          echo "TSU (Technology and Software - Unrestricted):"
-          echo "  - Publicly available technology/software"
-          echo "  - Educational information"
-          echo "  - Published items available to general public"
+          echo "TSU (Technology and Software, Unrestricted):"
+          echo "  - Minimum technology and software to operate a lawfully exported item"
+          echo "  - Sales technology, bug fixes, mass-market software without encryption"
+          echo "  - Published information needs no exception: it is not subject to the EAR"
           echo ""
           echo "BAG (Baggage):"
           echo "  - Personal baggage exports"
@@ -367,7 +374,7 @@ controls:
 aws_commercial:
   description: AWS commercial regions for EAR-controlled workloads
   benefits:
-    - FIPS 140-2 Level 2+ encryption
+    - FIPS-validated key management
     - Customer-managed encryption keys (CMEK)
     - Geographic access controls via WAF
     - Denied party screening via custom solutions
@@ -380,7 +387,7 @@ aws_commercial:
 azure_commercial:
   description: Azure commercial for EAR compliance
   benefits:
-    - FIPS 140-2 Level 2 Key Vault HSMs
+    - FIPS-validated Key Vault HSMs
     - Customer Lockbox for support access
     - Geographic filtering via Front Door and WAF
   recommendations:
@@ -391,7 +398,7 @@ azure_commercial:
 gcp_commercial:
   description: GCP commercial for EAR-controlled data
   benefits:
-    - FIPS 140-2 Level 3 Cloud KMS HSMs
+    - FIPS-validated Cloud KMS HSMs
     - VPC Service Controls for data perimeter
     - Cloud Armor for geo-blocking
   recommendations:

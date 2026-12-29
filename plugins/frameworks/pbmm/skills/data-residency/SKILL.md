@@ -1,377 +1,133 @@
 ---
 name: data-residency
-description: Verify Canadian data residency requirements for Protected B
+description: Verify that Protected B data is stored and processed in Canada across AWS, Azure and Google Cloud, and enforce it with organization policies
 ---
 
 # Canadian Data Residency Verification
 
-Verifies that all Protected B data resides exclusively in Canadian geographic regions as required by PBMM and Government of Canada policies.
+Checks where Protected B data is stored and processed, and helps to keep it in Canada.
+
+## Usage
+
+```bash
+/pbmm:data-residency [aws|azure|gcp|all] [check|remediate]
+```
 
 ## Arguments
 
-- Argument 1 - Cloud provider (optional: aws, azure, gcp, all) - defaults to "all"
-- Argument 2 - Verification mode (optional: check, remediate) - defaults to "check"
+- **Cloud provider** (optional): defaults to `all`
+- **Mode** (optional): `check` (default) only reads. `remediate` proposes changes, and asks before running anything.
 
-## Canadian Data Residency Requirement
+## The rule
 
-**Policy**: All Protected B data must be stored, processed, and backed up exclusively within Canadian geographic boundaries.
+- The CCCS Medium Cloud Control Profile restricts processing, storage and services to Canada, based on the government's direction on data residency (SA-9(5)).
+- The Treasury Board policy asks departments to identify and evaluate facilities in Canada, or on government premises abroad, as a **principal delivery option** for Protected B, Protected C and classified information.
+- The department decides on exceptions, and should document them. Without a documented exception, treat a location outside Canada as a gap.
+- The Cyber Centre's assessment of a provider does not cover residency. Check it yourself.
 
-**Authority**:
+Provinces, health bodies and companies have their own rules. Read the contract.
 
-- ITSG-33 security controls
-- Treasury Board Secretariat cloud adoption strategy
-- PBMM-DATA-1 control requirement
-- Privacy Act (Canada)
-- Provincial privacy legislation
+## Canadian regions
 
-## Approved Canadian Regions
+| Provider | Regions |
+|---|---|
+| AWS | `ca-central-1` (Montreal), `ca-west-1` (Calgary) |
+| Azure | `canadacentral` (Toronto), `canadaeast` (Quebec City) |
+| Google Cloud | `northamerica-northeast1` (Montreal), `northamerica-northeast2` (Toronto) |
 
-### AWS Canada
+A region in Canada does not mean that every service in it keeps data there. Check the provider's documentation for the service, above all for AI services, support tools, telemetry and global services.
 
-**Primary Regions**:
+## Check: AWS
 
-- **ca-central-1**: Canada (Montreal), Quebec
-- **ca-west-1**: Canada West (Calgary), Alberta
-
-**Services Verified**:
-
-- Compute: EC2, Lambda, ECS, EKS
-- Storage: S3, EBS, EFS
-- Databases: RDS, DynamoDB, Aurora
-- Networking: VPC, CloudFront (with restrictions)
-
-**Prohibited Regions**: All non-Canadian regions
-
-**Edge Services**:
-
-- **CloudFront**: Must use only Canadian edge locations (configure distribution restrictions)
-- **Route 53**: Canadian regions for hosted zones
-
-### Azure Canada
-
-**Primary Regions**:
-
-- **canadacentral**: Canada Central (Toronto), Ontario
-- **canadaeast**: Canada East (Quebec City), Quebec
-
-**Services Verified**:
-
-- Compute: Virtual Machines, App Service, AKS
-- Storage: Blob Storage, File Storage, Managed Disks
-- Databases: SQL Database, Cosmos DB, PostgreSQL
-- Networking: Virtual Networks, Application Gateway
-
-**Prohibited Regions**: All non-Canadian regions
-
-**Global Services**:
-
-- **Entra ID**: Tenant data must be in Canadian data centers
-- **Traffic Manager**: Configure Canadian endpoints only
-
-### Google Cloud Platform Canada
-
-**Primary Regions**:
-
-- **northamerica-northeast1**: Montreal, Quebec
-- **northamerica-northeast2**: Toronto, Ontario
-
-**Services Verified**:
-
-- Compute: Compute Engine, Cloud Run, GKE
-- Storage: Cloud Storage, Persistent Disks
-- Databases: Cloud SQL, Firestore, Spanner
-- Networking: VPC, Cloud Load Balancing
-
-**Prohibited Regions**: All non-Canadian regions
-
-**Global Services**:
-
-- **Cloud CDN**: Configure Canadian-only cache locations
-
-## Verification Commands
-
-### AWS Verification
-
-**S3 Bucket Locations**:
+Most AWS commands show one region at a time, so loop over all of them. An empty result for `ca-central-1` alone proves nothing.
 
 ```bash
-# List all buckets with locations
-for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
-  location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text)
-  if [[ "$location" == "ca-central-1" ]] || [[ "$location" == "ca-west-1" ]] || [[ "$location" == "null" && "$AWS_DEFAULT_REGION" =~ ^ca- ]]; then
-    echo "PASS: $bucket -> $location"
-  else
-    echo "FAIL: $bucket -> $location (NOT Canadian)"
-  fi
+# Buckets. AWS reports "None" for us-east-1.
+aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | while read -r bucket; do
+  location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) \
+    || location="COULD NOT READ"
+  case "$location" in
+    ca-central-1|ca-west-1) echo "OK    $bucket $location" ;;
+    None)                   echo "CHECK $bucket us-east-1" ;;
+    *)                      echo "CHECK $bucket $location" ;;
+  esac
+done
+
+# Instances, databases and snapshots outside Canada
+for region in $(aws ec2 describe-regions --query 'Regions[].RegionName' --output text); do
+  case "$region" in ca-central-1|ca-west-1) continue ;; esac
+  echo "== $region"
+  aws ec2 describe-instances --region "$region" --query 'Reservations[].Instances[].InstanceId' --output text
+  aws rds describe-db-instances --region "$region" --query 'DBInstances[].DBInstanceIdentifier' --output text
+  aws ec2 describe-snapshots --region "$region" --owner-ids self --query 'Snapshots[].SnapshotId' --output text
 done
 ```
 
-**EC2 Instance Locations**:
+Also check S3 replication rules, AWS Backup copy rules, DynamoDB global tables and CloudFront distributions.
+
+## Check: Azure
 
 ```bash
-# Check all EC2 instances
-aws ec2 describe-instances \
-  --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone,State:State.Name}' \
-  --output table
-
-# Verify only Canadian availability zones (ca-central-1*, ca-west-1*)
-```
-
-**RDS Database Locations**:
-
-```bash
-# Check all RDS instances
-aws rds describe-db-instances \
-  --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone,MultiAZ:MultiAZ}' \
-  --output table
-
-# Ensure all in ca-central-1 or ca-west-1
-```
-
-**EBS Snapshots**:
-
-```bash
-# Check snapshot locations (must be in Canadian regions)
-aws ec2 describe-snapshots --owner-ids self \
-  --query 'Snapshots[*].{SnapshotId:SnapshotId,VolumeId:VolumeId}' \
-  --output table
-```
-
-### Azure Verification
-
-**All Resources**:
-
-```bash
-# List all resources with locations
-az resource list \
-  --query '[].{Name:name,Location:location,Type:type}' \
-  --output table
-
-# Filter non-Canadian resources
+# Resources outside Canada. "global" resources need a look at where they keep data.
 az resource list \
   --query "[?location!='canadacentral' && location!='canadaeast'].{Name:name,Location:location,Type:type}" \
   --output table
-```
 
-**Storage Accounts**:
-
-```bash
-# Check storage account locations
+# Storage accounts that replicate, and where to
 az storage account list \
-  --query '[].{Name:name,Location:location,Kind:kind}' \
-  --output table
-
-# Should only show: canadacentral or canadaeast
+  --query '[].{Name:name,Primary:primaryLocation,Secondary:secondaryLocation,Sku:sku.name}' --output table
 ```
 
-**Virtual Machines**:
+Repeat this for each subscription. `canadacentral` and `canadaeast` are paired, so geo-redundant storage stays in Canada.
+
+## Check: Google Cloud
 
 ```bash
-# Check VM locations
-az vm list \
-  --query '[].{Name:name,Location:location,ResourceGroup:resourceGroup}' \
-  --output table
-```
-
-### GCP Verification
-
-**Cloud Storage Buckets**:
-
-```bash
-# List all buckets with locations
 gcloud storage buckets list --format='table(name,location,locationType)'
-
-# Verify: northamerica-northeast1 or northamerica-northeast2
+gcloud compute instances list --format='table(name,zone,status)'
+gcloud sql instances list --format='table(name,region)'
 ```
 
-**Compute Instances**:
+Repeat this for each project. `NORTHAMERICA-NORTHEAST1` and `NORTHAMERICA-NORTHEAST2` are in Canada. The multi-region `US` and the dual-region `NAM4` are not.
 
-```bash
-# List all instances with zones
-gcloud compute instances list \
-  --format='table(name,zone,status)'
+## Content delivery networks
 
-# Verify zones: northamerica-northeast1-* or northamerica-northeast2-*
-```
+CloudFront, Azure Front Door and Google Cloud CDN **cannot be limited to edge locations in Canada**. A CloudFront price class narrows the set, but the smallest one still includes the United States and Europe. Geographic restriction controls who can read content, not where it is cached.
 
-**Cloud SQL Instances**:
+So keep Protected B content off a global network: serve it from the Canadian region, or use the network only for public files, with caching switched off for everything else.
 
-```bash
-# Check database locations
-gcloud sql instances list \
-  --format='table(name,region,databaseVersion)'
+## Enforce: AWS
 
-# Verify regions: northamerica-northeast1 or northamerica-northeast2
-```
-
-## Common Violations and Remediation
-
-### Violation 1: Non-Canadian S3 Buckets
-
-**Finding**: S3 bucket in us-east-1
-
-```
-FAIL: my-bucket -> us-east-1 (NOT Canadian)
-```
-
-**Remediation**:
-
-1. Create new bucket in ca-central-1
-2. Use S3 replication or copy objects
-3. Update application to use new bucket
-4. Delete original bucket after migration
-5. Update DNS/CDN configuration
-
-```bash
-# Create Canadian bucket
-aws s3 mb s3://my-bucket-ca --region ca-central-1
-
-# Copy data
-aws s3 sync s3://my-bucket s3://my-bucket-ca --region ca-central-1
-
-# Update application configuration
-# Delete old bucket after verification
-```
-
-### Violation 2: EC2 Instance in US Region
-
-**Finding**: EC2 instance in us-west-2
-
-```
-Instance i-1234567890 in us-west-2a
-```
-
-**Remediation**:
-
-1. Create AMI snapshot
-2. Copy AMI to ca-central-1
-3. Launch new instance in Canadian region
-4. Migrate data and traffic
-5. Terminate US instance
-
-```bash
-# Create AMI
-ami_id=$(aws ec2 create-image --instance-id i-1234567890 --name "Migration-AMI")
-
-# Copy to Canadian region
-aws ec2 copy-image \
-  --source-region us-west-2 \
-  --source-image-id $ami_id \
-  --region ca-central-1 \
-  --name "Canadian-AMI"
-
-# Launch in ca-central-1
-aws ec2 run-instances \
-  --image-id $canadian_ami_id \
-  --instance-type t3.medium \
-  --region ca-central-1 \
-  --subnet-id subnet-canadian-vpc
-```
-
-### Violation 3: Azure Resource in US Region
-
-**Finding**: Storage account in eastus
-
-```
-my-storage | eastus | StorageV2
-```
-
-**Remediation**:
-
-1. Create new storage account in canadacentral
-2. Use AzCopy to migrate data
-3. Update application connection strings
-4. Delete US storage account
-
-```bash
-# Create Canadian storage account
-az storage account create \
-  --name mystoragecanada \
-  --location canadacentral \
-  --resource-group myResourceGroup
-
-# Migrate data with AzCopy
-azcopy sync \
-  "https://mystorage.blob.core.windows.net" \
-  "https://mystoragecanada.blob.core.windows.net"
-```
-
-## Cross-Border Data Transfer Restrictions
-
-**Prohibited Activities**:
-
-- Replication to non-Canadian regions
-- Backup storage outside Canada
-- Content delivery network (CDN) caching outside Canada
-- Database read replicas in non-Canadian regions
-- Disaster recovery sites outside Canada
-
-**Permitted with Controls**:
-
-- Encrypted transient network traffic through non-Canadian networks (TLS 1.2+)
-- Management traffic to cloud provider control planes (encrypted)
-- Monitoring and logging data (if encrypted and contractually protected)
-
-## Compliance Verification Matrix
-
-| Resource Type | Location Check | Backup Check | Replication Check |
-|---------------|---------------|--------------|-------------------|
-| **S3/Blob Storage** | ✅ ca-central-1, canadacentral | ✅ Canadian regions only | ❌ No cross-border replication |
-| **EC2/VMs** | ✅ ca-* / canadacentral/east | ✅ Snapshots in CA | ❌ No cross-region AMIs |
-| **RDS/SQL** | ✅ Canadian AZs | ✅ Automated backups in CA | ❌ No read replicas outside CA |
-| **Load Balancers** | ✅ Canadian regions | N/A | ✅ Multi-AZ within CA OK |
-| **CDN** | ⚠️ Canadian edge only | N/A | ❌ No global distribution |
-
-## Automated Enforcement
-
-### AWS Service Control Policy (SCP)
-
-Prevent non-Canadian region usage:
+This service control policy denies regional requests outside Canada. The `NotAction` list keeps global services working, because they run in `us-east-1`. Without it, the policy blocks IAM, billing and support. Extend the list with the global services in use, and test on one account before attaching it widely.
 
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [{
+    "Sid": "DenyOutsideCanada",
     "Effect": "Deny",
-    "Action": "*",
+    "NotAction": [
+      "iam:*", "organizations:*", "account:*", "sts:*", "support:*",
+      "route53:*", "cloudfront:*", "globalaccelerator:*", "waf:*", "shield:*",
+      "budgets:*", "ce:*", "health:*", "trustedadvisor:*"
+    ],
     "Resource": "*",
     "Condition": {
       "StringNotEquals": {
-        "aws:RequestedRegion": [
-          "ca-central-1",
-          "ca-west-1"
-        ]
+        "aws:RequestedRegion": ["ca-central-1", "ca-west-1"]
       }
     }
   }]
 }
 ```
 
-### Azure Policy
+AWS Control Tower has a ready-made region deny control that AWS keeps up to date. Prefer it if Control Tower is in use. A service control policy does not apply to the management account.
 
-Restrict resource deployment to Canadian regions:
+## Enforce: Azure
 
-```json
-{
-  "properties": {
-    "policyRule": {
-      "if": {
-        "not": {
-          "field": "location",
-          "in": ["canadacentral", "canadaeast"]
-        }
-      },
-      "then": {
-        "effect": "deny"
-      }
-    }
-  }
-}
-```
+Assign the built-in policy definitions **Allowed locations** and **Allowed locations for resource groups** with `canadacentral` and `canadaeast`. The first one leaves out resources with the location `global`, which a home-made rule often blocks by mistake.
 
-### GCP Organization Policy
-
-Restrict resource locations:
+## Enforce: Google Cloud
 
 ```yaml
 name: organizations/ORGANIZATION_ID/policies/gcp.resourceLocations
@@ -383,36 +139,24 @@ spec:
           - in:northamerica-northeast2-locations
 ```
 
-## Examples
+The constraint applies to new resources. Existing ones stay where they are. For federal workloads, look at Assured Workloads, which has a control package for Canada.
 
-```bash
-# Verify all cloud providers
-/pbmm:data-residency all check
+## Moving data back to Canada
 
-# Check AWS only
-/pbmm:data-residency aws check
+1. List what is outside Canada, and find out why. Some of it may be public, or covered by an exception.
+2. Create the new resource in a Canadian region, with encryption and access rules in place first.
+3. Copy the data, then compare counts and checksums.
+4. Switch applications over, and watch for reads from the old location.
+5. **Before deleting the source, get the owner's approval**, and include versions, replicas, snapshots and backups.
+6. Record the dates, and tell the department if Protected B data was outside Canada without an exception. That may be an incident.
 
-# Remediation mode for Azure
-/pbmm:data-residency azure remediate
+## Evidence to keep
 
-# GCP verification
-/pbmm:data-residency gcp check
-```
+- Results with date, account and region coverage
+- The enforcement policies and where they are attached
+- Documented exceptions, with who approved them
+- For global services and support access, the provider's statement on location
 
-## Audit Evidence
+## Output
 
-For CCCS assessment, maintain:
-
-- Monthly residency verification reports
-- Configuration screenshots showing Canadian regions
-- Service Control Policies or equivalent
-- Incident logs (if violations occurred)
-- Remediation documentation
-
-## Key Requirements
-
-- **100% Canadian Storage**: All data at rest in Canadian regions
-- **No Cross-Border Replication**: Backups and replicas in Canada only
-- **CDN Restrictions**: Canadian edge locations only for content delivery
-- **Encrypted Transit OK**: Transient traffic through non-CA networks if encrypted
-- **Continuous Verification**: Monthly residency checks required
+A table of resources outside Canada with the data in them, the owner, a proposed action, and the checks that could not be completed.

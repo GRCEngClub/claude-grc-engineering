@@ -1,9 +1,9 @@
 name: ISMAP - Information System Security Management and Assessment Program
 version: "2024"
 description: |
-  Japanese Government cloud security certification program. Based on ISO/IEC 27001, 27002,
-  27017, 27018 with Japan-specific requirements. Required for cloud services used by
-  Japanese government agencies.
+  Japanese government program that assesses and lists cloud services. Its control criteria are based
+  on ISO/IEC 27001, 27002, 27014 and 27017, the government's common security standards and
+  NIST SP 800-53. Government bodies buy from the list in principle.
 
 applicable_to:
   - Cloud service providers serving Japanese Government
@@ -14,19 +14,17 @@ base_standards:
   - ISO/IEC 27001 (Information Security Management)
   - ISO/IEC 27002 (Security Controls)
   - ISO/IEC 27017 (Cloud Security)
-  - ISO/IEC 27018 (Cloud Privacy)
+  - ISO/IEC 27014 (Governance of Information Security)
   - NIST SP 800-53 (Security Controls)
 
 japan_specific_requirements:
   data_residency:
-    description: Data should reside in Japan unless specifically approved
+    description: The registration rules require disclosure of foreign law risk, not storage in Japan. The procuring body can require Japan in the contract.
     regions:
       - Tokyo (ap-northeast-1 for AWS)
       - Osaka (ap-northeast-3 for AWS)
   language:
-    description: Support and documentation in Japanese
-  local_entity:
-    description: Local Japanese entity or representative required
+    description: Application documents in Japanese; the annex to the statement may be in English
 
 controls:
   ISMAP-ORG-1:

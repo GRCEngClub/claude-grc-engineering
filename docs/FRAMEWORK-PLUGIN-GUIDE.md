@@ -105,12 +105,22 @@ Then fill in the scaffolded TODOs. At Reference depth, expect to write 300-800 l
 
 **Files shipped** (6): Stub's 4 files plus `skills/scope/SKILL.md` and `skills/evidence-checklist/SKILL.md`.
 
+**What counts as scope determination**: a new plugin ships `skills/scope`, which the scaffold creates. Some frameworks have their own first decision with its own name, and a skill for that decision counts too:
+
+| Decision | Examples |
+|---|---|
+| Level, baseline or profile | `/cmmc:level-select`, `/nist-800-53:select-baseline`, `/pbmm:profile-select`, `/essential8:maturity-level`, `/govramp:impact-select` |
+| Implementation group or assessment type | `/cis-controls:ig-select`, `/pci-dss:saq-select`, `/hitrust:scope-select` |
+| Which law applies | `/us-export:jurisdiction` |
+
+Older plugins such as `gdpr` and `dora` explain who is covered in their expert or `assess` skill. That is enough to stay at Reference; a separate `scope` skill is a welcome improvement.
+
 ### Level-up checklist (Stub → Reference)
 
 A Stub levels up to Reference when all of these land in one PR:
 
 - [ ] `plugin.json` `metadata.framework.depth` changes to `"reference"`
-- [ ] `skills/scope/SKILL.md` present — framework-specific applicability determination (not generic)
+- [ ] `skills/scope/SKILL.md` or a framework-native equivalent present — framework-specific applicability determination (not generic)
 - [ ] `skills/evidence-checklist/SKILL.md` present — evidence patterns organized by the framework's own control families
 - [ ] `skills/<slug>-expert/SKILL.md` has substantive content in every section; no `TODO:` markers in the body
 - [ ] Framework identity data filled in: regulator name, industry tags if applicable
@@ -123,14 +133,14 @@ A Stub levels up to Reference when all of these land in one PR:
 
 **Ship criterion**: framework-native workflow commands exist that don't fit any generic gap-assessment output. These commands produce the real artifacts auditors and practitioners handle every day.
 
-**Examples that set the bar**:
+**Commands that set the bar** (a Reference plugin can have some of these already; it moves to Full when it meets the whole checklist below):
 
-| Plugin | Full-depth commands |
+| Plugin | Framework-native commands |
 |---|---|
-| `soc2` | `/soc2:service-auditor-prep`, `/soc2:generate-tsc-matrix`, `/soc2:evidence-checklist` |
+| `soc2` | `/soc2:service-auditor-prep`, `/soc2:generate-tsc-matrix`, `/soc2:type-ii-planner` |
 | `fedramp-20x` | `/fedramp-20x:ksi-check`, `/fedramp-20x:vdr-assess`, `/fedramp-20x:mas-review` |
-| `pci-dss` | `/pci-dss:roc-walkthrough`, `/pci-dss:saq-route`, `/pci-dss:scoping-worksheet` |
-| `cmmc` | `/cmmc:c3pao-readiness`, `/cmmc:ssp-generator` |
+| `pci-dss` | `/pci-dss:roc-guidance`, `/pci-dss:saq-select`, `/pci-dss:requirement` |
+| `cmmc` | `/cmmc:assessment-plan`, `/cmmc:cmmc-assessment-objectives`, `/cmmc:practice-check` |
 
 **Files shipped** (8+): Reference's 6 files plus 2–6 framework-specific workflow commands.
 
@@ -191,9 +201,9 @@ Style issues (markdown lint, heading hierarchy) are enforced by CI. Substantive 
 
 ## Worked examples
 
-- **Stub**: [`plugins/frameworks/singapore-pdpa/`](../plugins/frameworks/singapore-pdpa/) — scaffolded from `apac-sgp-pdpa-2012`. Has the SKILL TODOs intact as a demonstration of what Stub-before-level-up looks like.
-- **Reference**: [`plugins/frameworks/gdpr/`](../plugins/frameworks/gdpr/) — rich SKILL with regulatory context, multiple commands beyond `assess`.
-- **Full**: [`plugins/frameworks/soc2/`](../plugins/frameworks/soc2/) — framework-specific commands like `service-auditor-prep`, `trust-service-matrix`, `evidence-checklist` that reflect the actual SOC 2 engagement ritual.
+- **Stub**: run `node tools/scaffold-framework.js <scf-framework-id>` and read what it writes. The marketplace has no Stub to point to at the moment, because each one has been brought up to Reference.
+- **Reference**: [`plugins/frameworks/singapore-pdpa/`](../plugins/frameworks/singapore-pdpa/), which started as a scaffolded Stub, and [`plugins/frameworks/nist-ai-rmf/`](../plugins/frameworks/nist-ai-rmf/). Both have scope determination, evidence grouped the way the framework is organized, and an assessment that reports in the framework's own terms.
+- **Full**: [`plugins/frameworks/fedramp-20x/`](../plugins/frameworks/fedramp-20x/), whose commands write and check the artifacts FedRAMP asks for, such as Security Decision Record entries and vulnerability reports.
 
 ## Getting started
 

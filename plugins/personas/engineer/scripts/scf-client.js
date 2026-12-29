@@ -280,7 +280,7 @@ const FRAMEWORK_ALIASES = {
 const FRAMEWORKS_WITHOUT_SCF_CROSSWALK = {
   'hitrust':     'HITRUST CSF is proprietary; SCF does not publish a public crosswalk. Use the `hitrust` plugin directly.',
   'hitrust-csf': 'HITRUST CSF is proprietary; SCF does not publish a public crosswalk. Use the `hitrust` plugin directly.',
-  'pbmm':        'PBMM (ITSG-33) has no direct SCF crosswalk; use NIST-800-53 as a close proxy.',
+  'pbmm':        'PBMM has no direct SCF crosswalk; use NIST-800-53-r5 as a close proxy.',
   'us-export':   'US Export Controls (ITAR/EAR) are not a security controls framework and have no SCF mapping.',
 };
 

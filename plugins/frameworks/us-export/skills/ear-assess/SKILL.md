@@ -40,12 +40,17 @@ Deep dive assessment for Export Administration Regulations (EAR) compliance. Foc
 
 **Screening Lists**:
 
-- **Entity List**: Parties restricted for national security/foreign policy reasons
-- **Denied Persons List (DPL)**: Individuals/entities with denied export privileges
-- **Unverified List (UVL)**: End-use could not be verified
+- **Entity List**: license required as the entry says
+- **Denied Persons List (DPL)**: export privileges denied
+- **Unverified List (UVL)**: end use could not be verified, so no license exceptions
+- **Military End-User (MEU) List**: not complete, so unlisted parties still need a check
 - **Treasury SDN**: Specially Designated Nationals
 
-**Screening Frequency**:
+The [Consolidated Screening List](https://www.trade.gov/consolidated-screening-list) combines them.
+
+**Ownership counts.** Entity List and Military End-User List restrictions also reach foreign affiliates owned 50 percent or more, directly or indirectly, by listed entities ([15 CFR 744.11(a)(1)](https://www.ecfr.gov/current/title-15/section-744.11), 744.21(a)(3)). A name match alone misses them.
+
+**Screening Frequency** (practice, not regulation):
 
 - Before granting account access
 - Quarterly for existing customers
@@ -55,23 +60,22 @@ Deep dive assessment for Export Administration Regulations (EAR) compliance. Foc
 
 - Is screening performed for all new customers?
 - Is screening documentation maintained?
-- Are denied party matches reported and access blocked?
+- Is a possible match held for review, and a true match stopped and escalated?
+- Is ownership of 50 percent or more by listed entities checked?
 
-### EAR-3: Encryption Compliance (FIPS 140)
+### EAR-3: Encryption Items and FIPS
 
-**Requirement**: Encryption items (Category 5 Part 2) must use FIPS 140-2/140-3 validated modules.
+**Requirement**: Classify products that contain encryption, and meet the conditions of License Exception ENC ([15 CFR 740.17](https://www.ecfr.gov/current/title-15/section-740.17)). The EAR does not require FIPS-validated modules in a product.
 
 **Assessment Questions**:
 
-- Are FIPS 140-2 Level 2+ HSMs used for encryption?
-- Is encryption self-classified or BIS-reviewed?
-- Is License Exception ENC applicable?
+- Is each product with encryption classified (5A002, 5D002, 5E002, or 5A992/5D992 for mass-market items)?
+- Which ENC paragraph applies: (b)(1), (b)(2) or (b)(3)?
+- Was a classification request filed 30 days before exporting (b)(2) or (b)(3) items?
+- Are the reports filed on time? See "BIS Reporting Requirements" below.
+- Is published source code with non-standard cryptography notified under [15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15)?
 
-**Self-Classification**:
-
-- Submit encryption registration to BIS
-- Annual self-classification reports for updates
-- Maintain documentation of FIPS validation
+**Storage of controlled technology**: [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) says that sending or storing unclassified technology or software is not an export when it is end-to-end encrypted, no third party holds the means of decryption, the modules comply with FIPS 140-2 or its successors (or are equally effective), and it is not intentionally stored in a Country Group D:5 country. Does the design rely on this? If so, who can decrypt?
 
 ### EAR-4: Geographic Access Controls
 
@@ -88,9 +92,8 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 
 **Partially Sanctioned** (check specific restrictions):
 
-- Russia (RU)
-- Belarus (BY)
-- Venezuela (VE)
+- Russia (RU) and Belarus (BY): license for every item with an ECCN and for many EAR99 items, 15 CFR 746.8
+- Venezuela (VE): military end uses and end users, 15 CFR 744.21 and 744.22
 
 **Assessment Questions**:
 
@@ -102,13 +105,7 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 
 **Requirement**: Control export of technical data and source code.
 
-**Technical Data** (EAR 734.2):
-
-- Information required for design, development, production, or use
-- Blueprints, plans, diagrams, models, formulae
-- Engineering designs and specifications
-- Manuals and instructions
-- Source code (depending on ECCN)
+**Technology** ([15 CFR 772.1](https://www.ecfr.gov/current/title-15/section-772.1)): the information needed to develop, produce, use, operate, install, maintain, repair, overhaul or refurbish an item. Drawings, models, formulae, design files, manuals and source code can all count. Published information is not subject to the EAR (15 CFR 734.7).
 
 **Assessment Questions**:
 
@@ -122,7 +119,7 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 
 **CSP Requirements**:
 
-- FIPS 140-2 validated encryption
+- FIPS-validated encryption modules, if you rely on the 734.18 carve-out
 - Customer-managed encryption keys (CMEK) available
 - Data residency controls
 - No CSP access to customer data without permission
@@ -142,14 +139,16 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 **ENC (Encryption)**:
 
 - Certain encryption items ECCN 5A002, 5D002
-- Self-classification reporting required
+- Yearly self-classification report or a classification request, depending on the item
 - Not available for embargoed countries
 
-**TSU (Technology and Software - Unrestricted)**:
+**TSU (Technology and Software, Unrestricted)**:
 
-- Publicly available technology/software
-- Educational information
-- Published materials
+- Minimum technology and software to operate a lawfully exported item
+- Sales technology for a quotation or bid
+- Bug fixes, and mass-market software other than encryption
+
+Publicly available technology and software needs no exception, because it is not subject to the EAR.
 
 **BAG (Baggage)**:
 
@@ -164,19 +163,20 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 
 - Do any License Exceptions apply to your items?
 - Is self-classification completed for ENC?
-- Is TSU applicability documented for public software?
+- Is the basis for "published, not subject to the EAR" documented for public software?
 
 ## BIS Reporting Requirements
 
-**Encryption Registration** (one-time):
+There is no encryption registration any more. What remains under [15 CFR 740.17(e)](https://www.ecfr.gov/current/title-15/section-740.17):
 
-- Submit product information to BIS
-- Required for ECCN 5A002, 5D002, 5E002 items
+| Report | For | Due |
+|---|---|---|
+| Self-classification report (CSV, by email to BIS and the ENC Encryption Request Coordinator) | (b)(1) items listed in 740.17(e)(3), exported in the calendar year | February 1 of the next year. If nothing changed, send an email saying so |
+| Semiannual sales report | (b)(2) and (b)(3)(iii) items | August 1 for January to June, February 1 for July to December |
 
-**Annual Self-Classification** (if using ENC):
+## Records
 
-- Report semi-annually to BIS
-- Document updates to encryption products
+[15 CFR part 762](https://www.ecfr.gov/current/title-15/part-762) requires export records to be kept for five years from the latest of the export, any known reexport, transfer or diversion, or the end of the transaction. Once an agency has asked for a record, it may not be destroyed without that agency's written permission. `/us-export:evidence-checklist ear` lists the records.
 
 ## Classification Decision Tree
 

@@ -1,46 +1,56 @@
 ---
 name: assess
-description: Singapore - Personal Data Protection Ac (PDPA) (2012) compliance gap assessment
+description: Singapore PDPA gap assessment via the SCF crosswalk, reported by the obligations in the act
 ---
 
-# Singapore - Personal Data Protection Ac (PDPA) (2012) Assessment
+# Singapore PDPA Assessment
 
-Runs a compliance gap assessment against **Singapore - Personal Data Protection Ac (PDPA) (2012)** by delegating to `/engineer:gap-assessment` with the framework's SCF identifier, then overlays framework-specific context and evidence requirements.
+Runs a gap assessment against Singapore's **Personal Data Protection Act 2012 (PDPA)** by delegating to `/engineer:gap-assessment` with the framework's SCF identifier, then reports the results by PDPA obligation.
+
+Run `/singapore-pdpa:scope` first, so that each activity has a role. A data intermediary is assessed against three obligations, not ten.
 
 ## Usage
 
+```bash
+/singapore-pdpa:assess [--obligation=<name>] [--sources=<connector-list>]
 ```
-/singapore-pdpa:assess [--scope=<scope>] [--sources=<connector-list>]
+
+Delegates to:
+
+```bash
+/engineer:gap-assessment "apac-sgp-pdpa-2012" [--sources=<connector-list>]
 ```
 
 ## Arguments
 
-- `--scope=<scope>` (optional) — narrow the assessment to a specific part of the framework. Valid scopes depend on the framework; TODO: enumerate the standard sections/articles of Singapore - Personal Data Protection Ac (PDPA) (2012) here.
-- `--sources=<connector-list>` (optional) — comma-separated connector plugins.
+- `--obligation=<name>` (optional): limit the report to `consent` (ss 13 to 17), `purpose` (s 18), `notification` (s 20), `access` (ss 21, 22 and 22A), `accuracy` (s 23), `protection` (s 24), `retention` (s 25), `transfer` (s 26), `breach` (ss 26A to 26E) or `accountability` (ss 11 and 12).
+- `--sources=<connector-list>` (optional): connector plugins to pull evidence from. Defaults to configured connectors with recent runs.
 
-## What the assessment produces
+## Output
 
-1. **Compliance score** — overall Singapore - Personal Data Protection Ac (PDPA) (2012) readiness percentage, weighted by mapped SCF controls.
-2. **Applicable-requirements summary** — which parts of the framework apply to the organization (see `/singapore-pdpa:scope` to narrow this down first).
-3. **Control-by-control gap** — every 14 mapped control, with pass/fail/inconclusive status from connector findings.
-4. **Evidence gaps** — controls where no evidence source is configured.
-5. **Remediation roadmap** — prioritized by severity and effort.
+1. **Scope summary**: activities, roles, and obligations that do not apply.
+2. **Results by obligation**: evidenced, partly evidenced, no evidence, or not applicable, with the evidence and the SCF controls behind it.
+3. **Document gaps**: items that no connector can test, each with an owner.
+4. **Remediation plan**, with the Protection Obligation and breach readiness first.
 
-## Delegation
+## How to rank the gaps
 
-Under the hood:
+- **Protection (s 24)** comes first. It is the obligation at stake when a breach is investigated, and good policies do not make up for weak security.
+- **Breach readiness** comes next, because the time limits are short: a reasonable and quick assessment, then 3 calendar days to tell the Commission.
+- **Accountability** gaps are cheap to close and visible from outside. A missing data protection officer contact can be found by anyone who looks at the website.
+- **The maximum financial penalty** for the data protection provisions is 10 % of annual turnover in Singapore for organizations whose turnover there exceeds S\$10 million, and S\$1 million for all others (s 48J, for contraventions since 1 October 2022). The Commission can also give directions, and people who suffer loss can sue.
 
-```
-/engineer:gap-assessment "apac-sgp-pdpa-2012" [--sources=<connector-list>]
-```
+## Notes for the assessor
 
-The SCF crosswalk expands 30 SCF controls into the 14 Singapore - Personal Data Protection Ac (PDPA) (2012) controls.
+- **The crosswalk is coarse.** 30 SCF controls map to 14 PDPA items, so a green result says little about consent, notices or transfers. Use `/singapore-pdpa:evidence-checklist` for those.
+- **There is no mandatory certificate or audit cycle.** The Data Protection Trustmark is voluntary. Reassess when purposes, vendors or countries change.
+- **Overlap with GDPR**: security, access, processor contracts and breach handling carry over. Consent and its exceptions, the breach test of 500 people, the 3 calendar days counted from the assessment, and the Do Not Call rules do not.
+- **Overlap with ISO/IEC 27001 and SOC 2**: strong evidence for Protection, little for the rest.
 
-## Framework-specific notes
+Say "evidenced" and "no evidence" rather than "compliant". This is not legal advice.
 
-TODO: replace this section with framework-specific assessment guidance. At Reference depth, include at minimum:
+## Further reading
 
-- Which assessment scope is most commonly requested
-- Known interactions with sibling frameworks (e.g. GDPR + UK DPA, or CMMC + NIST 800-171)
-- Any mandatory cadence (annual self-attestation, biennial external audit, etc.)
-- Common misinterpretations in community guidance that this plugin corrects
+- [PDPC](https://www.pdpc.gov.sg), including the Advisory Guidelines on Key Concepts in the PDPA (revised 29 April 2026)
+- [PDPA 2012 on Singapore Statutes Online](https://sso.agc.gov.sg/Act/PDPA2012)
+- [SCF API entry for this framework](https://grcengclub.github.io/scf-api/api/crosswalks/apac-sgp-pdpa-2012.json)

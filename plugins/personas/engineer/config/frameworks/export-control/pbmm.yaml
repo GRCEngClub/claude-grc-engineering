@@ -1,9 +1,10 @@
 name: PBMM - Protected B, Medium Integrity, Medium Availability
-version: "2024"
+version: "2026"
 description: |
-  Canadian Government cloud security certification based on ITSG-33.
-  Required for Government of Canada departments and organizations handling Protected B data.
-  Assessed by the Canadian Centre for Cyber Security (CCCS) against the Medium Cloud Security Profile.
+  Security category for Government of Canada information up to Protected B, Medium Integrity,
+  Medium Availability. The Canadian Centre for Cyber Security (CCCS) assesses cloud providers against
+  the CCCS Medium Cloud Control Profile (353 controls and enhancements). The department authorizes the
+  system. The controls below are this toolkit's ten-topic summary, not the profile.
 
 applicable_to:
   - Government of Canada departments and agencies
@@ -13,21 +14,21 @@ applicable_to:
   - Critical infrastructure operators
 
 base_standards:
-  - ITSG-33 (IT Security Risk Management - A Lifecycle Approach)
-  - CCCS Medium Cloud Security Profile
+  - ITSP.10.033 (catalogue of controls and assurance activities, replaces ITSG-33 Annex 3A)
+  - CCCS Medium Cloud Control Profile (ITSP.50.103 Annex B)
   - NIST SP 800-53 (mapped controls)
-  - CSE ITSP.50.103 (Cloud Security Categorization)
+  - ITSP.10.033-01 (medium impact profile, replaces ITSG-33 Annex 4A Profile 1)
 
 classification_levels:
   unclassified:
     description: Public information with no security requirements
     controls: Basic security hygiene
   protected_a:
-    description: Low sensitivity, limited injury if compromised
-    controls: Basic ITSG-33 controls
+    description: Limited or moderate injury if compromised
+    controls: CCCS Low Cloud Control Profile, if integrity and availability are low too
   protected_b:
     description: Sensitive information causing serious injury if compromised
-    controls: Full PBMM profile (this document)
+    controls: CCCS Medium Cloud Control Profile
   protected_c:
     description: Extremely sensitive, grave injury if compromised
     controls: Enhanced controls beyond PBMM
@@ -191,7 +192,7 @@ controls:
             pass_criteria: "Multi-region trail enabled"
           - cmd: "aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}' --output table"
             description: "Check log retention"
-            pass_criteria: "Logs retained per GC requirements (minimum 2 years)"
+            pass_criteria: "Logs kept at least 3 months online and 6 months in storage (AU-11, client)"
         evidence_script: |
           #!/bin/bash
           echo "=== PBMM-AU-1 Audit and Accountability ==="
@@ -203,7 +204,7 @@ controls:
           echo "=== Log Group Retention ==="
           aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}' --output table
           echo ""
-          echo "NOTE: GC requires minimum 2 years (730 days) log retention for Protected B"
+          echo "NOTE: AU-11 asks clients for 3 months online, 6 months in storage, and 5 years for logs tied to an incident"
       azure:
         commands:
           - cmd: "az monitor activity-log list --max-events 5 --query '[].{Time:eventTimestamp,Operation:operationName.localizedValue}' --output table"
@@ -217,7 +218,7 @@ controls:
 
   PBMM-SC-1:
     title: Encryption at Rest
-    description: All Protected B data must be encrypted at rest using FIPS 140-2/3 validated cryptography
+    description: Protected B data must be encrypted at rest using CSE-approved cryptography, in practice CMVP-validated modules
     nist_mapping: [SC-28, SC-28(1)]
     cloud_tests:
       aws:
@@ -251,7 +252,7 @@ controls:
             aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED"
           done
           echo ""
-          echo "NOTE: PBMM requires FIPS 140-2 Level 2+ validated encryption"
+          echo "NOTE: SC-13 requires CSE-approved cryptography. Check the CMVP status of the module in use"
       azure:
         commands:
           - cmd: "az keyvault list --query '[].{Name:name,EnableSoftDelete:enableSoftDelete}' --output table"
@@ -367,7 +368,7 @@ controls:
           echo "=== Patch Compliance ==="
           aws ssm describe-instance-patch-states --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount}' --output table
           echo ""
-          echo "NOTE: Critical vulnerabilities must be remediated within 48 hours per GC TBS guidelines"
+          echo "NOTE: RA-5 asks for high risks fixed within 30 days and moderate within 90; SI-2 for updates within 30 days"
       azure:
         commands:
           - cmd: "az security assessment list --query '[?status.code==`Unhealthy`].{Name:displayName,Status:status.code}' --output table"
@@ -475,12 +476,12 @@ certified_providers:
     link: "https://cloud.google.com/security/compliance/protected-b"
 
 reference_documents:
-  - name: ITSG-33
-    description: IT Security Risk Management - A Lifecycle Approach
-    url: "https://www.cyber.gc.ca/en/guidance/it-security-risk-management-lifecycle-approach-itsg-33"
-  - name: Annex 4A Profile 1
-    description: Protected B / Medium Integrity / Medium Availability
-    url: "https://www.cyber.gc.ca/en/guidance/annex-4a-profile-1-protected-b-medium-integrity-medium-availability-itsg-33"
+  - name: ITSP.10.033
+    description: Security and privacy controls and assurance activities catalogue (March 2026)
+    url: "https://www.cyber.gc.ca/en/guidance/cyber-security-privacy-risk-management/itsp10033"
+  - name: ITSP.10.033-01
+    description: Suggested profile, medium impact (April 2026)
+    url: "https://www.cyber.gc.ca/en/guidance/cyber-security-privacy-risk-management/suggested-organizational-security-privacy-control-activity-profile-medium-impact-itsp10033-01"
   - name: ITSP.50.103
     description: Cloud Security Categorization
     url: "https://www.cyber.gc.ca/en/guidance/cloud-security-categorization-itsp50103"

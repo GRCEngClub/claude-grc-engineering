@@ -44,16 +44,19 @@ Generate a comprehensive evidence request list for HIPAA Security Rule complianc
 | **Information system activity review logs and reports** | §164.308(a)(1)(ii)(D) | Required | Audit log review reports, quarterly or more frequent | Must demonstrate regular review of access logs and security events |
 | **Assigned security official designation documentation** | §164.308(a)(2) | Required | Organizational chart, job description, delegation of authority | Single point of accountability with authority to implement Security Rule |
 | **Workforce clearance procedure records** | §164.308(a)(3)(ii)(B) | Addressable | Background check records, clearance forms | If not implemented, document why it's not reasonable/appropriate |
-| **Access authorization policies and approval records** | §164.308(a)(4)(ii)(A) | Required | Access authorization form, approval workflow | Formal process for granting/reviewing access to ePHI |
+| **Access authorization policies and approval records** | §164.308(a)(4)(ii)(B) | Addressable | Access authorization form, approval workflow | Formal process for granting/reviewing access to ePHI |
+| **Access reviews, changes and removals** | §164.308(a)(4)(ii)(C), (a)(3)(ii)(C) | Addressable | Access review records, termination checklist | Removal on the last working day is a frequent gap |
 | **Security awareness training records with completion dates** | §164.308(a)(5)(i) | Required | Training completion report, sign-in sheets | All workforce members with ePHI access must be trained upon hire and periodically thereafter |
 | **Malware/phishing awareness training materials** | §164.308(a)(5)(ii)(B) | Addressable | Training presentations, phishing simulation reports | If not implemented, document alternative protection mechanisms |
 | **Login monitoring procedures and evidence** | §164.308(a)(5)(ii)(C) | Addressable | Login monitoring policy, anomalous login review logs | May be part of broader SIEM/security monitoring program |
 | **Password management policy** | §164.308(a)(5)(ii)(D) | Addressable | Password policy document, MFA configuration evidence | If passwords not used, document alternative authentication method |
 | **Security incident response procedure documentation** | §164.308(a)(6)(i) | Required | Incident response plan with roles and responsibilities | Must cover detection, response, reporting, and recovery |
 | **Security incident log and documented response records** | §164.308(a)(6)(ii) | Required | Incident log, investigation reports | Log all incidents, even those not requiring breach notification |
-| **Contingency/disaster recovery plan, tested within last 12 months** | §164.308(a)(7)(i) | Required | Disaster recovery plan, test report | Testing must include backups and emergency mode operations |
+| **Contingency and disaster recovery plan** | §164.308(a)(7)(i), (ii)(B) | Required | Disaster recovery plan | Must cover restoring lost data |
+| **Contingency plan test and revision records** | §164.308(a)(7)(ii)(D) | Addressable | Test report, updated plan | The rule says "periodic"; once a year is common practice |
+| **Applications and data criticality analysis** | §164.308(a)(7)(ii)(E) | Addressable | Business impact analysis, recovery priorities | Sets the order of recovery |
 | **Data backup procedures and recent backup test results** | §164.308(a)(7)(ii)(A) | Required | Backup policy, backup verification logs | Backups must be tested periodically to ensure restoration capability |
-| **Emergency mode operation plan** | §164.308(a)(7)(ii)(B) | Required | Emergency mode procedures, access documentation | How to access ePHI during emergency (e.g., power outage, natural disaster) |
+| **Emergency mode operation plan** | §164.308(a)(7)(ii)(C) | Required | Emergency mode procedures | How critical processes that protect ePHI continue during an emergency |
 | **Annual or event-triggered security evaluation report** | §164.308(a)(8) | Required | Security evaluation report, gap analysis | Must evaluate technical and non-technical safeguards |
 | **Executed BAAs for all relevant vendors and subcontractors** | §164.308(b)(1) | Required | Signed Business Associate Agreements | Include cloud providers, SaaS vendors, billing companies, IT service providers |
 
@@ -67,12 +70,12 @@ Generate a comprehensive evidence request list for HIPAA Security Rule complianc
 | **Access control and validation procedures** | §164.310(a)(2)(iii) | Addressable | Visitor log, badge issuance procedures | Visitors must be escorted and access logged |
 | **Maintenance records for physical safeguards** | §164.310(a)(2)(iv) | Addressable | Maintenance logs for security systems | Document maintenance of locks, alarms, badge readers |
 | **Workstation use policy specifying acceptable ePHI handling** | §164.310(b) | Required | Workstation use policy, signed acknowledgments | Covers acceptable use, locking screens, no eating/drinking near computers |
-| **Physical workstation security controls** | §164.310(c) | Addressable | Screen locks, cable locks, privacy screens, positioning | May include workstation placement away from public areas |
-| **Media disposal and destruction records for drives containing ePHI** | §164.310(d)(2)(i) | Addressable | Disposal log, certificate of destruction | Must follow NIST SP 800-88 guidelines for sanitization |
-| **Media re-use and sanitization records before reuse** | §164.310(d)(2)(ii) | Addressable | Sanitization log, sanitization procedure documentation | Must verify no ePHI remains before reusing media |
+| **Physical workstation security controls** | §164.310(c) | Required | Screen locks, cable locks, privacy screens, positioning | A standard without specifications, so it always applies |
+| **Media disposal and destruction records for drives containing ePHI** | §164.310(d)(2)(i) | Required | Disposal log, certificate of destruction | NIST SP 800-88 is the usual guide for sanitization |
+| **Media re-use and sanitization records before reuse** | §164.310(d)(2)(ii) | Required | Sanitization log, sanitization procedure documentation | Must verify no ePHI remains before reusing media |
 | **Hardware and media movement/transfer tracking log** | §164.310(d)(2)(iii) | Addressable | Media transfer log, chain of custody form | Track movement of ePHI-containing media between locations |
-| **Data backup and storage documentation** | §164.310(d)(2)(iv) | Addressable | Backup storage location, access controls | Backup media must be securely stored |
-| **Hardware/electronics disposal records** | §164.310(d)(2)(i) | Addressable | Equipment disposal log, destruction certificate | Must ensure ePHI cannot be recovered |
+| **Data backup and storage documentation** | §164.310(d)(2)(iv) | Addressable | Copy made before equipment was moved | An exact, retrievable copy before equipment is moved, when needed |
+| **Hardware/electronics disposal records** | §164.310(d)(2)(i) | Required | Equipment disposal log, destruction certificate | Must ensure ePHI cannot be recovered |
 
 ### Technical Safeguards (§164.312)
 
@@ -84,10 +87,12 @@ Generate a comprehensive evidence request list for HIPAA Security Rule complianc
 | **Encryption/decryption of ePHI at rest — implementation evidence or documented rationale** | §164.312(a)(2)(iv) | Addressable | Encryption configuration, or documented alternative | Most common addressable spec. If not encrypted, document compensating controls |
 | **Audit log configuration and sample audit logs from ePHI systems** | §164.312(b) | Required | Audit log configuration report, sample logs | Must record accesses, disclosures, modifications, deletions |
 | **Audit log review procedures and evidence of regular review** | §164.312(b) | Required | Audit review schedule, review sign-off logs | Logs must be reviewed regularly (quarterly or more frequent) |
-| **Data integrity controls evidence** | §164.312(c)(1) | Addressable | Checksum verification, hash validation, digital signatures | Protect ePHI from improper alteration or destruction |
+| **Policies that protect ePHI from improper alteration or destruction** | §164.312(c)(1) | Required | Integrity policy, change permissions | The standard itself always applies |
+| **Mechanism to authenticate ePHI** | §164.312(c)(2) | Addressable | Checksum verification, hash validation, digital signatures | Shows that ePHI was not changed without authorization |
 | **Authentication mechanism documentation (MFA evidence preferred)** | §164.312(d) | Required | Authentication policy, MFA configuration | Verify identity of persons/entities accessing ePHI |
 | **Encryption in transit for ePHI — TLS configuration evidence or documented alternative** | §164.312(e)(2)(ii) | Addressable | TLS configuration, network encryption evidence | All external ePHI transmissions should be encrypted |
-| **Authentication for ePHI transmission** | §164.312(e)(1) | Required | Authentication policy for network access | Verify identity of entities receiving ePHI electronically |
+| **Integrity controls for ePHI in transit** | §164.312(e)(2)(i) | Addressable | TLS or message authentication configuration | Changes in transit must be detectable |
+| **Transmission security measures** | §164.312(e)(1) | Required | Network diagrams, approved transmission channels | Guard against unauthorized access while ePHI is sent |
 
 ### Organizational Requirements (§164.314)
 
@@ -95,20 +100,21 @@ Generate a comprehensive evidence request list for HIPAA Security Rule complianc
 |---------------|---------------|---------------------|---------------|---------------|
 | **BAA template with required contractual provisions checklist** | §164.314(a)(1) | Required | BAA template document, provisions checklist | Must include all required provisions per §164.314(a)(2)(i) |
 | **Executed BAAs for all Business Associates** | §164.314(a)(1) | Required | Signed BAAs, BAA tracking log | Include subcontractor BAAs |
-| **BAA subcontractor agreement evidence** | §164.314(a)(2)(ii) | Required | Subcontractor BAAs, BAA amendment notices | BAs must require subcontractors to comply with same restrictions |
-| **Group health plan amendment documentation** | §164.314(b)(1) | Required (if applicable) | Plan document amendment, sponsor certification | Required only if organization is a group health plan with plan sponsor |
-| **Plan sponsor certification of ePHI safeguards** | §164.314(b)(2)(iii) | Required (if applicable) | Sponsor certification, compliance statement | Plan sponsor must certify compliance with Security Rule |
-| **Restriction on uses/disclosures by plan sponsor** | §164.314(b)(2)(iv) | Required (if applicable) | Plan document restrictions, disclosure logs | Plan sponsor cannot use/disclosed ePHI beyond plan administration |
+| **BAA subcontractor agreement evidence** | §164.314(a)(2)(iii) | Required | Subcontractor BAAs, BAA amendment notices | BAs must require subcontractors to comply with same restrictions |
+| **Group health plan amendment documentation** | §164.314(b)(1) | Required (if applicable) | Plan document amendment | Required only if organization is a group health plan with plan sponsor |
+| **Plan terms on safeguards and separation** | §164.314(b)(2)(i), (ii) | Required (if applicable) | Plan document clauses | The sponsor implements safeguards and supports the separation between plan and sponsor |
+| **Plan terms on agents** | §164.314(b)(2)(iii) | Required (if applicable) | Plan document clauses, agent agreements | Agents that receive ePHI agree to protect it |
+| **Plan terms on incident reports** | §164.314(b)(2)(iv) | Required (if applicable) | Plan document clauses, incident reports to the plan | The sponsor reports security incidents to the plan |
 
 ### Policies, Procedures, and Documentation (§164.316)
 
 | Evidence Item | CFR Reference | Required/Addressable | Common Format | Notes/Gotchas |
 |---------------|---------------|---------------------|---------------|---------------|
 | **Written policies and procedures for Security Rule compliance** | §164.316(a) | Required | Complete set of security policies and procedures | Must be reasonable and appropriate for organization's size and complexity |
-| **Policy version history and review/update dates** | §164.316(b)(1) | Required | Policy version control, review log, approval signatures | Policies must be reviewed and updated periodically |
-| **Documentation retention evidence demonstrating 6-year retention** | §164.316(b)(2) | Required | Document retention schedule, archive access logs | Policies must be retained 6 years from creation or last effective date |
+| **Policy version history and review/update dates** | §164.316(b)(2)(iii) | Required | Policy version control, review log, approval signatures | Policies must be reviewed and updated periodically |
+| **Documentation retention evidence demonstrating 6-year retention** | §164.316(b)(2)(i) | Required | Document retention schedule, archive access logs | Policies must be retained 6 years from creation or last effective date |
 | **Security policy documentation for all required implementation specifications** | §164.316(a) | Required | Policy manual covering all applicable safeguards | Must address each required and implemented addressable specification |
-| **Written procedures for addressable specification decisions** | §164.316(a) | Required | Addressable spec assessment documentation | Must document rationale for each addressable spec decision |
+| **Documented decisions on addressable specifications** | §164.306(d)(3), §164.316(b)(1)(ii) | Required | Addressable spec assessment documentation | Must document rationale for each addressable spec decision |
 
 ## Evidence Collection by Format
 
@@ -133,25 +139,28 @@ Simplified checklist format:
 - [ ] Access controls implemented (unique IDs, least privilege)
 - [ ] Audit logging enabled and reviewed regularly
 - [ ] Contingency plan tested in last 12 months
-- [ ] Encryption implemented where addressable and reasonable
+- [ ] Encryption in place, or the reason and the alternative documented
 - [ ] Policies reviewed and updated
 - [ ] Incident response procedures documented
 - [ ] Physical security controls in place
 
 ## Automated Evidence Collection
 
+The examples write to `evidence/`. Create it first with `mkdir -p evidence`.
+
 ### Cloud Infrastructure Evidence
 
 **AWS - S3 Bucket Encryption Check**:
 ```bash
-# Check if S3 buckets containing ePHI have encryption enabled
-aws s3api list-buckets --output json | jq -r '.Buckets[].Name' | while read bucket; do
-  encryption=$(aws s3api get-bucket-encryption --bucket "$bucket" 2>&1)
-  if echo "$encryption" | grep -q "ServerSideEncryptionConfigurationNotFoundError"; then
-    echo "$bucket,NOT ENCRYPTED" >> evidence/hipaa-s3-encryption-$(date +%Y%m%d).csv
-  else
-    echo "$bucket,ENCRYPTED" >> evidence/hipaa-s3-encryption-$(date +%Y%m%d).csv
-  fi
+# Record the default encryption of each S3 bucket. New buckets are encrypted with
+# SSE-S3 (AES256) by default, so the algorithm and the key matter more than yes or no.
+out="evidence/hipaa-s3-encryption-$(date +%Y%m%d).csv"
+echo "bucket,algorithm" > "$out"
+aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | while read -r bucket; do
+  algorithm=$(aws s3api get-bucket-encryption --bucket "$bucket" --output text \
+    --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' \
+    2>/dev/null) || algorithm="COULD NOT READ"
+  echo "$bucket,$algorithm" >> "$out"
 done
 ```
 
@@ -164,27 +173,30 @@ aws rds describe-db-instances --query 'DBInstances[].[DBInstanceIdentifier,Stora
 
 **AWS - CloudTrail Logging Check**:
 ```bash
-# Verify CloudTrail is logging ePHI-affecting AWS account activity
+# List multi-region trails, then check that each one is really logging
 aws cloudtrail describe-trails --query 'trailList[?IsMultiRegionTrail==`true`]' \
   --output json > evidence/hipaa-cloudtrail-$(date +%Y%m%d).json
+aws cloudtrail get-trail-status --name <trail-arn> --query 'IsLogging'
 ```
 
 ### On-Premises Evidence
 
 **Active Directory - User Account Review**:
 ```powershell
-# Export Active Directory users with ePHI system access
-Get-ADUser -Filter * -Properties LastLogonDate,Enabled |
-  Where-Object {$_.MemberOf -like "*ePHI-Access*"} |
+# Export the members of the group that grants access to ePHI systems
+Get-ADGroupMember -Identity "ePHI-Access" -Recursive |
+  Where-Object objectClass -eq "user" |
+  Get-ADUser -Properties LastLogonDate |
   Select-Object Name,Enabled,LastLogonDate |
   Export-Csv -Path "evidence/hipaa-ad-users-$(Get-Date -Format yyyyMMdd).csv" -NoTypeInformation
 ```
 
 **SQL Server - Audit Log Export**:
 ```sql
--- Export audit logs from SQL Server databases containing ePHI
-SELECT * FROM sys.dm_audit_log
-WHERE event_time > DATEADD(day, -90, GETDATE())
+-- Read SQL Server Audit files for the last 90 days. Replace the path with the audit's own.
+SELECT event_time, action_id, succeeded, server_principal_name, database_name, object_name
+FROM sys.fn_get_audit_file('D:\Audit\*.sqlaudit', DEFAULT, DEFAULT)
+WHERE event_time > DATEADD(day, -90, SYSUTCDATETIME())
 ORDER BY event_time DESC;
 ```
 
@@ -193,8 +205,8 @@ ORDER BY event_time DESC;
 **6-Year Retention** (§164.316(b)(2)):
 
 - Retain from date of creation OR date last in effect (whichever is later)
-- Applies to all Security Rule policies and procedures
-- Includes risk analyses, BAAs, incident logs, training records, evaluation reports
+- Applies to policies and procedures, and to every action, activity or assessment that the rule requires to be documented
+- Includes risk analyses, BAAs, incident records, evaluation reports and decisions on addressable specifications
 - Must be accessible for OCR reviews
 
 **Recommended Evidence Archive Structure**:
@@ -239,6 +251,7 @@ evidence/
 
 ## Related Commands
 
+- `/us-hipaa-security:scope` - Determine entity type and systems in scope first
 - `/us-hipaa-security:assess` - Run gap assessment before collecting evidence
 - `/engineer:gap-assessment HIPAA` - Direct SCF crosswalk assessment
 
