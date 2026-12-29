@@ -42,6 +42,15 @@ test('same resource id under different sources is independent', () => {
   assert.equal(r.length, 2);
 });
 
+test('the same resource id in another account or region is another resource', () => {
+  const at = (day, account_id, region) => {
+    const d = doc('aws-inspector', 'ebs-us-east-1', `run${day}`, `2026-01-0${day}T00:00:00Z`);
+    return { ...d, resource: { ...d.resource, account_id, region } };
+  };
+  const r = latestRunPerResource([at(1, 'A', 'us-east-1'), at(2, 'B', 'us-east-1'), at(3, 'B', 'eu-west-1'), at(4, 'B', 'us-east-1')]);
+  assert.deepEqual(r.map(d => d.run_id), ['run1', 'run3', 'run4']);
+});
+
 test('multiple documents for one resource in the latest run are all kept', () => {
   const r = latestRunPerResource([
     doc('gh', 'o/r', 'run2', '2026-01-02T00:00:00Z'),

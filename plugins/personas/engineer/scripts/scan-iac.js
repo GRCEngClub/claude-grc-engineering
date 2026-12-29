@@ -176,22 +176,23 @@ class IaCScanner {
     return this.generateReport();
   }
 
+  // An --exclude entry covers a path relative to the scanned directory, or any
+  // file or folder of that name.
+  isExcluded(fullPath) {
+    const relative = path.relative(this.directory, fullPath).split(path.sep).join('/');
+    return (this.options.exclude ?? []).map(e => e.replace(/^\.\//, '').replace(/\/+$/, '')).filter(Boolean)
+      .some(e => relative === e || relative.startsWith(`${e}/`) || relative.split('/').includes(e));
+  }
+
   findIaCFiles(dir) {
     const files = [];
-    const excluded = (this.options.exclude ?? []).map(e => e.replace(/^\.\//, '').replace(/\/+$/, '')).filter(Boolean);
-    // An entry excludes a path relative to the scanned directory, or any
-    // file or folder of that name.
-    const isExcluded = fullPath => {
-      const relative = path.relative(dir, fullPath).split(path.sep).join('/');
-      return excluded.some(e => relative === e || relative.startsWith(`${e}/`) || relative.split('/').includes(e));
-    };
 
     const walk = (currentPath) => {
       const entries = fs.readdirSync(currentPath, { withFileTypes: true });
 
       for (const entry of entries) {
         const fullPath = path.join(currentPath, entry.name);
-        if (isExcluded(fullPath)) continue;
+        if (this.isExcluded(fullPath)) continue;
 
         if (entry.isDirectory()) {
           if (!['node_modules', '.git', '.terraform', 'dist', 'build'].includes(entry.name)) {
@@ -276,7 +277,7 @@ class IaCScanner {
   siblingTerraform(filePath) {
     const dir = path.dirname(filePath);
     if (!this.terraformByDir.has(dir)) {
-      this.terraformByDir.set(dir, terraformFilesIn(dir));
+      this.terraformByDir.set(dir, terraformFilesIn(dir, file => !this.isExcluded(file)));
     }
     return this.terraformByDir.get(dir).filter(f => f.file !== filePath).map(f => f.content);
   }
@@ -608,6 +609,7 @@ class IaCScanner {
       const original = fs.readFileSync(file, 'utf8');
       let content = original;
 
+      // Excluded files count here: Terraform still loads them, so what they define must not be added twice.
       const siblings = terraformFilesIn(path.dirname(file)).filter(f => f.file !== file).map(f => f.content);
 
       for (const fix of fixes) {
@@ -681,11 +683,11 @@ function unusedLabel(preferred, taken) {
   return `${preferred}_${suffix}`;
 }
 
-function terraformFilesIn(dir) {
+function terraformFilesIn(dir, include = () => true) {
   return fs.readdirSync(dir)
     .filter(name => name.endsWith('.tf'))
     .map(name => path.join(dir, name))
-    .filter(file => fs.statSync(file).isFile())
+    .filter(file => include(file) && fs.statSync(file).isFile())
     .map(file => ({ file, content: fs.readFileSync(file, 'utf8') }));
 }
 
