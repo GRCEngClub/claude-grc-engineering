@@ -37,7 +37,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
   - cost and salary figures without a source are gone, and evidence commands that could not run are replaced.
 
   `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
-- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction, and prints `INCOMPLETE` for what it could not read. The ISMAP mapping no longer asks for regions in Japan, which the program does not require.
+- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction, and prints `INCOMPLETE` for what it could not read. The ISMAP mapping no longer asks for regions in Japan, which the program does not require, and lists resource locations the same way.
 
 ## [0.2.0] — 2026-11-27
 

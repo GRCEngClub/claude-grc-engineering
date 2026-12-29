@@ -18,11 +18,13 @@ The burden is on the organization: it has to be able to show that it complied wh
 ## Arguments
 
 - `--obligation` (optional): `accountability`, `consent`, `notification`, `purpose`, `access`, `accuracy`, `protection`, `retention`, `transfer`, `breach` or `dnc`. Defaults to all.
-- `--role` (optional): `organization` (default) or `intermediary`. A data intermediary needs only protection, retention and its part of breach.
+- `--role` (optional): `organization` (default) or `intermediary`. A data intermediary needs only protection, retention and its part of breach, but only for work under a contract that is evidenced or made in writing (s 4(2)).
 
 ## Output
 
 A Markdown checklist grouped by obligation. For each item: the section, the evidence, and whether a connector can collect it or an owner has to supply it.
+
+With `--role=intermediary`, ask for the written contract of each activity before leaving anything out. It is the first item of the shorter checklist. For an activity without one, give the full checklist and list the missing contract as a gap.
 
 ## Accountability (ss 11 and 12)
 

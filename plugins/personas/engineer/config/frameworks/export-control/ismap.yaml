@@ -221,12 +221,51 @@ controls:
     cloud_tests:
       aws:
         commands:
+          - cmd: "aws s3api list-buckets --query 'Buckets[*].Name' --output table"
+            description: "List S3 buckets; read each one's location with aws s3api get-bucket-location"
+            pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
           - cmd: "aws ec2 describe-instances --region REGION --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table"
             description: "List instance locations; repeat for every enabled region"
             pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
           - cmd: "aws rds describe-db-instances --region REGION --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table"
             description: "List database locations; repeat for every enabled region"
             pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
+        evidence_script: |
+          #!/bin/bash
+          echo "=== ISMAP-PHYS-1 Resource Locations ==="
+          echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo ""
+          echo "=== S3 Bucket Locations ==="
+          if buckets=$(aws s3api list-buckets --query 'Buckets[*].Name' --output text); then
+            for bucket in $buckets; do
+              location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) \
+                || { echo "INCOMPLETE: location of $bucket"; continue; }
+              # S3 gives no location for the oldest region.
+              if [ "$location" = None ]; then location=us-east-1; fi
+              echo "$bucket -> $location"
+            done
+          else
+            echo "INCOMPLETE: list of buckets"
+          fi
+          echo ""
+          echo "=== EC2 and RDS Instance Locations ==="
+          if regions=$(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); then
+            for region in $regions; do
+              ec2=$(aws ec2 describe-instances --region "$region" --query 'Reservations[*].Instances[*].InstanceId' --output text) \
+                || echo "INCOMPLETE: EC2 instances in $region"
+              rds=$(aws rds describe-db-instances --region "$region" --query 'DBInstances[*].DBInstanceIdentifier' --output text) \
+                || echo "INCOMPLETE: RDS instances in $region"
+              for id in $ec2 $rds; do
+                echo "$id -> $region"
+              done
+            done
+          else
+            echo "INCOMPLETE: list of regions, so no instance was listed"
+          fi
+          echo ""
+          echo "NOTE: An INCOMPLETE line could not be read. It is not evidence that nothing is there."
+          echo "Other services are not listed here. Compare the locations with the provider's physical"
+          echo "security reports and with the customer's written location requirement, if there is one."
       azure:
         commands:
           - cmd: "az resource list --query '[].{Name:name,Location:location,Type:type}' --output table"
