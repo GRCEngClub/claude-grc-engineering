@@ -168,17 +168,38 @@ function azureRule(attribute) {
 
 export const IAM_POLICY_RESOURCES = ['aws_iam_policy', 'aws_iam_role_policy', 'aws_iam_user_policy', 'aws_iam_group_policy'];
 
+// The `{ ... }` around a position. Braces inside strings come in pairs (`${...}`).
+function enclosingObject(text, position) {
+  const seek = (from, step, own, other) => {
+    for (let i = from, depth = 0; i >= 0 && i < text.length; i += step) {
+      if (text[i] === other) depth++;
+      else if (text[i] === own && depth-- === 0) return i;
+    }
+    return -1;
+  };
+  const [start, end] = [seek(position, -1, '{', '}'), seek(position, 1, '}', '{')];
+  return start === -1 || end === -1 ? null : text.slice(start, end + 1);
+}
+
 export function iamPolicyIssues(body) {
   // A policy taken from a data source, a file or a variable is not in this text.
-  if (!/\bEffect"?\s*[:=]/.test(body)) return null;
-  if (!/\bEffect"?\s*[:=]\s*"Allow"/.test(body) || !body.includes('"*"')) return [];
-  return [{
-    check: 'wildcard-policy',
-    severity: 'HIGH',
-    issue: 'IAM policy allows full access to all resources (*)',
-    remediation: 'Apply least privilege principle - restrict to specific resources',
-    autoFixable: false,
-  }];
+  const effects = [...body.matchAll(/\bEffect"?\s*[:=]\s*(?:"(\w+)")?/g)];
+  if (!effects.length) return null;
+  const statements = effects.filter(match => match[1] !== 'Deny').map(match => ({ allows: match[1] === 'Allow', text: enclosingObject(body, match.index) }));
+  const isWildcard = ({ text }) => text !== null && text.includes('"*"');
+  if (statements.some(statement => statement.allows && isWildcard(statement))) {
+    return [{
+      check: 'wildcard-policy',
+      severity: 'HIGH',
+      issue: 'IAM policy allows full access to all resources (*)',
+      remediation: 'Apply least privilege principle - restrict to specific resources',
+      autoFixable: false,
+    }];
+  }
+  // An effect or a list of actions set by an expression could still allow everything.
+  const unresolved = statement => statement.text === null || (!statement.allows && isWildcard(statement))
+    || /\bAction"?\s*[:=]\s*(?!["[\s])/.test(statement.text);
+  return statements.some(unresolved) ? null : [];
 }
 
 // ── Kubernetes workloads ────────────────────────────────────────────────────

@@ -222,10 +222,11 @@ export async function loadFindings(cacheDir, sources) {
 
 // Each collect run writes a new cache file, so older runs' results for the same resource would
 // otherwise be merged under worst-status-wins and keep already-fixed failures alive.
-// Per (source, resource type, resource id), drops documents from runs strictly older than that
+// Per resource, drops documents from runs strictly older than that
 // resource's newest run. Runs sharing the newest collected_at are all kept and merged as before.
 export function latestRunPerResource(findings) {
-  const keyOf = d => `${d.source}\u0000${d.resource.type}\u0000${d.resource.id}`;
+  // An ID such as ebs-us-east-1 exists in every account, and a name such as a trail's in every region.
+  const keyOf = ({ source, resource: r }) => JSON.stringify([source, r.type, r.id, r.account_id ?? null, r.region ?? null]);
   const timeOf = d => { const t = Date.parse(d.collected_at); return Number.isNaN(t) ? -Infinity : t; };
   const newestTime = new Map();
   for (const d of findings) newestTime.set(keyOf(d), Math.max(newestTime.get(keyOf(d)) ?? -Infinity, timeOf(d)));
@@ -390,6 +391,8 @@ export async function buildReport({ runId, frameworks, sources, findings, scf, l
         source: e.source,
         resource_id: e.resource.id,
         resource_type: e.resource.type,
+        account_id: e.resource.account_id ?? null,
+        region: e.resource.region ?? null,
         message: e.evaluation.message,
         remediation: e.evaluation.remediation || null
       })),
@@ -496,7 +499,16 @@ function worstSeverityOf(sevs) {
 
 // One resource can fail several checks that map to the same control.
 function failingResourceCount(item) {
-  return new Set(item.failing_resources.map(fr => JSON.stringify([fr.source, fr.resource_type, fr.resource_id]))).size;
+  return new Set(item.failing_resources.map(fr => JSON.stringify([fr.source, fr.resource_type, fr.resource_id, fr.account_id, fr.region]))).size;
+}
+
+// One name per failing resource, with the account and region where a name alone is ambiguous.
+function failingResourceNames(item) {
+  const places = new Map();
+  const nameOf = fr => `${fr.source}:${fr.resource_type}:${fr.resource_id}`;
+  const placeOf = fr => [fr.account_id && `account ${fr.account_id}`, fr.region].filter(Boolean).join(', ');
+  for (const fr of item.failing_resources) places.set(nameOf(fr), (places.get(nameOf(fr)) ?? new Set()).add(placeOf(fr)));
+  return item.failing_resources.map(fr => (places.get(nameOf(fr)).size > 1 ? `${nameOf(fr)} (${placeOf(fr) || 'account unknown'})` : nameOf(fr)));
 }
 
 export function renderGithubIssuePreview(r) {
@@ -527,7 +539,7 @@ export function renderHtml(r) {
     const rows = r.tiers[key].map(t => `<tr><td>${e(t.scf_id)}</td><td>${e(t.title)}</td><td>${e(t.severity)}</td><td>${e(failingResourceCount(t))}</td><td>${e(r.frameworks.map(f => `${f}: ${(t.frameworks[f] || []).join(', ')}`).join('; '))}</td></tr>`).join('');
     return `<h2>Tier ${i + 1} (${r.tiers[key].length})</h2><table><thead><tr><th>SCF</th><th>Title</th><th>Severity</th><th>Failing resources</th><th>Framework controls</th></tr></thead><tbody>${rows}</tbody></table>`;
   }).join('');
-  const details = ['tier1', 'tier2', 'tier3'].flatMap(key => r.tiers[key]).map(t => `<h3>${e(t.scf_id)} — ${e(t.title)}</h3><ul>${t.failing_resources.map(fr => `<li>${e(fr.source)}:${e(fr.resource_type)}:${e(fr.resource_id)} — ${e(fr.message)}<br>Remediation: ${e(fr.remediation?.ref)}; automation: ${e(fr.remediation?.automation)}; effort hours: ${e(fr.remediation?.effort_hours)}</li>`).join('')}</ul>`).join('');
+  const details = ['tier1', 'tier2', 'tier3'].flatMap(key => r.tiers[key]).map(t => `<h3>${e(t.scf_id)} — ${e(t.title)}</h3><ul>${failingResourceNames(t).map((name, i) => [name, t.failing_resources[i]]).map(([name, fr]) => `<li>${e(name)} — ${e(fr.message)}<br>Remediation: ${e(fr.remediation?.ref)}; automation: ${e(fr.remediation?.automation)}; effort hours: ${e(fr.remediation?.effort_hours)}</li>`).join('')}</ul>`).join('');
   const warnings = r.load_errors.map(w => `<li>${e(w.source)} ${e(w.file)}: ${e(w.kind)} ${e(w.message)} ${e((w.violations || []).join('; '))}</li>`).join('');
   const inconclusive = r.tiers.inconclusive.map(t => `<li>${e(t.scf_id)} — ${e(t.title)}</li>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Gap assessment</title><style>body{font-family:system-ui,sans-serif;margin:2em}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:.4em;text-align:left}progress{width:100%}</style></head><body><h1>Gap assessment</h1><p>Run: ${e(r.runId)}; generated: ${e(r.generated_at)}; SCF: ${e(r.scf_version)}; sources: ${e(r.sources.join(', '))}</p><h2>Coverage</h2><p>Counts are distinct crosswalk items with connector observations; they do not establish applicability, control effectiveness, compliance, or certification readiness.</p><table><thead><tr><th>Framework</th><th>Evaluated</th><th>Passing</th><th>Failing</th><th>Inconclusive</th></tr></thead><tbody>${coverage}</tbody></table>${tiers}<h2>Inconclusive</h2><ul>${inconclusive}</ul><h2>Remediation detail</h2>${details}<h2>Data quality warnings</h2><ul>${warnings}</ul><p>Control mappings provided by the Secure Controls Framework, licensed under CC BY-ND 4.0.</p></body></html>`;
@@ -544,7 +556,7 @@ export function renderCsv(r) {
   const rows = [header];
   for (const [index, key] of ['tier1', 'tier2', 'tier3'].entries()) {
     for (const t of r.tiers[key]) {
-      rows.push([r.runId, index + 1, t.scf_id, t.title, t.severity, ...r.frameworks.map(f => (t.frameworks[f] || []).join('; ')), t.failing_resources.map(fr => `${fr.source}:${fr.resource_type}:${fr.resource_id}`).join('; '), t.failing_resources.map(fr => fr.remediation?.ref || '').join('; '), t.failing_resources.map(fr => fr.remediation?.effort_hours ?? '').join('; ')]);
+      rows.push([r.runId, index + 1, t.scf_id, t.title, t.severity, ...r.frameworks.map(f => (t.frameworks[f] || []).join('; ')), failingResourceNames(t).join('; '), t.failing_resources.map(fr => fr.remediation?.ref || '').join('; '), t.failing_resources.map(fr => fr.remediation?.effort_hours ?? '').join('; ')]);
     }
   }
   return rows.map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
@@ -624,8 +636,9 @@ function renderMarkdown(r) {
     out.push('');
     out.push('Failing resources:');
     out.push('');
-    for (const fr of t.failing_resources) {
-      out.push(`- \`${fr.source}:${fr.resource_type}:${fr.resource_id}\` — ${escapeMd(fr.message || '')}`);
+    const names = failingResourceNames(t);
+    for (const [i, fr] of t.failing_resources.entries()) {
+      out.push(`- \`${names[i]}\` — ${escapeMd(fr.message || '')}`);
       if (fr.remediation?.ref) out.push(`  - Remediation: \`${fr.remediation.ref}\` (${fr.remediation.automation || 'manual'}, ~${fr.remediation.effort_hours ?? '?'}h)`);
     }
     out.push('');
@@ -660,7 +673,7 @@ function toSarif(r) {
         level: severityToSarifLevel(t.severity),
         message: { text: `${t.title}: ${fr.message || ''}` },
         locations: [{ physicalLocation: { artifactLocation: { uri: `${fr.source}://${fr.resource_type}/${fr.resource_id}` } } }],
-        properties: { frameworks: t.frameworks, scf_family: t.family, severity: t.severity }
+        properties: { frameworks: t.frameworks, scf_family: t.family, severity: t.severity, account_id: fr.account_id, region: fr.region }
       });
     }
   }
@@ -686,7 +699,7 @@ function toOscalAssessmentResults(r) {
   const findings = [...r.tiers.tier1, ...r.tiers.tier2, ...r.tiers.tier3].map(t => ({
     uuid: crypto.randomUUID(),
     title: t.title,
-    description: t.failing_resources.map(fr => `${fr.source}:${fr.resource_id} — ${fr.message}`).join('\n'),
+    description: failingResourceNames(t).map((name, i) => `${name} — ${t.failing_resources[i].message}`).join('\n'),
     target: {
       type: 'statement-id',
       'target-id': t.scf_id,

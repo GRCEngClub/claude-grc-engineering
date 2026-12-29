@@ -31,7 +31,7 @@ When you report the result, include the "NOT CHECKED" section. If the score is "
 - Options (optional):
   - `--fix` applies the automatic fixes listed below. Together with `--severity`, it fixes only the findings shown.
   - `--severity=high` shows findings of that severity and above (`low`, `medium`, `high`, `critical`). Hidden findings are counted in the output and still lower the score.
-  - `--exclude=test/,modules/legacy` skips paths relative to the scanned directory, and any file or folder with that name.
+  - `--exclude=test/,modules/legacy` skips paths relative to the scanned directory, and any file or folder with that name. An S3 setting in an excluded file does not count as protection.
 
 `node_modules`, `.git`, `.terraform`, `dist` and `build` are always skipped.
 
@@ -50,7 +50,7 @@ CloudFormation, Azure ARM and Pulumi files are recognised but not supported: the
 | Encryption at rest | A sign of an encrypted StorageClass | `PersistentVolume`, `PersistentVolumeClaim` |
 | Security logging | CloudTrail in all regions; log file validation | `aws_cloudtrail` |
 | Network security | SSH, RDP or every port open to the internet | `aws_security_group`, `aws_security_group_rule`, `aws_vpc_security_group_ingress_rule`, `azurerm_network_security_group`, `azurerm_network_security_rule`, `google_compute_firewall` |
-| Access control | `"*"` in an Allow policy | `aws_iam_policy`, `aws_iam_role_policy`, `aws_iam_user_policy`, `aws_iam_group_policy` |
+| Access control | `"*"` in an Allow statement | `aws_iam_policy`, `aws_iam_role_policy`, `aws_iam_user_policy`, `aws_iam_group_policy` |
 | Data protection | S3 versioning; S3 public access block | `aws_s3_bucket` |
 | Workload hardening | Privileged containers; shared host namespaces; `runAsUser: 0`; images with `:latest` or no tag | Pods and every workload that creates them |
 | Secrets management | Credentials written as plain environment variable values (only the variable's name is printed) | Pods and every workload that creates them |
