@@ -149,9 +149,23 @@ async function registerInMarketplace({ slug, description, source }) {
   if (mp.plugins.some(p => p.name === slug)) {
     return { alreadyRegistered: true };
   }
-  mp.plugins.push({ name: slug, source, description });
-  await fs.writeFile(MARKETPLACE_FILE, JSON.stringify(mp, null, 2) + '\n');
+  await fs.writeFile(MARKETPLACE_FILE, appendPluginEntry(raw, { name: slug, source, description }));
   return { alreadyRegistered: false };
+}
+
+// Adds the entry as text. Serialising the whole file again would also rewrite
+// every escape and line break in the entries that are already there.
+function appendPluginEntry(raw, entry) {
+  const expected = JSON.parse(raw);
+  expected.plugins.push(entry);
+  const block = JSON.stringify(entry, null, 2).replace(/^/gm, '    ');
+  const updated = raw.replace(/\}(\s*\]\s*\}\s*)$/, (_, end) => `},\n${block}${end}`);
+  let actual = null;
+  try { actual = JSON.parse(updated); } catch {}
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error('marketplace.json does not end with the plugins array, so the entry was not added. Add it by hand, or rerun with --no-register');
+  }
+  return updated;
 }
 
 function suggestClosest(label, frameworks) {

@@ -21,6 +21,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **`gap-assessment` counted old runs again.** A control that was fixed stayed failing for as long as the earlier run was in the cache. Each resource now uses its latest run (#328).
 - **`gap-assessment` severity and counts.** A failing control took its severity from any evaluation, including inconclusive ones, and one resource failing two checks was counted twice. The OSCAL output now has valid UUIDs and `reviewed-controls`, and validates against NIST's OSCAL 1.2.0 assessment-results schema.
 - **Connector summaries counted passing checks as failing severities.** The one-line summary of six connectors now breaks down failing evaluations only (#327).
+- **`tools/scaffold-framework.js` rewrote all of `marketplace.json`.** Adding a plugin turned the escapes in every other entry into literal characters. It now only adds the new entry's lines (#323).
 - **`github-inspector` reported secret scanning as unknown** for `--scope=@me` and organisation scopes, because GitHub's list endpoints leave the setting out. It now reads each repository (#326).
 
 ## [0.2.0] — 2026-11-27
