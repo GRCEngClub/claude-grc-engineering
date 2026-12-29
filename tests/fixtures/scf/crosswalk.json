@@ -1,0 +1,21 @@
+{
+  "version": "test.1",
+  "controls": {
+    "CHG-02": { "title": "Synthetic change control", "family": "Change" },
+    "MON-01": { "title": "Synthetic monitoring | with a pipe", "family": "Monitoring" },
+    "CRY-05": { "title": "Synthetic encryption", "family": "Cryptography" },
+    "IAC-01": { "title": "Synthetic control no framework maps to", "family": "Identity" }
+  },
+  "frameworks": {
+    "general-aicpa-tsc-2017": {
+      "display_name": "Synthetic SOC 2",
+      "total": 10,
+      "mappings": { "CHG-02": ["CC8.1"], "MON-01": ["CC7.1", "CC7.2"], "CRY-05": ["CC6.1", "CC7.2"] }
+    },
+    "general-nist-800-53-r5-2": {
+      "display_name": "Synthetic 800-53",
+      "total": 4,
+      "mappings": { "CHG-02": ["CM-3"], "CRY-05": ["SC-28"] }
+    }
+  }
+}

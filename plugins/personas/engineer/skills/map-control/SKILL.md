@@ -5,7 +5,7 @@ description: Map infrastructure code to compliance framework controls
 
 # Map Control
 
-Maps infrastructure-as-code (IaC) files to specific compliance framework controls.
+Lists the lines in one infrastructure-as-code (IaC) file that are evidence for framework controls. It matches text patterns, so a match means "look here", not "compliant". To look for problems, use `/engineer:scan-iac`.
 
 ## Arguments
 
@@ -23,7 +23,7 @@ The script ships control configs for three frameworks:
 Any other name exits with `Unsupported framework`. For other frameworks:
 
 - `/engineer:gap-assessment` resolves PCI DSS, HIPAA, GDPR, CMMC, CSA CCM, NYDFS, DORA, GovRAMP, Essential Eight, GLBA, and the rest of the SCF crosswalk.
-- `/engineer:scan-iac` checks a whole directory of IaC against SOC 2, PCI-DSS, and NIST in one run.
+- `/engineer:scan-iac` checks a whole directory of Terraform and Kubernetes files against SOC 2, PCI DSS, NIST 800-53, ISO 27001 and GDPR in one run.
 
 ## Instructions
 
@@ -35,9 +35,9 @@ Any other name exits with `Unsupported framework`. For other frameworks:
 
 2. The script analyzes the IaC file and generates a compliance mapping report.
 
-3. Review the generated markdown report showing which controls are satisfied.
+3. Go through the matched lines with the user and judge whether each one meets its control. Do not report a control as satisfied because the file matched.
 
-4. Use the report for audit documentation and compliance tracking.
+4. Use the reviewed report for audit documentation.
 
 ## Examples
 

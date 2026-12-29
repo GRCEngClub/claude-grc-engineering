@@ -1091,15 +1091,56 @@ function parseShellLines(source) {
 
     activeLines.push({ lineNumber, line });
 
-    // Keep a quoted heredoc delimiter (<<'EOF', <<-'EOF') so the body is skipped; strip other single-quoted text.
-    const withoutSingleQuotes = line.replace(/(?<!<<-?\s*)'[^']*'/g, '').replace(/#.*$/, '');
-    const hdMatch = withoutSingleQuotes.match(/<<(-?)\s*(?:['"]([A-Za-z_][A-Za-z0-9_]*)['"]|([A-Za-z_][A-Za-z0-9_]*))/);
-    if (hdMatch) {
-      heredocStripTabs = hdMatch[1] === '-';
-      heredocDelim = hdMatch[2] || hdMatch[3];
+    const opener = findHeredocOpener(line);
+    if (opener) {
+      heredocStripTabs = opener.stripTabs;
+      heredocDelim = opener.delimiter;
     }
   }
   return activeLines;
+}
+
+// Finds a heredoc opener (<<EOF, <<'EOF', <<-"EOF") that the shell would act on.
+// One inside quotes or a comment is only text, but "$(cat <<EOF" is real: a
+// command substitution starts fresh, even inside double quotes.
+function findHeredocOpener(line) {
+  const contexts = ['code'];
+  let i = 0;
+  while (i < line.length) {
+    const inString = contexts.at(-1) === 'string';
+    const rest = line.slice(i);
+    if (rest[0] === '\\') {
+      i += 2;
+    } else if (rest.startsWith('$((') || (!inString && rest.startsWith('(('))) {
+      const end = line.indexOf('))', i);
+      i = end === -1 ? line.length : end + 2;
+    } else if (rest.startsWith('$(')) {
+      contexts.push('code');
+      i += 2;
+    } else if (rest[0] === '"') {
+      if (inString) contexts.pop();
+      else contexts.push('string');
+      i += 1;
+    } else if (inString) {
+      i += 1;
+    } else if (rest[0] === "'") {
+      const end = line.indexOf("'", i + 1);
+      i = end === -1 ? line.length : end + 1;
+    } else if (rest[0] === '#' && (i === 0 || /[\s;&|()]/.test(line[i - 1]))) {
+      return null;
+    } else if (rest.startsWith('<<<')) {
+      i += 3;
+    } else if (rest.startsWith('<<')) {
+      const match = rest.match(/^<<(-?)\s*(?:(['"])([A-Za-z_][A-Za-z0-9_]*)\2|\\?([A-Za-z_][A-Za-z0-9_]*))/);
+      if (match) return { stripTabs: match[1] === '-', delimiter: match[3] || match[4] };
+      i += 2;
+    } else {
+      if (rest[0] === '(') contexts.push('code');
+      if (rest[0] === ')' && contexts.length > 1) contexts.pop();
+      i += 1;
+    }
+  }
+  return null;
 }
 
 function splitShellCommands(line) {
@@ -2344,6 +2385,44 @@ describe('Plugin rule detector self-tests', () => {
     } finally {
       tree.cleanup();
     }
+  });
+
+  test('Rule 1: only a real heredoc hides the lines after it', () => {
+    const printed = [
+      `echo "cat <<'EOF'"`,
+      `echo 'cat <<EOF'`,
+      'echo "a \\" cat <<EOF"',
+      'true # cat <<EOF',
+      'grep -q x <<<EOF',
+      'grep -q x <<< "EOF"',
+      'echo $((1 << EOF))',
+      'if (( flags << EOF )); then true; fi',
+    ];
+    const real = [
+      'cat <<EOF',
+      `cat <<'EOF'`,
+      'cat <<"EOF"',
+      'cat <<\\EOF',
+      'cat <<-EOF',
+      `body="$(cat <<'EOF'`,
+      `echo "it's" && cat <<EOF`,
+      'if ((1 << 2)); then cat <<EOF',
+      'x=${#list} cat <<EOF',
+    ];
+    const violationsAfter = opener => {
+      const tree = makeTempPluginTree();
+      try {
+        fs.writeFileSync(
+          path.join(tree.pluginRoot, 'scripts', 'demo.sh'),
+          `#!/usr/bin/env bash\n${opener}\nsource /etc/example\nEOF\n`
+        );
+        return checkPluginImports(tree.pluginRoot).violations.length;
+      } finally {
+        tree.cleanup();
+      }
+    };
+    for (const line of printed) assert.equal(violationsAfter(line), 1, `${line} hides the next line`);
+    for (const line of real) assert.equal(violationsAfter(line), 0, `${line} is a heredoc`);
   });
 
   test('Rule 2: heading hierarchy with fenced code blocks and CI exception', () => {

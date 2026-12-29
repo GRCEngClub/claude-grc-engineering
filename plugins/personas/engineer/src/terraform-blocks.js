@@ -39,6 +39,20 @@ export function blockAttributeValues(content, resource, blockPath, attribute) {
     .map(a => code.slice(a.valueStart, a.valueEnd).trim()));
 }
 
+// The attributes of each matching nested block, kept per block so that values
+// from two sibling blocks (two `ingress` rules, say) are never combined.
+export function nestedBlocks(content, resource, blockName) {
+  const code = classify(content).withoutComments;
+  const blocks = statements(code, resource.bodyStart, resource.bodyEnd)?.blocks ?? [];
+  return blocks.filter(b => b.name === blockName).map(block => {
+    const inner = statements(code, block.bodyStart, block.bodyEnd);
+    // `dynamic "ingress"` keeps its arguments in a `content` block.
+    const body = inner?.blocks.find(b => b.name === 'content');
+    const attributes = (body ? statements(code, body.bodyStart, body.bodyEnd) : inner)?.attributes ?? [];
+    return Object.fromEntries(attributes.map(a => [a.name, code.slice(a.valueStart, a.valueEnd).trim()]));
+  });
+}
+
 export function hasBlock(content, resource, blockName) {
   const parsed = statements(classify(content).withoutComments, resource.bodyStart, resource.bodyEnd);
   return parsed !== null && parsed.blocks.some(b => b.name === blockName);
@@ -94,6 +108,24 @@ export function setTopLevelAttribute(content, resourceType, resourceName, attrib
 export function appendResource(content, block) {
   const separator = content.endsWith('\n\n') || content === '' ? '' : content.endsWith('\n') ? '\n' : '\n\n';
   return `${content}${separator}${block}\n`;
+}
+
+// Comments become spaces, so line numbers and columns stay the same.
+export function withoutTerraformComments(content) {
+  return classify(content).withoutComments;
+}
+
+// The braces inside strings become spaces, so the ones left are the structure of
+// the text. Works on HCL and on the JSON in a heredoc; positions stay the same.
+export function withoutQuotedBraces(text) {
+  let result = '';
+  for (let i = 0; i < text.length;) {
+    const end = text[i] === '"' ? endOfString(text, i + 1) : i + 1;
+    const piece = text.slice(i, end);
+    result += text[i] === '"' ? piece.replace(/[{}]/g, ' ') : piece;
+    i = end;
+  }
+  return result;
 }
 
 let classified = { content: null, result: null };

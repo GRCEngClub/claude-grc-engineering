@@ -36,7 +36,7 @@ The video shows no plugin counts or version numbers, so adding a plugin or cutti
 
 | On screen | Source |
 |---|---|
-| Terraform scan: four findings, control IDs, 47%, then 80% after `--fix`, and the three appended blocks | `scan-iac.js` on lines 1 to 15 of `SRC` in `index.html`, saved as `terraform/main.tf` |
+| Terraform scan: four findings, control IDs, 0% (0 of 8 controls), then 63% (5 of 8) after `--fix`, and the three appended blocks | `scan-iac.js` on lines 1 to 15 of `SRC` in `index.html`, saved as `terraform/main.tf` |
 | Gap assessment: sources, document count, SCF version, the three Tier 1 findings and their SOC 2 and NIST control IDs | `gap-assessment.js SOC2,NIST-800-53-r5` on the `aws-inspector`, `github-inspector` and `okta-inspector` fixtures in `tests/fixtures/findings/`, with `acme` renamed to `skyline` |
 | Evidence file: the start of `findings.normalized.json`, and the remediation `ref` and `automation` value listed for each finding | The file the same run writes into its report bundle |
 | `compliance.yml` | The GitHub Actions workflow in `plugins/personas/engineer/skills/scan-iac/SKILL.md`, comments removed |
