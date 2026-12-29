@@ -58,14 +58,14 @@ A person rehired into the company has several worker records for one user. The o
 
 Findings identify people and devices by Rippling's opaque IDs. Names, emails, phone numbers, addresses, pay and termination reasons are never written, even when the API returns them. Apps are named by their catalog handle (`slack`, `github`), not by the display name, which is free text a customer can put anything in. Device serial numbers are kept in `raw_attributes` so a device can be found.
 
-When the connector could not check something (a hidden field, a list that was cut off, terminated workers beyond `--max-app-lookups`), it writes an `inconclusive` finding saying so. A clean run with inconclusive findings is not a clean result.
+When the connector could not check something (a hidden field, a list that was cut off, terminated workers beyond `--max-app-lookups` or without a linked user, an empty worker list, terminated workers for whom Rippling lists no app account at all, a request that failed), it writes an `inconclusive` finding saying so. A clean run with inconclusive findings is not a clean result.
 
 ## Exit codes
 
 - `0`: completed
 - `2`: bad arguments, token variable unset, or token rejected (HTTP 401)
 - `3`: rate limited after retries
-- `4`: one or more services failed; the rest were written
+- `4`: one or more services failed and are reported `inconclusive`
 - `5`: not configured
 
 A service the token cannot read (HTTP 403) is not an error. It produces one `inconclusive` finding naming the scopes it needs, and the run exits `0`.

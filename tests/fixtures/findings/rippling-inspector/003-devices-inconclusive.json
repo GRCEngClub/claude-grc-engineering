@@ -15,7 +15,7 @@
       "control_id": "END-01",
       "status": "inconclusive",
       "severity": "low",
-      "message": "Could not read this data: HTTP 403 on /devices/. Insufficient oauth scopes to access devices The token needs devices.read and workers.read."
+      "message": "Could not read this data: HTTP 403 on /devices/. Insufficient scopes. The token needs devices.read and workers.read."
     }
   ]
 }

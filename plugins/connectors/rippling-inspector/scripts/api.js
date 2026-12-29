@@ -62,6 +62,12 @@ export function errorDetail(body) {
   return text.replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
+// Rippling's error text can name a person, so it is never repeated; only its kind is.
+function errorKind(detail) {
+  if (/entitlement/i.test(detail)) return ' Insufficient entitlements: the company does not have this API.';
+  return /scope/i.test(detail) ? ' Insufficient scopes.' : '';
+}
+
 // Returns how long to wait before retrying, or null when the server asks for
 // a longer wait than this run should sit through. Retrying sooner than
 // Retry-After only burns the retries.
@@ -122,7 +128,7 @@ export function createClient({ token, baseUrl = DEFAULT_BASE_URL, fetchImpl = fe
       }
       const detail = errorDetail(body);
       const requestId = res.headers.get('x-rippling-request-id');
-      const suffix = `${detail ? ` ${detail}` : ''}${requestId ? ` (request ${requestId})` : ''}`;
+      const suffix = `${errorKind(detail)}${requestId ? ` (request ${requestId})` : ''}`;
       if (res.status === 401) {
         throw new ApiError('AUTH', 'Rippling rejected the token (HTTP 401). It may be wrong, revoked, unused for more than 30 days, or its owner may have been offboarded.', 401);
       }
