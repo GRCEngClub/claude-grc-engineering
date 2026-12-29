@@ -7,6 +7,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 ### Added
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
+- **`npm run test:unit` plugin-rule checks.** `tests/plugin-rules.test.mjs` walks `plugins/` in CI and checks self-contained imports, `${CLAUDE_PLUGIN_ROOT}` script paths, `--help` exit codes and side effects, `SKILL.md` frontmatter and escaped dollar-digits, version sync with `marketplace.json`, absence of `commands/` folders, and plugin output paths (#313).
 - **Scope and evidence skills for six framework plugins** (#314): `/us-hipaa-security:scope`, `/ch-fadp:scope`, and `evidence-checklist` for `ch-fadp`, `ismap`, `pbmm` and `us-export`. `us-hipaa-security`, `ismap`, `pbmm` and `us-export` gain a README.
 
 ### Changed
@@ -17,6 +18,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 ### Fixed
 
+- **`--help` across plugin scripts.** `engineer`, connector, framework, reporting and workflow CLI scripts now handle `--help` and `-h` by printing usage to standard output and exiting 0 without writing files, checking credentials or using the network (#319).
 - **`us-export` listed Syria as a comprehensively embargoed country.** BIS moved it out of Country Group E:1 on December 8, 2026. The remaining license requirements are described in its place (#325).
 - **`us-export` stated export rules that do not exist or are out of date**, here and in the `engineer` ITAR and EAR mappings. Corrected against the current regulations:
   - the EAR requires five years of records too (15 CFR 762.6), and has its own encryption carve-out (15 CFR 734.18);

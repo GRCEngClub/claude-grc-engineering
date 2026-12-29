@@ -14,6 +14,14 @@ LIMIT="${WIZ_LIMIT:-100}"
 
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)
+      cat <<'EOF'
+Usage: setup.sh --api-url=<url> [--auth-url=<url>] [--client-id-env=<ENV>] [--client-secret-env=<ENV>] [--project-id=<id>] [--limit=<n>] [-h|--help]
+
+Validates Wiz OAuth/GraphQL credentials and writes connector config under ~/.config/claude-grc/connectors/.
+Reads WIZ_API_URL, WIZ_AUTH_URL, WIZ_CLIENT_ID, WIZ_CLIENT_SECRET, WIZ_PROJECT_ID, and WIZ_LIMIT as defaults.
+EOF
+      exit 0 ;;
     --auth-url=*) AUTH_URL="${arg#*=}" ;;
     --api-url=*) API_URL="${arg#*=}" ;;
     --client-id=*) CLIENT_ID="${arg#*=}" ;;

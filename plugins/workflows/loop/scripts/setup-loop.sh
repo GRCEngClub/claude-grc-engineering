@@ -6,6 +6,29 @@
 
 set -euo pipefail
 
+usage() {
+  cat <<'EOF'
+Usage: setup-loop.sh <target> --prompt <text> [options]
+
+Initialize a GRC loop state file (.claude/grc-loop.local.md) for the Stop hook.
+
+Targets:
+  gap-burndown                  Iteratively remediate findings for a framework
+  evidence-sweep                Collect evidence manifests across controls
+
+Options:
+  --prompt <text>               Loop prompt fed on each iteration (required)
+  --max-iterations <n>          Maximum iterations (0 for unlimited, default: 0)
+  --completion-promise <text>   Completion promise tag text
+  -h, --help                    Show this help
+EOF
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+  exit 0
+fi
+
 TARGET="${1:-}"
 shift || true
 
@@ -30,6 +53,10 @@ require_value() {
 
 while [[ $# -gt 0 ]]; do
   case $1 in
+    -h|--help)
+      usage
+      exit 0
+      ;;
     --prompt)
       require_value "--prompt" "${2:-__MISSING__}"
       PROMPT="$2"

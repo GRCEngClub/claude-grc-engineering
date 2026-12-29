@@ -22,6 +22,10 @@ const EXIT = { OK: 0, USAGE: 2, AUTH: 2, RATE_LIMITED: 3, PARTIAL: 4, NOT_CONFIG
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   let config;
@@ -280,10 +284,26 @@ async function az(args) {
   }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan Microsoft Azure Entra ID, Storage, Key Vault, Monitor, and Defender posture and emit v1 findings.
+
+Options:
+  --subscription=<id>  Override configured Azure subscription ID
+  --tenant=<id>        Override configured Azure Entra tenant ID
+  --services=<csv>     Subset of entra,storage,keyvault,monitor,defender (default: all)
+  --output=<fmt>       summary (default) | json | silent
+  --quiet              Suppress stderr progress logs
+  -h, --help           Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const args = { services: [], output: 'summary', quiet: false };
+  const args = { services: [], output: 'summary', quiet: false, help: false };
   for (const a of argv) {
-    if (a === '--quiet') args.quiet = true;
+    if (a === '--help' || a === '-h') return { ...args, help: true };
+    else if (a === '--quiet') args.quiet = true;
     else if (a.startsWith('--services=')) args.services = csv(a);
     else if (a.startsWith('--subscription=')) args.subscription = a.slice('--subscription='.length);
     else if (a.startsWith('--tenant=')) args.tenant = a.slice('--tenant='.length);
