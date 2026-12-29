@@ -28,7 +28,9 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 | SCF | Check | Severity |
 |---|---|---|
 | IAC-01.1 | MFA posture requires Graph/authentication-method verification | inconclusive if CLI cannot determine |
-| IAC-04 | Conditional Access policies enabled | high if absent |
+| IAC-04 | An enabled Conditional Access policy requires MFA for all users and all apps | high if no policy is enabled |
+
+Enabled policies that ask for MFA only for some users, apps, locations or risk levels make IAC-04 `inconclusive`: together they may cover every sign-in, which the connector cannot tell.
 
 **Storage accounts**:
 
@@ -45,12 +47,16 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 | BCD-11 | Soft delete and purge protection | high/medium if disabled |
 | IAC-07.2 | Azure RBAC authorization preferred over access policies | medium |
 
+Each vault is read with `az keyvault show`; a vault that cannot be read is `inconclusive` for both controls.
+
 **Monitor + Defender for Cloud**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | Subscription Activity Log diagnostic export configured | high |
-| MON-01.2 | Defender for Cloud Standard plan enabled | high |
+| MON-02 | A subscription diagnostic setting exports the Administrative activity log | high |
+| MON-01.2 | Defender for Cloud plans are Standard | high if none is |
+
+MON-01.2 passes when every plan is Standard and is `inconclusive`, naming the Free ones, when only some are. Deprecated plans and the free Foundational CSPM and Discovery plans do not count.
 
 ## Output
 

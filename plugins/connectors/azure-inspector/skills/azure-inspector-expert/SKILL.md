@@ -14,7 +14,7 @@ Use this skill when interpreting `azure-inspector` findings or explaining Azure 
 | SCF | Check | Typical outcome |
 |---|---|---|
 | IAC-01.1 | MFA posture needs Graph/authentication-method verification | inconclusive when Azure CLI cannot prove coverage |
-| IAC-04 | Enabled Conditional Access policies exist | high fail if none found |
+| IAC-04 | An enabled Conditional Access policy requires MFA for all users and all apps | high fail if no policy is enabled; inconclusive when the enabled ones are narrower |
 
 **Storage accounts**
 
@@ -35,8 +35,8 @@ Use this skill when interpreting `azure-inspector` findings or explaining Azure 
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | Subscription Activity Log diagnostic export configured | high |
-| MON-01.2 | Defender for Cloud Standard plan enabled | high |
+| MON-02 | A subscription diagnostic setting exports the Administrative activity log | high |
+| MON-01.2 | Defender for Cloud plans are Standard | high fail if none is; inconclusive when only some are |
 
 ## Interpretation Rules
 
