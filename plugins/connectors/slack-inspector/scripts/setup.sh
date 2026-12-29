@@ -21,7 +21,7 @@ if [[ -z "$TOKEN" ]]; then
 [slack-inspector:setup] Missing Slack OAuth token.
 
 Pass --token=xoxb-... or set SLACK_TOKEN. Recommended scopes include:
-  team:read users:read admin.users.info:read admin.apps:read admin.conversations:read discovery:read
+  team:read users:read admin.apps:read admin.conversations:read discovery:read
 EOF
   exit 2
 fi

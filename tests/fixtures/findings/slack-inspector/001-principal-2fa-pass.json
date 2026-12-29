@@ -14,10 +14,10 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "GOV-03",
+      "control_id": "IAC-02",
       "status": "pass",
       "severity": "info",
-      "message": "Slack workspace metadata is readable for this connector run."
+      "message": "The inspected principal has 2FA enabled."
     }
   ]
 }
