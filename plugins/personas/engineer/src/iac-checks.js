@@ -183,6 +183,14 @@ function enclosingObject(text, outline, position) {
   return start === -1 || end === -1 ? null : text.slice(start, end + 1);
 }
 
+const ACTION = /\bAction"?\s*[:=]\s*(\[[^\]]*\]|"(?:[^"$]|\$\{[^}]*\}|\$)*"|[^\n,}]*)/g;
+
+// True when an expression decides at least one action, so it could be "*". Fixed
+// text around an expression, as in "${var.service}:Get*", rules that out.
+const hasUnknownAction = text => [...text.matchAll(ACTION)].some(([, value]) => value
+  .replace(/"((?:[^"$]|\$\{[^}"]*\}|\$)*)"/g, (whole, inner) => (inner.replace(/\$\{[^}]*\}/g, '') ? '' : whole))
+  .replace(/[\s,[\]]/g, '') !== '');
+
 export function iamPolicyIssues(body) {
   // A policy taken from a data source, a file or a variable is not in this text.
   const effects = [...body.matchAll(/\bEffect"?\s*[:=]\s*(?:"(\w+)")?/g)];
@@ -199,9 +207,9 @@ export function iamPolicyIssues(body) {
       autoFixable: false,
     }];
   }
-  // An effect or a list of actions set by an expression could still allow everything.
+  // An effect or an action set by an expression could still allow everything.
   const unresolved = statement => statement.text === null || (!statement.allows && isWildcard(statement))
-    || /\bAction"?\s*[:=]\s*(?!["[\s])/.test(statement.text);
+    || hasUnknownAction(statement.text);
   return statements.some(unresolved) ? null : [];
 }
 
