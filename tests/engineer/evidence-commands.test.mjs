@@ -154,6 +154,7 @@ test('no command has one of these known mistakes', () => {
     // Open to the internet is 0.0.0.0/0 and ::/0. A port can also be open as part of a range.
     [/^(?!.*\becho\b)(?=.*0\.0\.0\.0\/0)(?!.*::\/0)/m, 'misses rules that are open to every IPv6 address'],
     [/Name=ip-permission\.(from|to)-port/, 'misses port ranges, and matches the port and the address in different rules'],
+    [/\|\| \(FromPort<=/, 'finds UDP rules too, so name the protocol next to the port'],
     [/\bfirewall-rules list\b[^|\n]*--filter=[^|\n]*(sourceRanges|allowed|ports)/, 'filter with jq, because gcloud leaves this to an API with other rules'],
   ].filter(([pattern]) => pattern.test(text)).map(([, problem]) => `${where}: ${problem}`)));
 });
@@ -220,6 +221,47 @@ test('the pod checks read the container, the pod and the init containers', async
   assert.deepEqual(await run('pod_security', /can run as root/), ['overrides/a', 'init/setup', 'unset/a']);
   assert.deepEqual(await run('pod_security', /privileged/), ['init/setup']);
   assert.deepEqual(await run('secrets', /hold a plain value/), ['unset/a']);
+});
+
+test('the API server check finds the encryption option however it is passed', async t => {
+  const sandbox = createSandbox(t);
+  const server = (name, container) => ({ metadata: { name }, spec: { containers: [{ name, ...container }] } });
+  sandbox.stubCommand('kubectl', [{ args: ['get', 'pods'], json: { items: [
+    server('one-word', { command: ['kube-apiserver', '--encryption-provider-config=/a.yaml', '--v=2'] }),
+    server('two-words', { command: ['kube-apiserver', '--encryption-provider-config', '/b.yaml'] }),
+    server('args', { command: ['kube-apiserver'], args: ['--v=2', '--encryption-provider-config=/c.yaml'] }),
+    server('shell', { command: ['/bin/sh', '-c', 'exec kube-apiserver --encryption-provider-config=/d.yaml --v=2'] }),
+    server('off', { command: ['kube-apiserver', '--encryption-provider-config-automatic-reload=true'] }),
+  ] } }]);
+  const { cmd } = commands.find(c => c.where === 'topic secrets kubernetes' && /encrypts secrets at rest/.test(c.description));
+  const { stdout } = await sandbox.run(sandbox.write('check.sh', cmd));
+  assert.deepEqual(stdout.match(/\/\w\.yaml$/gm), ['/a.yaml', '/b.yaml', '/c.yaml', '/d.yaml']);
+  assert.equal(stdout.trim().split('\n').length, 4);
+});
+
+// KMS answers UnsupportedOperationException for the others, which says nothing about their setup.
+test('key rotation is checked only for keys that KMS can rotate', async t => {
+  const keys = { symmetric: ['SYMMETRIC_DEFAULT', 'AWS_KMS'], signing: ['RSA_4096', 'AWS_KMS'], hmac: ['HMAC_256', 'AWS_KMS'], imported: ['SYMMETRIC_DEFAULT', 'EXTERNAL'] };
+  const refused = { code: 254, stderr: 'An error occurred (UnsupportedOperationException) when calling the GetKeyRotationStatus operation:\n' };
+  for (const { id, title, commands: list, evidence_script } of tests.filter(({ id, provider }) => provider === 'aws' && ['SC-12', 'topic kms_keys'].includes(id))) {
+    const sandbox = createSandbox(t);
+    sandbox.stubCommand('aws', [
+      { args: ['sts', 'get-caller-identity'], stdout: '111122223333\tauditor\n' }, { args: ['configure', 'get', 'region'], stdout: 'eu-central-1\n' },
+      { args: ['kms', 'list-keys'], stdout: `${Object.keys(keys).join('\n')}\n` },
+      ...Object.entries(keys).flatMap(([key, [spec, origin]]) => [
+        { args: ['describe-key', '--key-id', key, '--query', 'KeyMetadata.[KeySpec,Origin,KeyId]'], stdout: `${spec}\t${origin}\t${key}\n` },
+        { args: ['describe-key', '--key-id', key, '--query', 'KeyMetadata.[KeyState,KeyManager,KeySpec,Origin]'], stdout: `Enabled\tCUSTOMER\t${spec}\t${origin}\n` },
+        { args: ['describe-key', '--key-id', key], stdout: '{}\n' },
+        { args: ['get-key-rotation-status', '--key-id', key], ...(key === 'symmetric' ? { stdout: '{"KeyRotationEnabled": true}\n' } : refused) },
+      ]),
+    ]);
+    const { script } = await buildEvidenceScript({ title: id, provider: 'aws', controls: [{ id, title, commands: list, evidence_script }] });
+    const { code, stdout } = await sandbox.run(sandbox.write('collect.sh', script));
+    assert.equal(code, 0, stdout);
+    assert.doesNotMatch(stdout, /NOT CONFIGURED/);
+    assert.match(stdout, /automatic rotation of each key that supports it\n.*\n-- KEY_ID: symmetric\n\{"KeyRotationEnabled": true\}\n\n/);
+    if (evidence_script) assert.equal(stdout.match(/KMS cannot rotate this kind of key automatically/g).length, 3);
+  }
 });
 
 // Every control with commands is in one of these scripts, so they cover all the commands.

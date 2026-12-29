@@ -70,7 +70,7 @@ topics:
         pass_criteria: "None"
       - cmd: kubectl get pods -A -o json | jq -c '.items[] | .metadata as $pod | (.spec.containers + (.spec.initContainers // []))[] | ([.env[]?.valueFrom.secretKeyRef.name, .envFrom[]?.secretRef.name] | map(select(. != null)) | unique) as $names | select($names != []) | {namespace:$pod.namespace,pod:$pod.name,container:.name,secrets:$names}'
         description: "List the containers that get a secret as an environment variable"
-      - cmd: kubectl get pods -n kube-system -l component=kube-apiserver -o json | jq -r '.items[].spec.containers[].command[]? | select(startswith("--encryption-provider-config="))'
+      - cmd: kubectl get pods -n kube-system -l component=kube-apiserver -o json | jq -r '.items[].spec.containers[] | [.command[]?, .args[]?] | join(" ") | scan("--encryption-provider-config[= ]+[^ ]+")'
         description: "Check whether the API server encrypts secrets at rest"
         pass_criteria: "The option is set. A managed cluster does not show its API server, so check encryption in the cloud provider"
 

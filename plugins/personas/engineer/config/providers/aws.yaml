@@ -64,9 +64,9 @@ topics:
         for_each: kms_key
         description: "Describe each KMS key"
       - cmd: aws kms get-key-rotation-status --key-id "$KEY_ID"
-        for_each: kms_key
-        description: "Check automatic rotation of each key"
-        pass_criteria: "KeyRotationEnabled is true for symmetric customer managed keys"
+        for_each: rotating_kms_key
+        description: "Check automatic rotation of each key that supports it"
+        pass_criteria: "KeyRotationEnabled is true. KMS cannot rotate asymmetric, HMAC and imported keys or keys in a custom key store automatically"
 
   iam_least_privilege:
     name: IAM least privilege and external access

@@ -251,6 +251,15 @@ aws:
     variables: [API_ID]
     example: [a1b2c3d4e5]
     list: aws apigateway get-rest-apis --query 'items[].[id]' --output text
+  rotating_kms_key:
+    label: KMS keys that support automatic rotation
+    variables: [KEY_ID]
+    example: [11111111-2222-3333-4444-555555555555]
+    list: |-
+      aws kms list-keys --query 'Keys[].[KeyId]' --output text |
+        while read -r key; do
+          aws kms describe-key --key-id "$key" --query 'KeyMetadata.[KeySpec,Origin,KeyId]' --output text
+        done | awk '$1 == "SYMMETRIC_DEFAULT" && $2 == "AWS_KMS" {print $3}'
   stack:
     label: CloudFormation stacks
     variables: [STACK_NAME]

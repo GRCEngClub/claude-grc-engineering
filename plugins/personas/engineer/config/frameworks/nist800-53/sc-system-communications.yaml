@@ -444,14 +444,14 @@ controls:
           - cmd: "aws kms list-keys"
             description: "List KMS keys"
             pass_criteria: "KMS keys exist for cryptographic operations"
-          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.{KeyState:KeyState,Origin:Origin,KeyManager:KeyManager}'
+          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.{KeyState:KeyState,KeySpec:KeySpec,Origin:Origin,KeyManager:KeyManager}'
             for_each: kms_key
             description: "Check KMS key configuration"
             pass_criteria: "Keys are enabled and properly managed"
           - cmd: aws kms get-key-rotation-status --key-id "$KEY_ID"
-            for_each: kms_key
-            description: "Check key rotation status"
-            pass_criteria: "Automatic key rotation enabled"
+            for_each: rotating_kms_key
+            description: "Check automatic rotation of each key that supports it"
+            pass_criteria: "KeyRotationEnabled is true. KMS cannot rotate asymmetric, HMAC and imported keys or keys in a custom key store automatically"
         evidence_script: |
           #!/bin/bash
           echo "=== SC-12 Cryptographic Key Management ==="
@@ -460,8 +460,15 @@ controls:
           echo "=== KMS Keys ==="
           aws kms list-keys --query 'Keys[*].[KeyId]' --output text | while read -r key; do
             echo "Key: $key"
-            aws kms describe-key --key-id "$key" --query 'KeyMetadata.{State:KeyState,Origin:Origin,Manager:KeyManager}'
-            aws kms get-key-rotation-status --key-id "$key" 2>/dev/null || echo "Rotation status not available, or not readable"
+            aws kms describe-key --key-id "$key" --query 'KeyMetadata.[KeyState,KeyManager,KeySpec,Origin]' --output text |
+              while read -r state manager spec origin; do
+                echo "State: $state, manager: $manager, spec: $spec, origin: $origin"
+                if [ "$spec $origin" = "SYMMETRIC_DEFAULT AWS_KMS" ]; then
+                  aws kms get-key-rotation-status --key-id "$key"
+                else
+                  echo "KMS cannot rotate this kind of key automatically"
+                fi
+              done
             echo "---"
           done
       azure:

@@ -43,6 +43,14 @@ test('the report names the account and Region it covers', async t => {
   assert.match(stdout, /Region: eu-central-1\./);
 });
 
+test('every version of the AWS CLI reads the Region that the report names', async t => {
+  const commands = [{ cmd: 'echo "$AWS_REGION $AWS_DEFAULT_REGION"', description: 'Show both variables' }];
+  for (const [env, region] of [[{ AWS_REGION: 'eu-west-1' }, 'eu-west-1'], [{ AWS_DEFAULT_REGION: 'eu-west-2' }, 'eu-west-2'], [{ AWS_REGION: 'eu-west-1', AWS_DEFAULT_REGION: 'eu-west-2' }, 'eu-west-1'], [{}, 'eu-central-1']]) {
+    const { stdout } = await collect(t, commands, [], { env });
+    assert.ok(stdout.includes(`Region: ${region}. `) && stdout.includes(`\n${region} ${region}\n`), stdout);
+  }
+});
+
 test('one refused resource makes the check incomplete, and the others still run', async t => {
   const { code, stdout } = await collect(t, [
     { cmd: 'aws s3api get-bucket-policy --bucket "$BUCKET"', for_each: 'bucket', description: 'Check policies' },
@@ -65,6 +73,15 @@ test('nothing to check is different from a list that failed', async t => {
   assert.equal(failed.code, 1);
   assert.match(failed.stdout, /INCOMPLETE: could not list all S3 buckets\nINCOMPLETE: aws s3api list-buckets failed/);
   assert.doesNotMatch(failed.stdout, /NONE FOUND/);
+});
+
+test('a call that AWS does not support is a failure, not a setting that is missing', async t => {
+  const { code, stdout } = await collect(t, [{ cmd: 'aws cloudtrail describe-trails', description: 'List trails' }], [
+    { args: ['describe-trails'], code: 254, stderr: 'An error occurred (UnsupportedOperationException) when calling the DescribeTrails operation: not supported\n' },
+  ]);
+  assert.equal(code, 1);
+  assert.match(stdout, /INCOMPLETE: aws cloudtrail describe-trails failed with exit status 254: .*UnsupportedOperationException/);
+  assert.doesNotMatch(stdout, /NOT CONFIGURED/);
 });
 
 test('a list is fetched once, however many commands use it', async t => {

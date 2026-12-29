@@ -391,16 +391,16 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?(IpProtocol==`"-1"` || (FromPort<=`22` && ToPort>=`22`)) && (IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`])]].{GroupId:GroupId,GroupName:GroupName}'
+          - cmd: aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?(IpProtocol==`"-1"` || (IpProtocol==`"tcp"` && FromPort<=`22` && ToPort>=`22`)) && (IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`])]].{GroupId:GroupId,GroupName:GroupName}'
             description: "Find security groups allowing SSH from anywhere"
             pass_criteria: "No security group allows 0.0.0.0/0 or ::/0 on port 22"
-          - cmd: aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?(IpProtocol==`"-1"` || (FromPort<=`3389` && ToPort>=`3389`)) && (IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`])]].{GroupId:GroupId,GroupName:GroupName}'
+          - cmd: aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?(IpProtocol==`"-1"` || (IpProtocol==`"tcp"` && FromPort<=`3389` && ToPort>=`3389`)) && (IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`])]].{GroupId:GroupId,GroupName:GroupName}'
             description: "Find security groups allowing RDP from anywhere"
           - cmd: "aws ssm describe-sessions --state Active"
             description: "List active SSM sessions"
       azure:
         commands:
-          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP" --query "[?direction=='Inbound' && access=='Allow'].{Name:name,Port:destinationPortRange,Ports:destinationPortRanges,Source:sourceAddressPrefix,Sources:sourceAddressPrefixes}"
+          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP" --query "[?direction=='Inbound' && access=='Allow'].{Name:name,Protocol:protocol,Port:destinationPortRange,Ports:destinationPortRanges,Source:sourceAddressPrefix,Sources:sourceAddressPrefixes}"
             for_each: network_security_group
             description: "List the inbound rules that allow traffic (look for ports 22 and 3389, also inside a range or *)"
           - cmd: "az network bastion list"

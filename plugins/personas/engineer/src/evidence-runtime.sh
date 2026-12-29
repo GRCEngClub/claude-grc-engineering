@@ -16,7 +16,7 @@ incomplete=0
 skipped=0
 
 # Answers that mean "this is not set up", not "the command failed".
-NOT_CONFIGURED='NoSuch(BucketPolicy|LifecycleConfiguration|PublicAccessBlockConfiguration|TagSet|Entity|RemediationConfigurationException)|(ReplicationConfiguration|ServerSideEncryptionConfiguration|ObjectLockConfiguration)NotFoundError|(ScanNotFound|RepositoryPolicyNotFound|ResourceNotFound|UnsupportedOperation)Exception|ManagementPolicyNotFound|Azure Disk Encryption is not enabled|Error from server \(NotFound\)|the server doesn.t have a resource type|of type .Guest Attribute. was not found|\(InvalidDocument\)'
+NOT_CONFIGURED='NoSuch(BucketPolicy|LifecycleConfiguration|PublicAccessBlockConfiguration|TagSet|Entity|RemediationConfigurationException)|(ReplicationConfiguration|ServerSideEncryptionConfiguration|ObjectLockConfiguration)NotFoundError|(ScanNotFound|RepositoryPolicyNotFound|ResourceNotFound)Exception|ManagementPolicyNotFound|Azure Disk Encryption is not enabled|Error from server \(NotFound\)|the server doesn.t have a resource type|of type .Guest Attribute. was not found|\(InvalidDocument\)'
 
 # A list that has more pages names the next one at the top level of its JSON.
 NEXT_PAGE='^ {2,4}"(NextToken|nextToken|NextMarker|NextPageToken|continuationToken)": "[^"]'
@@ -152,8 +152,10 @@ show_scope() {
   local account region project
   case $1 in
     aws)
-      account=$(command aws sts get-caller-identity --query '[Account,Arn]' --output text) || stop "Sign in to AWS first, for example with: aws configure sso"
       region=${AWS_REGION:-${AWS_DEFAULT_REGION:-$(command aws configure get region)}}
+      # Version 1 of the AWS CLI reads only AWS_DEFAULT_REGION, and version 2 prefers AWS_REGION.
+      [ -z "$region" ] || export AWS_REGION="$region" AWS_DEFAULT_REGION="$region"
+      account=$(command aws sts get-caller-identity --query '[Account,Arn]' --output text) || stop "Sign in to AWS first, for example with: aws configure sso"
       [ -n "$region" ] || stop "Set AWS_REGION to the Region you want evidence from"
       echo "AWS account and identity: $account"
       echo "Region: $region. Run the script again for each other Region you use."
