@@ -198,22 +198,26 @@ Scans existing infrastructure code for compliance violations:
 **Supported Formats**:
 
 - Terraform (`.tf` files)
-- CloudFormation (`.yaml`, `.json`)
-- Kubernetes (`.yaml` manifests)
-- Azure ARM templates (`.json`)
+- Kubernetes (`.yaml`, `.yml` and `.json` manifests)
+
+CloudFormation, Azure ARM and Pulumi files are listed as skipped, and never scored.
 
 **Compliance Checks**:
 
-- **Encryption at Rest**: S3, EBS, RDS encryption configuration
-- **Logging & Monitoring**: CloudTrail, VPC Flow Logs, retention periods
-- **Network Security**: Security groups, overly permissive rules
-- **Access Control**: IAM policies, least privilege violations
+- **Encryption at Rest**: S3, EBS and RDS encryption; Kubernetes volumes
+- **Logging & Monitoring**: CloudTrail region coverage and log file validation
+- **Network Security**: SSH, RDP or every port open to the internet, on AWS, Azure and Google Cloud
+- **Access Control**: wildcard IAM policies
 - **Data Protection**: S3 versioning, public access blocks
+- **Workload Hardening**: privileged containers, host namespaces, root users, unpinned images
+- **Secrets Management**: credentials written as plain environment variables
+
+The score covers only controls that a scanned resource applies to. The report lists what was not checked, and a scan that evaluated nothing has no score.
 
 **Output Formats**:
 
-- `detailed` - Full analysis with remediation code (default)
-- `summary` - Quick compliance score and top issues
+- `detailed` - Every finding with its control IDs and remediation (default)
+- `summary` - The score and what was not checked
 - `json` - Machine-readable for CI/CD
 - `sarif` - GitHub Security / GitLab integration
 
@@ -253,33 +257,12 @@ The full workflow is in `plugins/personas/engineer/skills/scan-iac/SKILL.md`.
 
 **Severity Levels**:
 
-- 🔴 CRITICAL: Immediate violation, blocks audit
-- 🟡 HIGH: Serious gap, fix before audit
-- 🟠 MEDIUM: Important improvement
-- 🔵 LOW: Best practice recommendation
+- CRITICAL: open to the internet, or full control of the host
+- HIGH: a missing safeguard or an exposed credential
+- MEDIUM: a weaker setting, or one the scanner could not resolve
+- LOW: a best-practice improvement
 
-**Example Scan Output**:
-
-```
-Scan Target: ./terraform
-Frameworks: SOC2, PCI-DSS, NIST 800-53
-Files Scanned: 23
-
-Compliance: 73% (42/57 controls)
-
-Violations:
-  🔴 HIGH (3):
-    - S3 bucket encryption missing (s3_buckets.tf:12)
-    - CloudTrail retention too short (cloudtrail.tf:8)
-    - Security group too permissive (security_groups.tf:24)
-
-  🟡 MEDIUM (5):
-    - Missing patch management configuration
-    - Root account MFA not verified
-    ...
-
-Auto-fix available for 8/15 violations
-```
+**Example output**: see [the skill](../plugins/personas/engineer/skills/scan-iac/SKILL.md#output).
 
 ### Implementation Workflow
 

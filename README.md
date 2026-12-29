@@ -60,7 +60,7 @@ Full walkthrough: [docs/QUICKSTART.md](docs/QUICKSTART.md). For Claude Desktop o
 | Goal | Command |
 |---|---|
 | Run a gap assessment against one or more frameworks | `/engineer:gap-assessment` |
-| Scan Terraform, CloudFormation, or Kubernetes for compliance issues | `/engineer:scan-iac` |
+| Scan Terraform or Kubernetes files for compliance issues | `/engineer:scan-iac` |
 | Run available control checks (results may be indeterminate) | `/engineer:test-control` |
 | Generate remediation code, scripts, or policy | `/engineer:generate-implementation`, `/engineer:generate-policy` |
 | Map one control across frameworks | `/engineer:map-controls-unified` |

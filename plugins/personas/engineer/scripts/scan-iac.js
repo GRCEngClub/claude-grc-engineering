@@ -10,13 +10,41 @@ import {
   blockAttributeValues,
   companionCoverage,
   hasBlock,
+  nestedBlocks,
   resourceAttribute,
   setTopLevelAttribute,
   terraformResources
 } from '../src/terraform-blocks.js';
+import {
+  IAM_POLICY_RESOURCES,
+  NETWORK_RESOURCES,
+  WORKLOAD_KINDS,
+  iamPolicyIssues,
+  plaintextSecretIssues,
+  workloadHardeningIssues
+} from '../src/iac-checks.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+
+// The framework families the rules below carry control IDs for. A label outside
+// these has no checks behind it and must never be scored.
+const FRAMEWORK_FAMILIES = [
+  ['SOC2', /^SOC[\s_-]?2\b/],
+  ['PCI-DSS', /^PCI\b/],
+  ['NIST', /^NIST(?:$|[\s_-]?(?:SP[\s_-]?)?800[\s_-]53)/],
+  ['ISO', /^ISO(?:$|[\s_/-]?(?:IEC[\s_-]?)?2700[12])/],
+  ['GDPR', /^GDPR\b/]
+];
+
+// S3 companion resources are read as part of the bucket they protect.
+const COMPANION_RESOURCES = [
+  'aws_s3_bucket_server_side_encryption_configuration',
+  'aws_s3_bucket_versioning',
+  'aws_s3_bucket_public_access_block'
+];
 
 class IaCScanner {
   constructor(directory, frameworks, options = {}) {
@@ -26,10 +54,12 @@ class IaCScanner {
     this.violations = [];
     this.pendingFixes = [];
     this.terraformByDir = new Map();
-    this.satisfied = [];
-    this.partial = [];
     this.recommendations = [];
     this.filesScanned = 0;
+    this.evaluatedRules = new Set();
+    this.resourcesChecked = 0;
+    this.unchecked = new Map();
+    this.skippedFiles = [];
 
     const crosswalkPath = path.join(__dirname, '../config/control-crosswalk.yaml');
     this.crosswalk = yaml.load(fs.readFileSync(crosswalkPath, 'utf8'));
@@ -62,7 +92,7 @@ class IaCScanner {
         checks: [
           {
             type: 'terraform',
-            resources: ['aws_cloudtrail', 'azurerm_monitor_activity_log_alert', 'google_logging_project_sink'],
+            resources: ['aws_cloudtrail'],
             validator: this.checkLogging.bind(this)
           }
         ]
@@ -74,7 +104,7 @@ class IaCScanner {
         checks: [
           {
             type: 'terraform',
-            resources: ['aws_security_group', 'azurerm_network_security_group', 'google_compute_firewall'],
+            resources: Object.keys(NETWORK_RESOURCES),
             validator: this.checkNetworkSecurity.bind(this)
           }
         ]
@@ -86,7 +116,7 @@ class IaCScanner {
         checks: [
           {
             type: 'terraform',
-            resources: ['aws_iam_user', 'aws_iam_role', 'aws_iam_policy'],
+            resources: IAM_POLICY_RESOURCES,
             validator: this.checkAccessControl.bind(this)
           }
         ]
@@ -100,6 +130,30 @@ class IaCScanner {
             type: 'terraform',
             resources: ['aws_s3_bucket'],
             validator: this.checkDataProtection.bind(this)
+          }
+        ]
+      },
+
+      workload_hardening: {
+        name: 'Workload Hardening',
+        frameworks: ['SOC2 CC6.8', 'PCI-DSS 2.2.1', 'NIST CM-6', 'NIST AC-6', 'ISO A.8.9'],
+        checks: [
+          {
+            type: 'kubernetes',
+            resources: WORKLOAD_KINDS,
+            validator: (kind, name, body, file, line, doc) => workloadHardeningIssues(doc)
+          }
+        ]
+      },
+
+      secrets_management: {
+        name: 'Secrets Management',
+        frameworks: ['SOC2 CC6.1', 'PCI-DSS 8.6.2', 'NIST IA-5', 'ISO A.5.17'],
+        checks: [
+          {
+            type: 'kubernetes',
+            resources: WORKLOAD_KINDS,
+            validator: (kind, name, body, file, line, doc) => plaintextSecretIssues(doc)
           }
         ]
       }
@@ -124,12 +178,20 @@ class IaCScanner {
 
   findIaCFiles(dir) {
     const files = [];
+    const excluded = (this.options.exclude ?? []).map(e => e.replace(/^\.\//, '').replace(/\/+$/, '')).filter(Boolean);
+    // An entry excludes a path relative to the scanned directory, or any
+    // file or folder of that name.
+    const isExcluded = fullPath => {
+      const relative = path.relative(dir, fullPath).split(path.sep).join('/');
+      return excluded.some(e => relative === e || relative.startsWith(`${e}/`) || relative.split('/').includes(e));
+    };
 
     const walk = (currentPath) => {
       const entries = fs.readdirSync(currentPath, { withFileTypes: true });
 
       for (const entry of entries) {
         const fullPath = path.join(currentPath, entry.name);
+        if (isExcluded(fullPath)) continue;
 
         if (entry.isDirectory()) {
           if (!['node_modules', '.git', '.terraform', 'dist', 'build'].includes(entry.name)) {
@@ -167,21 +229,48 @@ class IaCScanner {
   scanTerraform(filePath, content) {
     const moduleContent = [content, ...this.siblingTerraform(filePath)].join('\n');
     for (const resource of terraformResources(content)) {
-      for (const [controlId, rule] of Object.entries(this.rules)) {
-        for (const check of rule.checks) {
-          if (check.type === 'terraform' && check.resources.includes(resource.type)) {
-            const result = check.validator(resource.type, resource.name, resource.body, filePath, resource.line, moduleContent, {
-              attribute: attribute => resourceAttribute(content, resource, attribute),
-              hasBlock: blockName => hasBlock(content, resource, blockName)
-            });
+      const own = {
+        attribute: attribute => resourceAttribute(content, resource, attribute),
+        hasBlock: blockName => hasBlock(content, resource, blockName),
+        blocks: blockName => nestedBlocks(content, resource, blockName)
+      };
+      if (COMPANION_RESOURCES.includes(resource.type)) continue;
+      this.checkResource('terraform', resource.type, resource.name, filePath, resource.line,
+        validator => validator(resource.type, resource.name, resource.body, filePath, resource.line, moduleContent, own));
+    }
+  }
 
-            if (result) {
-              this.recordFinding(controlId, rule, result, filePath, resource.line, resource.type, resource.name);
-            }
-          }
-        }
+  // Runs every check registered for a resource and records what happened. A rule
+  // counts as evaluated only when a check really ran, so a resource nothing looks
+  // at can never raise the score.
+  checkResource(type, resourceType, resourceName, filePath, line, run) {
+    let matched = false;
+    let ran = false;
+    for (const [controlId, rule] of Object.entries(this.rules)) {
+      for (const check of rule.checks) {
+        if (check.type !== type || !check.resources.includes(resourceType)) continue;
+        matched = true;
+        const issues = run(check.validator);
+        if (issues === null) continue;
+        ran = true;
+        this.evaluatedRules.add(controlId);
+        this.recordFinding(controlId, rule, issues, filePath, line, resourceType, resourceName);
       }
     }
+    if (ran) this.resourcesChecked++;
+    else this.noteUnchecked(resourceType, filePath, matched ? 'its settings are defined somewhere this scanner cannot read' : 'no check covers this resource type');
+  }
+
+  noteUnchecked(resourceType, filePath, reason) {
+    const key = `${resourceType}|${reason}`;
+    const entry = this.unchecked.get(key) ?? { type: resourceType, reason, count: 0, files: new Set() };
+    entry.count++;
+    entry.files.add(filePath);
+    this.unchecked.set(key, entry);
+  }
+
+  skipFile(filePath, reason) {
+    this.skippedFiles.push({ file: filePath, reason });
   }
 
   siblingTerraform(filePath) {
@@ -193,53 +282,54 @@ class IaCScanner {
   }
 
   scanYaml(filePath, content) {
+    // CloudFormation's short tags (!Ref, !Sub) are not standard YAML, so the
+    // format is recognised from the text before parsing.
+    if (/^["']?AWSTemplateFormatVersion["']?\s*:/m.test(content) || /^\s+["']?Type["']?\s*:\s*["']?AWS::\w/m.test(content)) {
+      this.skipFile(filePath, 'CloudFormation templates are not supported');
+      return;
+    }
+    if (/^Pulumi(\..+)?\.ya?ml$/.test(path.basename(filePath))) {
+      this.skipFile(filePath, 'Pulumi stacks are not supported');
+      return;
+    }
+
     let docs;
     try {
       docs = yaml.loadAll(content);
     } catch (err) {
+      this.skipFile(filePath, `not valid YAML (${String(err.reason || err.message).split('\n')[0]})`);
       return;
     }
 
-    for (const doc of docs) {
-      if (!doc) continue;
-
-      if (doc.kind) {
-        this.scanKubernetesResource(doc, filePath);
-      } else if (doc.AWSTemplateFormatVersion) {
-        this.scanCloudFormation(doc, filePath);
-      }
-    }
+    const resources = docs.flatMap(kubernetesObjects);
+    if (resources.length === 0) this.skipFile(filePath, 'not recognised as infrastructure code');
+    for (const doc of resources) this.scanKubernetesResource(doc, filePath);
   }
 
   scanKubernetesResource(doc, filePath) {
-    const resourceType = doc.kind;
-    const resourceName = doc.metadata?.name || 'unnamed';
-    const resourceBody = yaml.dump(doc);
-    const lineNumber = 1;
-
-    for (const [controlId, rule] of Object.entries(this.rules)) {
-      for (const check of rule.checks) {
-        if (check.type === 'kubernetes' && check.resources.includes(resourceType)) {
-          const result = check.validator(resourceType, resourceName, resourceBody, filePath, lineNumber);
-
-          if (result) {
-            this.recordFinding(controlId, rule, result, filePath, lineNumber, resourceType, resourceName);
-          }
-        }
-      }
-    }
+    const name = doc.metadata?.name || doc.metadata?.generateName || 'unnamed';
+    const body = yaml.dump(doc);
+    this.checkResource('kubernetes', doc.kind, name, filePath, 1,
+      validator => validator(doc.kind, name, body, filePath, 1, doc));
   }
 
   scanJson(filePath, content) {
+    let doc;
     try {
-      const doc = JSON.parse(content);
+      doc = JSON.parse(content);
+    } catch {
+      this.skipFile(filePath, 'not valid JSON');
+      return;
+    }
 
-      if (doc.AWSTemplateFormatVersion) {
-        this.scanCloudFormation(doc, filePath);
-      } else if (doc.$schema && doc.$schema.includes('deploymentTemplate')) {
-        this.scanArmTemplate(doc, filePath);
-      }
-    } catch (err) {
+    if (doc?.AWSTemplateFormatVersion || Object.values(doc?.Resources ?? {}).some(r => /^AWS::/.test(r?.Type ?? ''))) {
+      this.skipFile(filePath, 'CloudFormation templates are not supported');
+    } else if (typeof doc?.$schema === 'string' && /deploymentTemplate/i.test(doc.$schema)) {
+      this.skipFile(filePath, 'Azure ARM templates are not supported');
+    } else {
+      const resources = kubernetesObjects(doc);
+      if (resources.length === 0) this.skipFile(filePath, 'not recognised as infrastructure code');
+      for (const resource of resources) this.scanKubernetesResource(resource, filePath);
     }
   }
 
@@ -269,7 +359,7 @@ class IaCScanner {
       if (issue) issues.push(issue);
     }
 
-    return issues.length > 0 ? issues : null;
+    return issues;
   }
 
   checkK8sEncryption(resourceType, resourceName, resourceBody, filePath, lineNumber) {
@@ -300,7 +390,7 @@ class IaCScanner {
       }
     }
 
-    return issues.length > 0 ? issues : null;
+    return issues;
   }
 
   checkLogging(resourceType, resourceName, resourceBody, filePath, lineNumber, fileContent = '', own = UNPARSED_RESOURCE) {
@@ -330,68 +420,15 @@ class IaCScanner {
       });
     }
 
-    return issues.length > 0 ? issues : null;
+    return issues;
   }
 
-  checkNetworkSecurity(resourceType, resourceName, resourceBody, filePath, lineNumber) {
-    const issues = [];
-
-    if (resourceType === 'aws_security_group') {
-      const ingressRegex = /ingress\s*{[^}]*cidr_blocks\s*=\s*\["0\.0\.0\.0\/0"\][^}]*}/g;
-      const ingressMatches = resourceBody.match(ingressRegex) || [];
-
-      for (const ingress of ingressMatches) {
-        if (ingress.includes('from_port   = 22') || ingress.includes('from_port = 22')) {
-          issues.push({
-            check: 'open-ssh',
-            severity: 'CRITICAL',
-            issue: 'Security group allows unrestricted SSH access (0.0.0.0/0:22)',
-            remediation: 'Restrict SSH to specific IP ranges or remove rule entirely',
-            autoFixable: false
-          });
-        }
-
-        if (ingress.includes('from_port   = 3389') || ingress.includes('from_port = 3389')) {
-          issues.push({
-            check: 'open-rdp',
-            severity: 'CRITICAL',
-            issue: 'Security group allows unrestricted RDP access (0.0.0.0/0:3389)',
-            remediation: 'Restrict RDP to specific IP ranges or remove rule entirely',
-            autoFixable: false
-          });
-        }
-
-        if (ingress.includes('from_port   = 0') || ingress.includes('to_port   = 65535')) {
-          issues.push({
-            check: 'open-all-ports',
-            severity: 'HIGH',
-            issue: 'Security group allows all ports from 0.0.0.0/0',
-            remediation: 'Apply principle of least privilege - only allow necessary ports',
-            autoFixable: false
-          });
-        }
-      }
-    }
-
-    return issues.length > 0 ? issues : null;
+  checkNetworkSecurity(resourceType, resourceName, resourceBody, filePath, lineNumber, fileContent, own) {
+    return NETWORK_RESOURCES[resourceType](own);
   }
 
-  checkAccessControl(resourceType, resourceName, resourceBody, filePath, lineNumber) {
-    const issues = [];
-
-    if (resourceType === 'aws_iam_policy') {
-      if (resourceBody.includes('"*"') && resourceBody.includes('"Effect": "Allow"')) {
-        issues.push({
-          check: 'wildcard-policy',
-          severity: 'HIGH',
-          issue: 'IAM policy allows full access to all resources (*)',
-          remediation: 'Apply least privilege principle - restrict to specific resources',
-          autoFixable: false
-        });
-      }
-    }
-
-    return issues.length > 0 ? issues : null;
+  checkAccessControl(resourceType, resourceName, resourceBody) {
+    return iamPolicyIssues(resourceBody);
   }
 
   checkDataProtection(resourceType, resourceName, resourceBody, filePath, lineNumber, fileContent = '', own = UNPARSED_RESOURCE) {
@@ -405,7 +442,7 @@ class IaCScanner {
       issues.push(...protections.filter(Boolean));
     }
 
-    return issues.length > 0 ? issues : null;
+    return issues;
   }
 
   recordFinding(controlId, rule, issues, filePath, lineNumber, resourceType, resourceName) {
@@ -416,7 +453,7 @@ class IaCScanner {
         help: issue.help,
         controlName: rule.name,
         frameworks: rule.frameworks.filter(f =>
-          this.frameworks.some(selected => f.includes(selected))
+          this.frameworks.some(selected => mapsTo(f, selected))
         ),
         severity: issue.severity,
         file: filePath,
@@ -440,39 +477,58 @@ class IaCScanner {
   }
 
   generateReport() {
-    const totalControls = Object.keys(this.rules).length * this.frameworks.length;
-    const violationCount = this.violations.length;
-    // Score by (rule, framework) pair, matching calculateFrameworkCompliance: one
-    // finding mapped to three frameworks fails three checks, and ten findings
-    // against the same rule still fail that rule only once per framework.
-    const failedChecks = new Set();
-    for (const v of this.violations) {
-      for (const framework of this.frameworks) {
-        if (v.frameworks.some(f => f.includes(framework))) failedChecks.add(`${v.controlId}|${framework}`);
-      }
-    }
-    const satisfiedCount = Math.max(0, totalControls - failedChecks.size - this.partial.length);
+    // Scored by (rule, framework) pair: one finding mapped to three frameworks
+    // fails three pairs, and ten findings against one rule fail it once each.
+    // A pair is scored only if the rule maps to the framework and a check ran.
+    const failedRules = new Set(this.violations.map(v => v.controlId));
+    const pairs = this.frameworks.flatMap(framework => Object.entries(this.rules)
+      .map(([controlId, rule]) => ({ framework, controlId, rule, controls: rule.frameworks.filter(f => mapsTo(f, framework)) }))
+      .filter(pair => pair.controls.length > 0)
+      .map(pair => ({
+        ...pair,
+        status: !this.evaluatedRules.has(pair.controlId) ? 'notEvaluated' : failedRules.has(pair.controlId) ? 'failed' : 'satisfied'
+      })));
+    const count = (status, list = pairs) => list.filter(p => p.status === status).length;
+    const evaluated = list => count('satisfied', list) + count('failed', list);
+    const ratio = list => (evaluated(list) ? count('satisfied', list) / evaluated(list) : null);
 
-    const compliancePercentage = Math.round((satisfiedCount / totalControls) * 100);
+    const minimum = SEVERITIES.indexOf((this.options.severity ?? 'LOW').toUpperCase());
+    const shown = this.violations.filter(v => SEVERITIES.indexOf(v.severity) >= minimum);
+    const score = ratio(pairs);
 
     return {
       timestamp: new Date().toISOString(),
       directory: this.directory,
       frameworks: this.frameworks,
       filesScanned: this.filesScanned,
+      resourcesChecked: this.resourcesChecked,
       summary: {
-        totalControls,
-        satisfied: satisfiedCount,
-        violations: violationCount,
-        partial: this.partial.length,
-        compliancePercentage
+        totalControls: pairs.length,
+        evaluated: evaluated(pairs),
+        satisfied: count('satisfied'),
+        failed: count('failed'),
+        notEvaluated: count('notEvaluated'),
+        violations: shown.length,
+        hiddenBySeverity: this.violations.length - shown.length,
+        // Share of evaluated controls that are satisfied; null when none were.
+        compliancePercentage: score === null ? null : Math.round(score * 100)
       },
-      violations: this.violations.sort((a, b) => {
-        const severityOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-        return severityOrder[a.severity] - severityOrder[b.severity];
-      }),
+      violations: shown.sort((a, b) => SEVERITIES.indexOf(b.severity) - SEVERITIES.indexOf(a.severity)),
       recommendations: this.recommendations,
-      complianceByFramework: this.calculateFrameworkCompliance()
+      notEvaluated: Object.entries(this.rules)
+        .filter(([controlId]) => pairs.some(p => p.controlId === controlId && p.status === 'notEvaluated'))
+        .map(([controlId, rule]) => ({
+          controlId,
+          controlName: rule.name,
+          frameworks: rule.frameworks.filter(f => this.frameworks.some(selected => mapsTo(f, selected)))
+        })),
+      uncheckedResources: [...this.unchecked.values()]
+        .map(entry => ({ ...entry, files: [...entry.files] }))
+        .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type)),
+      skippedFiles: this.skippedFiles,
+      unmappedFrameworks: this.frameworks.filter(f => familyOf(f) === null),
+      complianceByFramework: Object.fromEntries(this.frameworks.map(framework =>
+        [framework, ratio(pairs.filter(p => p.framework === framework))]))
     };
   }
 
@@ -537,23 +593,6 @@ class IaCScanner {
     };
   }
 
-  calculateFrameworkCompliance() {
-    const compliance = {};
-
-    for (const framework of this.frameworks) {
-      const frameworkViolations = this.violations.filter(v =>
-        v.frameworks.some(f => f.includes(framework))
-      );
-
-      const totalChecks = Object.keys(this.rules).length;
-      const passing = totalChecks - frameworkViolations.length;
-
-      compliance[framework] = (passing / totalChecks);
-    }
-
-    return compliance;
-  }
-
   async applyFixes() {
     const fixesByFile = new Map();
     for (const fix of this.pendingFixes) {
@@ -586,6 +625,19 @@ class IaCScanner {
   }
 }
 
+function familyOf(label) {
+  return FRAMEWORK_FAMILIES.find(([, pattern]) => pattern.test(label))?.[0] ?? null;
+}
+
+function mapsTo(control, frameworkLabel) {
+  const family = familyOf(frameworkLabel);
+  return family !== null && control.startsWith(`${family} `);
+}
+
+function kubernetesObjects(doc) {
+  if (!doc || typeof doc !== 'object' || typeof doc.kind !== 'string') return [];
+  return doc.kind === 'List' && Array.isArray(doc.items) ? doc.items.flatMap(kubernetesObjects) : [doc];
+}
 
 function applyTerraformFix(content, fix, siblings) {
   if (fix.attribute) {
@@ -696,7 +748,7 @@ function s3ProtectionIssue(moduleContent, companionType, bucketName) {
   };
 }
 
-const UNPARSED_RESOURCE = { attribute: () => null, hasBlock: () => false };
+const UNPARSED_RESOURCE = { attribute: () => null, hasBlock: () => false, blocks: () => [] };
 
 const PUBLIC_ACCESS_FLAGS = ['block_public_acls', 'block_public_policy', 'ignore_public_acls', 'restrict_public_buckets'];
 
@@ -750,6 +802,46 @@ const S3_COMPANION_SETTINGS = {
   ]
 };
 
+function complianceLine(report) {
+  const { compliancePercentage, satisfied, evaluated } = report.summary;
+  if (report.unmappedFrameworks.length === report.frameworks.length) {
+    return 'Compliance: not evaluated. This scanner has no checks mapped to the frameworks you asked for.';
+  }
+  return compliancePercentage === null
+    ? 'Compliance: not evaluated. No check applied to anything in this directory, so there is no score.'
+    : `Compliance: ${compliancePercentage}% (${satisfied}/${evaluated} evaluated controls)`;
+}
+
+function violationCount(report) {
+  const { violations, hiddenBySeverity } = report.summary;
+  return hiddenBySeverity ? `${violations} (${hiddenBySeverity} more below the --severity level)` : `${violations}`;
+}
+
+// What the scan did not look at, so a reader can tell "clean" from "skipped".
+function coverageLines(report) {
+  const lines = [];
+  const capped = (items, render) => {
+    items.slice(0, 10).forEach(item => lines.push(`  - ${render(item)}`));
+    if (items.length > 10) lines.push(`  - and ${items.length - 10} more (use json output for the full list)`);
+  };
+  if (report.unmappedFrameworks.length) {
+    lines.push(`Frameworks this scanner has no checks for: ${report.unmappedFrameworks.join(', ')}`);
+  }
+  if (report.notEvaluated.length) {
+    lines.push('Controls not evaluated, because no scanned resource applies to them:');
+    capped(report.notEvaluated, c => `${c.controlName} (${c.frameworks.join(', ')})`);
+  }
+  if (report.uncheckedResources.length) {
+    lines.push('Resources found but not checked:');
+    capped(report.uncheckedResources, r => `${r.type} x${r.count}: ${r.reason}`);
+  }
+  if (report.skippedFiles.length) {
+    lines.push('Files skipped:');
+    capped(report.skippedFiles, f => `${f.file}: ${f.reason}`);
+  }
+  return lines;
+}
+
 // The CLI entry point sits at the bottom of the module so every constant above it
 // (S3_PROTECTIONS and friends) is initialized before a scan runs.
 // `process.argv[1]` is undefined under `node --eval` and some embedders, where
@@ -763,13 +855,23 @@ if (process.argv[1] !== undefined && import.meta.url === (() => { try { return p
     process.exit(1);
   }
 
-  const directory = args[0];
-  const frameworks = args[1].split(',');
-  const outputFormat = args[2] || 'detailed';
+  const reject = message => {
+    console.error(`Error: ${message}`);
+    process.exit(1);
+  };
+  const flag = name => args.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+  const [directory, frameworkList, outputFormat = 'detailed'] = args.filter(a => !a.startsWith('--'));
+  const frameworks = (frameworkList ?? '').split(',').map(f => f.trim()).filter(Boolean);
   const options = {
     fix: args.includes('--fix'),
-    severity: args.find(a => a.startsWith('--severity='))?.split('=')[1]
+    severity: flag('severity'),
+    exclude: flag('exclude')?.split(',').map(e => e.trim()).filter(Boolean)
   };
+
+  if (!frameworks.length) reject('name at least one framework, for example SOC2,PCI-DSS,NIST');
+  if (!['detailed', 'summary', 'json', 'sarif'].includes(outputFormat)) reject(`unknown output format "${outputFormat}". Use detailed, summary, json or sarif`);
+  if (options.severity !== undefined && !SEVERITIES.includes(options.severity.toUpperCase())) reject(`unknown severity "${options.severity}". Use ${SEVERITIES.join(', ').toLowerCase()}`);
+  if (!fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory()) reject(`${directory} is not a directory. scan-iac scans a directory; /engineer:map-control reads one file`);
 
   const scanner = new IaCScanner(directory, frameworks, options);
 
@@ -779,9 +881,10 @@ if (process.argv[1] !== undefined && import.meta.url === (() => { try { return p
     } else if (outputFormat === 'sarif') {
       console.log(JSON.stringify(scanner.toSarif(report), null, 2));
     } else if (outputFormat === 'summary') {
-      console.log(`\nCompliance: ${report.summary.compliancePercentage}% (${report.summary.satisfied}/${report.summary.totalControls} controls)`);
-      console.log(`\nViolations: ${report.violations.length}`);
+      console.log(`\n${complianceLine(report)}`);
+      console.log(`\nViolations: ${violationCount(report)}`);
       console.log(`Files scanned: ${report.filesScanned}`);
+      coverageLines(report).forEach(line => console.log(line));
     } else {
       console.log('\n' + '='.repeat(60));
       console.log('IaC COMPLIANCE SCAN RESULTS');
@@ -789,9 +892,10 @@ if (process.argv[1] !== undefined && import.meta.url === (() => { try { return p
       console.log(`\nDirectory: ${report.directory}`);
       console.log(`Frameworks: ${report.frameworks.join(', ')}`);
       console.log(`Files scanned: ${report.filesScanned}`);
-      console.log(`\nCompliance: ${report.summary.compliancePercentage}%`);
-      console.log(`Violations: ${report.violations.length}`);
+      console.log(`\n${complianceLine(report)}`);
+      console.log(`Violations: ${violationCount(report)}`);
       console.log(`Satisfied: ${report.summary.satisfied}`);
+      console.log(`Not evaluated: ${report.summary.notEvaluated}`);
 
       if (report.violations.length > 0) {
         console.log('\n' + '='.repeat(60));
@@ -809,6 +913,14 @@ if (process.argv[1] !== undefined && import.meta.url === (() => { try { return p
             console.log(`    Auto-fix: Available (run with --fix)`);
           }
         });
+      }
+
+      const coverage = coverageLines(report);
+      if (coverage.length > 0) {
+        console.log('\n' + '='.repeat(60));
+        console.log('NOT CHECKED');
+        console.log('='.repeat(60) + '\n');
+        coverage.forEach(line => console.log(line));
       }
     }
 

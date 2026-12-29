@@ -119,7 +119,7 @@ One plugin holds the cross-cutting commands. Other plugins either *feed* the hub
 | Command | Purpose |
 |---|---|
 | `/engineer:gap-assessment` | Join Findings × Crosswalk → prioritized gap report |
-| `/engineer:scan-iac` | Scan Terraform/CloudFormation/K8s for violations (emits Findings) |
+| `/engineer:scan-iac` | Scan Terraform and Kubernetes files for violations (JSON or SARIF report) |
 | `/engineer:test-control` | Validate a control is working end-to-end |
 | `/engineer:generate-implementation` | Produce remediation code (Terraform, Python, policy-as-code) |
 | `/engineer:generate-policy` | Select draft templates for two supported phrases in Rego, Sentinel, or AWS Config; [availability varies by phrase](../plugins/personas/engineer/skills/generate-policy/SKILL.md) |
