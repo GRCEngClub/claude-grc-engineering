@@ -20,9 +20,10 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
   - `org:<name>` — all repos in an org you're a member of
   - `repo:<owner>/<name>` — single repo
 - `--refresh` — ignore cache; always re-query GitHub
-- `--output=<fmt>` — `silent` (default for CLI piping) | `summary` (one-line summary) | `json`
+- `--output=<fmt>` — `silent` | `summary` (one-line summary, default) | `json`
 - `--limit=<n>` — cap the number of repos scanned (useful for testing)
 - `--concurrency=<n>` — parallel API calls (default 4, max 8 to respect rate limits)
+- `--include-archived`, `--include-forks` — also scan archived repos and forks, which are skipped by default
 - `--quiet` — no stderr progress
 
 ## What it evaluates
@@ -31,38 +32,35 @@ For each repository in scope, the connector emits evaluations against SCF contro
 
 | SCF ID | Check | Typical severity |
 |---|---|---|
-| `CHG-02` — Configuration Change Control | Default branch has protection with required reviews | high if missing |
+| `CHG-02` — Configuration Change Control | Default branch requires an approving review, through a protection rule or a ruleset | high if the branch has neither, medium if they require no review |
 | `CHG-02.1` — Change Approval | Required status checks configured | medium |
 | `IAO-04` — Secure Coding | CodeQL / code scanning enabled | medium |
 | `MON-01` — Continuous Monitoring | Secret scanning enabled | high |
 | `MON-01.4` — Dependency monitoring | Dependabot alerts enabled | medium |
-| `TDA-01` — Third-party Risk | Outside collaborators with admin access | medium |
-| `IAC-02` — Authentication | Deploy keys rotated and scoped read-only | medium |
-| `GOV-05` — Governance | Repository is not archived without notice | low |
 
-More checks land as the connector matures; see the SKILL for the authoritative list.
+GitHub shows classic branch protection, secret scanning and Dependabot settings to repository admins only. Without admin access those checks are `inconclusive`, unless a ruleset already meets them.
 
 ## Output
 
 - Writes `~/.cache/claude-grc/findings/github-inspector/<run_id>.json` — one JSON file per run containing an array of Findings (one per repository).
 - Appends a run manifest to `~/.cache/claude-grc/runs.log`.
-- Prints a one-line summary to stdout unless `--quiet`:
+- Prints a one-line summary to stdout unless `--output=silent` or `--output=json`:
 
   ```
-  github-inspector: 127 resources, 512 evaluations, 38 findings (6 high, 15 medium, 17 low).
+  github-inspector: 127 resources, 512 evaluations, 38 failing (6 high, 15 medium, 17 low).
   ```
 
 ## Exit codes
 
 - `0` — success, cache written
-- `2` — auth failure (re-run `/github-inspector:setup`)
-- `3` — rate-limited (the connector waited but still hit the ceiling; retry later)
-- `4` — partial result (some repos unreadable; a report is still written)
+- `2` — auth failure (re-run `/github-inspector:setup`), unknown flag, or an org or repo that does not exist or that your token cannot see
+- `3` — rate-limited (retry later). No report is written
+- `4` — partial result (nothing could be read about some repos; a report is still written)
 - `5` — config missing (run `/github-inspector:setup` first)
 
 ## Rate limits
 
-GitHub's REST API gives you 5,000 requests/hour authenticated. The connector budgets ~5 requests per repo and reports remaining headroom in the Finding's `metadata.rate_limit_remaining`.
+GitHub's REST API gives you 5,000 requests/hour authenticated. The connector makes about 6 requests per repo and records what is left as `rate_limit_remaining` in `runs.log` and in the `--output=json` summary.
 
 ## Examples
 
