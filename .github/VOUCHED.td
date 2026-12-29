@@ -6,6 +6,7 @@ anandsundar
 -github:carycooper777 spam
 devamshah
 dexcopeland
+docthomask
 ethanolivertroy
 fideledonadje
 funkeomolere trusted contributor
