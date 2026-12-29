@@ -6,6 +6,8 @@
 #   NOT CONFIGURED    the cloud answered that this setting or feature is absent
 #   INCOMPLETE        a command failed or read only part of a list, so the evidence is not reliable
 #   SKIPPED           a value only you know was not set
+#
+# BY HAND marks evidence that no command can read, and says how to get it.
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/evidence.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT

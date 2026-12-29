@@ -30,11 +30,11 @@ Each iteration:
 2. Build the set of "completed" controls: every <control-id> for which evidence/<framework>/<period>/<control-id>/manifest.json exists.
 3. If completed == in-scope, the sweep is done. Output the completion promise verbatim and stop. Do NOT continue.
 4. Otherwise, pick the next uncompleted control (alphabetical within control family, then family order).
-5. Run /engineer:collect-evidence <control-id> <cloud>. It writes a script and collects nothing by itself. If it has no commands for the control ID, for example because the framework is not based on NIST 800-53, pass a short description of the control instead. Review the script, run it with the read-only identity the user signed in with, and save its report.
+5. Run /engineer:collect-evidence <control-id> <cloud>. It writes a script and collects nothing by itself. If it has no commands for the control ID, for example because the framework is not based on NIST 800-53, pass a short description of the control instead. Review the script. If the output lists variables, set the ones whose value the user gave you. Do not guess a value. Run the script with the read-only identity the user signed in with, and save its report.
 6. Write the artifacts to evidence/<framework>/<period>/<control-id>/ — at minimum:
    - manifest.json with: control-id, framework, period, collected_at (ISO 8601 UTC), cloud, status, artifacts: [list of file paths]
    - the script and its report
-   - status is "collected" only when the script exits with 0. Exit status 1 means that a check is INCOMPLETE: use status="not_collected" and name the incomplete checks in reason.
+   - status is "collected" only when all of this is true: the script exits with 0, the last lines of the report say "0 incomplete, 0 skipped", and no line of the report starts with "BY HAND". The script also exits with 0 when it skipped checks, so the exit status alone proves nothing. Otherwise use status="not_collected", and name in reason the INCOMPLETE checks, the variables that the SKIPPED checks need, and the evidence to collect by hand.
 7. If collection fails (credential missing, API not enabled, control not applicable to the cloud), write manifest.json with status="not_collected" and reason="<short explanation>", then move on. A documented failure is a valid sweep result — don't loop on the same broken control.
 8. Move to the next uncompleted control.
 

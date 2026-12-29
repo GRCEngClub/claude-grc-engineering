@@ -124,16 +124,22 @@ export async function generateTopicEvidence(description, provider = 'aws') {
   if (!found.length) {
     throw new Error(`No ${normalizedProvider} commands fit "${description}". Use a control ID such as AC-2, or name one of these topics: ${Object.values(topics).map(({ name }) => name).join(', ')}`);
   }
-  const withCommands = found.filter(topic => topic.commands);
-  if (!withCommands.length) throw new Error(found.map(topic => topic.manual).join(' '));
+  if (!found.some(topic => topic.commands)) throw new Error(found.map(topic => topic.manual).join(' '));
 
   const { script, checks, settings } = await buildEvidenceScript({
     title: description,
     provider: normalizedProvider,
-    controls: withCommands.map(({ name, commands }) => ({ id: 'Topic', title: name, commands })),
+    controls: found.map(({ name, commands, manual }) => ({ id: 'Topic', title: name, commands, manual })),
     generated
   });
-  return { topic: withCommands.map(({ name }) => name).join(', '), provider: normalizedProvider, settings, script, metadata: { generated, checks } };
+  return {
+    topic: found.map(({ name }) => name).join(', '),
+    provider: normalizedProvider,
+    byHand: found.filter(topic => topic.manual).map(({ name, manual }) => `${name}: ${manual}`),
+    settings,
+    script,
+    metadata: { generated, checks }
+  };
 }
 
 /**

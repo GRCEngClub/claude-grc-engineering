@@ -50,7 +50,7 @@ The loop only fires when the state file exists. Without it, the Stop hook is a n
 
 - **Generated IaC is committed but never applied.** Loops write to `compliance/<control-id>/` and stop short of `terraform apply` / `kubectl apply`. The operator runs the apply.
 - **Manual-only gaps don't block the loop.** When a gap needs governance/process work that can't be automated, the loop logs it to `evidence/<framework>/manual-actions.md` and moves on.
-- **Failed evidence collection is recorded, not retried.** A control that can't be collected (no credentials, API not enabled, not applicable to the cloud) gets a `manifest.json` with `status="not_collected"` and a reason. The loop doesn't grind on broken controls.
+- **Failed evidence collection is recorded, not retried.** A control that can't be collected completely (no credentials, API not enabled, a setting only you know, evidence no command can read, not applicable to the cloud) gets a `manifest.json` with `status="not_collected"` and a reason. The loop doesn't grind on broken controls. To try one again, fix the cause, delete its `manifest.json` and start the sweep again.
 - **Loops run with `--max-iterations` defaults.** Override if needed, but the loop will not run forever by default.
 
 ## Inspecting state

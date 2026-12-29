@@ -36,4 +36,4 @@ A description picks the closest built-in topic, and the output names it. When no
 
 ## Reading the Report
 
-The script does not decide whether a control is met. Each check shows what the provider returned, or one of these states: `NONE FOUND`, `NOT CONFIGURED`, `INCOMPLETE` or `SKIPPED`. `INCOMPLETE` is not evidence: fix the cause and run the script again. The `/engineer:collect-evidence` skill explains the states and what one run covers.
+The script does not decide whether a control is met. Each check shows what the provider returned, or one of these states: `NONE FOUND`, `NOT CONFIGURED`, `INCOMPLETE` or `SKIPPED`. `INCOMPLETE` is not evidence: fix the cause and run the script again. A line that starts with `BY HAND` says where to get evidence that no command can read. The `/engineer:collect-evidence` skill explains the states and what one run covers.

@@ -376,6 +376,37 @@ for (const [description, provider, topic] of [
   });
 }
 
+test('a topic that no command can read says how to collect it by hand, next to the commands of the others', async t => {
+  const sandbox = createSandbox(t);
+  sandbox.stubCommand('gcloud', [{ args: [], stdout: 'example\n' }]);
+  const { code, stdout } = await sandbox.run(SCRIPT, ['MFA and KMS', 'gcp']);
+  assert.equal(code, 0);
+  assert.match(stdout, /^Topic: 2-Step Verification, Cloud KMS keys$/m);
+  assert.match(stdout, /collect it by hand:\n {2}2-Step Verification: gcloud cannot read .*Google Admin console/);
+
+  const report = await sandbox.run(path.join(sandbox.work, sandbox.files()[0]));
+  assert.equal(report.code, 0);
+  assert.match(report.stdout, /=== Topic: 2-Step Verification ===\nBY HAND: gcloud cannot read .*Google Admin console/);
+  assert.match(report.stdout, /=== Topic: Cloud KMS keys ===\n\n?>> /);
+});
+
+test('/loop:evidence-sweep decides on words that the report uses', async t => {
+  const [, complete, byHand] = /last lines of the report say "([^"]+)", and no line of the report starts with "([^"]+)"/
+    .exec(fs.readFileSync(new URL('../../plugins/workflows/loop/skills/evidence-sweep/SKILL.md', import.meta.url), 'utf8'));
+  const command = { cmd: 'aws s3api list-buckets', description: 'List buckets' };
+  const lastLines = ({ stdout }) => stdout.trimEnd().split('\n').slice(-3).join('\n');
+
+  const done = await collect(t, [command], [BUCKETS]);
+  assert.equal(done.code, 0);
+  assert.ok(lastLines(done).includes(complete));
+  const skipped = await collect(t, [{ ...command, needs: ['TRAINING_BUCKET'] }], [BUCKETS]);
+  assert.equal(skipped.code, 0);
+  assert.ok(!lastLines(skipped).includes(complete));
+  const manual = await collect(t, [command], [BUCKETS], { control: { manual: "Export the owner's list" } });
+  assert.ok(manual.stdout.includes(`\n${byHand}: Export the owner's list\n`));
+  assert.ok(!done.stdout.includes(byHand));
+});
+
 // A script that checks nothing must not look like evidence.
 for (const [args, message] of [
   [['CC-6'], /No aws commands fit "CC-6"\. Use a control ID such as AC-2, or name one of these topics: Multi-factor authentication, S3 bucket encryption, /],

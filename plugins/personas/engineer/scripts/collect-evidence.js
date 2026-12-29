@@ -34,7 +34,7 @@ async function writeEvidence(control, result) {
   const filename = `evidence_${Date.now()}.sh`;
   await fs.writeFile(filename, result.script, { encoding: 'utf-8', mode: 0o755 });
 
-  const { metadata, settings, provider } = result;
+  const { metadata, settings, provider, byHand = [] } = result;
   console.log(`Evidence script generated: ${filename}`);
   console.log(`\nControl: ${result.controlId ? `${result.controlId} ${result.controlTitle}` : control}`);
   if (result.topic) console.log(`Topic: ${result.topic}`);
@@ -46,6 +46,10 @@ async function writeEvidence(control, result) {
   if (Object.keys(settings).length) {
     console.log('\nChecks that need one of these variables are skipped until you set it:');
     for (const [name, description] of Object.entries(settings)) console.log(`  ${name}: ${description}`);
+  }
+  if (byHand.length) {
+    console.log('\nNo command can read this evidence, so collect it by hand:');
+    for (const instructions of byHand) console.log(`  ${instructions}`);
   }
   console.log('\nNext steps:');
   console.log('  1. Review the generated script');
