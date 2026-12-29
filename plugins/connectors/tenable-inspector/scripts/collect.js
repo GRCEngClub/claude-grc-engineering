@@ -27,6 +27,7 @@ async function main(argv) {
   const ctx = { runId, collectedAt, baseUrl };
   const findings = [], errors = [];
   const scans = await probe(baseUrl, `/scans?limit=${limit}`, access, secret);
+  if (scans.status === 401) fail(EXIT.AUTH, `Tenable rejected the API keys: ${scans.error}`);
   if (scans.ok) {
     const list = scans.raw?.scans || [];
     if (list.length === 0) findings.push(tenant(ctx, [failHigh('VPM-02', 'No Tenable scans were returned for the inspected account.', 'Create recurring vulnerability scans for in-scope assets.')], { scans: list }));
@@ -35,13 +36,16 @@ async function main(argv) {
   const vulns = await probe(baseUrl, `/workbenches/vulnerabilities?limit=${limit}`, access, secret);
   if (vulns.ok) {
     const rows = vulns.raw?.vulnerabilities || [];
-    const ages = rows.map(v => ageDays(v.last_seen || v.last_found || v.first_found));
+    // Age counts from when a vulnerability was first found: an old one is still seen today.
+    const ages = rows.map(v => ageDays(v.first_found || v.first_seen));
     const old = ages.filter(a => a !== null && a > maxAgeDays);
     const undated = ages.filter(a => a === null).length;
     const evaluation = old.length
       ? failHigh('VPM-04', `${old.length} Tenable vulnerability group(s) are older than ${maxAgeDays} days.`, 'Prioritize aged vulnerabilities and document remediation or accepted risk.')
-      : undated
-        ? inconclusive('VPM-04', `${undated} of ${rows.length} Tenable vulnerability group(s) have no parseable last-seen date; age could not be evaluated.`)
+      : undated || !rows.length
+        ? inconclusive('VPM-04', rows.length
+          ? `Tenable does not say when ${undated} of ${rows.length} vulnerability group(s) were first found. Check in Tenable for vulnerabilities open for more than ${maxAgeDays} days.`
+          : 'Tenable returned no vulnerabilities at all. Check that scans have run and that this account may see their results.')
         : pass('VPM-04', `No vulnerability groups older than ${maxAgeDays} days were detected.`);
     findings.push(tenant(ctx, [evaluation], { vulnerabilities: rows }, { aged_vulnerability_groups: old.length, undated_vulnerability_groups: undated }));
   } else { errors.push({ endpoint: 'vulnerabilities', error: vulns.error }); findings.push(tenant(ctx, [inconclusive('VPM-04', `Tenable vulnerability age could not be evaluated: ${vulns.error}`)], { vulnerabilities: vulns.raw })); }
@@ -57,16 +61,22 @@ async function main(argv) {
   process.exit(errors.length ? EXIT.PARTIAL : EXIT.OK);
 }
 function scanFinding(scan, ctx) {
-  const credentialed = Boolean(scan.credentials || scan.credentialed || String(scan.name || '').match(/credential/i));
+  const { id, uuid, name, status, enabled, rrules, creation_date, last_modification_date } = scan;
+  const label = `Tenable scan '${name || id}'`;
+  const gap = !rrules ? 'has no recurring schedule' : !enabled ? 'has its schedule switched off' : status !== 'completed' ? `last ended as '${status || 'unknown'}'` : null;
   const evals = [
-    pass('VPM-02', `Tenable scan '${scan.name || scan.id}' is present in scan inventory.`),
-    credentialed ? pass('VPM-03', `Tenable scan '${scan.name || scan.id}' has credentialed scan signals.`) : inconclusive('VPM-03', `Tenable scan '${scan.name || scan.id}' did not expose credentialed scan evidence.`)
+    gap
+      ? inconclusive('VPM-02', `${label} ${gap}. Check that a recurring scan covers its targets.`)
+      : pass('VPM-02', `${label} runs on a schedule and its last run completed.`),
+    // The scan list does not say whether a scan signs in to its targets, and a name proves nothing.
+    inconclusive('VPM-03', `${label} did not expose credentialed scan evidence. Check in its settings that credentials are set, and in its results that they worked.`)
   ];
-  return doc(ctx, 'tenable_scan', scan.id || scan.uuid || scan.name, evals, { scan }, { name: scan.name || null, status: scan.status || null });
+  // The full record holds the owner's email address.
+  return doc(ctx, 'tenable_scan', id || uuid || name, evals, { scan: { id, uuid, name, status, enabled, rrules, creation_date, last_modification_date } }, { name: name || null, status: status || null });
 }
 function tenant(ctx, evaluations, raw, metadata = {}) { return doc(ctx, 'tenable_tenant', ctx.baseUrl, evaluations, raw, metadata); }
 function doc(ctx, type, id, evaluations, raw, metadata) { return { schema_version: '1.0.0', source: SOURCE, source_version: SOURCE_VERSION, run_id: ctx.runId, collected_at: ctx.collectedAt, resource: { type, id: String(id), uri: ctx.baseUrl, region: null, account_id: ctx.baseUrl }, evaluations, raw_attributes: raw, metadata }; }
-async function probe(baseUrl, endpoint, access, secret) { try { const r = await fetch(`${baseUrl.replace(/\/$/, '')}${endpoint}`, { headers: { Accept: 'application/json', 'X-ApiKeys': `accessKey=${access}; secretKey=${secret}` } }); const raw = await r.json().catch(() => ({})); if (!r.ok) throw new Error(raw.error_msg || raw.error || `http_${r.status}`); return { ok: true, raw }; } catch (e) { return { ok: false, raw: null, error: e.message }; } }
+async function probe(baseUrl, endpoint, access, secret) { let status = 0; try { const r = await fetch(`${baseUrl.replace(/\/$/, '')}${endpoint}`, { headers: { Accept: 'application/json', 'X-ApiKeys': `accessKey=${access}; secretKey=${secret}` } }); status = r.status; const raw = await r.json().catch(() => ({})); if (!r.ok) throw new Error(raw.error_msg || raw.error || `http_${r.status}`); return { ok: true, status, raw }; } catch (e) { return { ok: false, status, raw: null, error: e.message }; } }
 async function loadEnv() { try { return Object.fromEntries((await fs.readFile(ENV_FILE, 'utf8')).split(/\r?\n/).map(l => l.match(/^([A-Z0-9_]+)="?(.*?)"?$/)).filter(Boolean).map(m => [m[1], m[2]])); } catch { return {}; } }
 function ageDays(v) { const t = Date.parse(v || ''); return Number.isFinite(t) ? (Date.now() - t) / 86400000 : null; }
 function parseArgs(argv) { const out = { output: 'summary', quiet: false, limit: 0 }; for (const tok of argv) { if (!tok.startsWith('--')) continue; const [k, v] = tok.slice(2).split('='); if (k === 'output' && ['summary', 'json', 'silent'].includes(v)) out.output = v; else if (k === 'quiet') out.quiet = true; else if (k === 'limit') out.limit = parseInt(v, 10); else fail(EXIT.USAGE, `Unknown flag: --${k}`); } return out; }

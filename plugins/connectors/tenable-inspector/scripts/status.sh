@@ -6,7 +6,14 @@ CACHE_DIR="$HOME/.cache/claude-grc/findings/tenable-inspector"
 printf 'tenable-inspector\n'
 if [[ ! -f "$CONFIG_FILE" ]]; then printf '  status:        not-configured\n'; exit 2; fi
 BASE_URL=$(awk -F'"' '/^base_url:/ {print $2; exit}' "$CONFIG_FILE")
-if [[ -f "$ENV_FILE" ]]; then source "$ENV_FILE"; fi
+# Exported credentials win over saved ones, as in collect. Saved values are read, not run: a password may hold $ or quotes.
+if [[ -f "$ENV_FILE" ]]; then
+  while IFS= read -r line; do
+    [[ "$line" =~ ^([A-Z0-9_]+)=\"?(.*)$ ]] || continue
+    key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]%\"}"
+    [[ -n "${!key:-}" ]] || printf -v "$key" '%s' "$value"
+  done < "$ENV_FILE"
+fi
 if [[ -z "${TENABLE_ACCESS_KEY:-}" || -z "${TENABLE_SECRET_KEY:-}" ]]; then printf '  status:        credentials-expired\n'; exit 2; fi
 CODE=$(node - "$BASE_URL" "$TENABLE_ACCESS_KEY" "$TENABLE_SECRET_KEY" <<'NODE'
 const [baseUrl, access, secret] = process.argv.slice(2);
