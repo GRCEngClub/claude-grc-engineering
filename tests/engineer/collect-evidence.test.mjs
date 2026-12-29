@@ -159,8 +159,8 @@ test('resource_graph reads every page of a query on this subscription', async t 
 test('object_tags prints the tags of the objects, not of the bucket', async t => {
   const { sandbox, code, stdout } = await collect(t, [{ cmd: 'object_tags "$BUCKET" 5', for_each: 'bucket', description: 'Check tags' }], [
     BUCKETS,
-    { args: ['list-objects-v2', '--bucket', 'logs', '--max-keys', '5'], stdout: 'None\n' },
-    { args: ['list-objects-v2', '--bucket', 'data', '--max-keys', '5'], stdout: 'my plan.pdf\nnotes.txt\n' },
+    { args: ['list-objects-v2', '--bucket', 'logs', '--max-items', '5'], stdout: 'None\n' },
+    { args: ['list-objects-v2', '--bucket', 'data', '--max-items', '5'], stdout: 'my plan.pdf\nnotes.txt\nNone\n' },
     { args: ['get-object-tagging', '--bucket', 'data', '--key', 'my plan.pdf'], stdout: 'ECCN\t9E001\nOwner\tana\n' },
     { args: ['get-object-tagging', '--bucket', 'data', '--key', 'notes.txt'], stdout: '' },
   ]);
