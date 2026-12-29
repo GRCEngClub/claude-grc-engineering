@@ -51,7 +51,7 @@ controls:
           aws securityhub get-enabled-standards --query 'StandardsSubscriptions[*].{Standard:StandardsArn,Status:StandardsStatus}' --output table
           echo ""
           echo "=== Audit Manager Assessments ==="
-          aws auditmanager list-assessments --query 'assessmentMetadata[*].{Name:name,Status:status}' --output table 2>/dev/null || echo "Audit Manager not configured"
+          aws auditmanager list-assessments --query 'assessmentMetadata[*].{Name:name,Status:status}' --output table 2>/dev/null || echo "Audit Manager not configured, or not readable"
       azure:
         commands:
           - cmd: "az security assessment list"
@@ -62,13 +62,14 @@ controls:
             pass_criteria: "Policy compliance is assessed"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"' --limit=20
+            for_each: organization
             description: "List SCC findings"
             pass_criteria: "Findings document assessments"
       kubernetes:
         commands:
-          - cmd: "kubectl get podsecuritypolicies"
-            description: "Check PSPs"
+          - cmd: kubectl get namespaces -o json | jq '.items[] | {name:.metadata.name,podSecurity:(.metadata.labels["pod-security.kubernetes.io/enforce"] // "not set")}'
+            description: "Check the Pod Security Standard enforced in each namespace"
             pass_criteria: "Security policies are assessed"
 
   CA-2(1):
@@ -117,10 +118,12 @@ controls:
           aws apigateway get-rest-apis --query 'items[*].{Name:name,Id:id}' --output table
       azure:
         commands:
-          - cmd: "az network vnet peering list --resource-group RG --vnet-name VNET"
+          - cmd: az network vnet peering list --resource-group "$RESOURCE_GROUP" --vnet-name "$VNET"
+            for_each: virtual_network
             description: "List VNet peerings"
             pass_criteria: "Peerings are documented"
-          - cmd: "az apim api list --resource-group RG --service-name SERVICE"
+          - cmd: az apim api list --resource-group "$RESOURCE_GROUP" --service-name "$SERVICE_NAME"
+            for_each: api_management
             description: "List API Management APIs"
             pass_criteria: "APIs are documented"
       gcp:
@@ -144,7 +147,7 @@ controls:
           - cmd: "aws securityhub get-findings --filters '{\"WorkflowStatus\":[{\"Value\":\"NEW\",\"Comparison\":\"EQUALS\"}]}' --max-items 10"
             description: "Get new findings requiring POA&M"
             pass_criteria: "Findings are tracked for remediation"
-          - cmd: "aws ssm list-ops-items --ops-item-filters 'Key=Status,Values=Open,Operator=Equal'"
+          - cmd: aws ssm describe-ops-items --ops-item-filters 'Key=Status,Values=Open,Operator=Equal'
             description: "List open OpsItems"
             pass_criteria: "OpsItems track remediation"
       azure:
@@ -154,7 +157,8 @@ controls:
             pass_criteria: "Tasks track remediation"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --filter='state=ACTIVE'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"'
+            for_each: organization
             description: "List active findings"
             pass_criteria: "Findings tracked for remediation"
 
@@ -218,7 +222,7 @@ controls:
           fi
           echo ""
           echo "=== CloudWatch Alarms ==="
-          aws cloudwatch describe-alarms --query 'MetricAlarms[*].{Name:AlarmName,State:StateValue}' --output table | head -20
+          aws cloudwatch describe-alarms --query 'MetricAlarms[*].{Name:AlarmName,State:StateValue}' --output table
       azure:
         commands:
           - cmd: "az security pricing list"
@@ -229,7 +233,8 @@ controls:
             pass_criteria: "Metrics are monitored"
       gcp:
         commands:
-          - cmd: "gcloud scc settings describe --organization=ORG_ID"
+          - cmd: gcloud scc manage services list --parent="organizations/$ORG_ID"
+            for_each: organization
             description: "Check SCC settings"
             pass_criteria: "SCC monitors continuously"
           - cmd: "gcloud monitoring policies list"
@@ -293,7 +298,8 @@ controls:
             pass_criteria: "Interfaces are documented"
       gcp:
         commands:
-          - cmd: "gcloud compute networks describe NETWORK"
+          - cmd: gcloud compute networks describe "$NETWORK"
+            for_each: network
             description: "Describe network"
             pass_criteria: "Network connections are documented"
       kubernetes:

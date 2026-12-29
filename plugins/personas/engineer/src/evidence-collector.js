@@ -2,14 +2,17 @@ import {
   loadProvider,
   listProviders,
   findMatchingTemplate,
-  getNISTControl,
-  getCloudCommands,
+  loadNISTFamily,
   getAllCloudCommands,
   getControlsByFedRAMPBaseline,
+  describeFedRAMPBaseline,
   FEDRAMP_REV5_CLASSES,
-  getExportControlCommands,
-  generateEvidenceScript as generateBaselineEvidenceScript
+  loadFedRAMP20xKSI,
+  NIST_CONTROL_FAMILIES,
+  loadExportControlFramework,
+  getExportControlCommands
 } from './config-loader.js';
+import { buildEvidenceScript, EVIDENCE_PROVIDERS } from './evidence-script.js';
 
 const LEGACY_TEMPLATES = {
   aws: {
@@ -313,69 +316,92 @@ export async function getAvailableProviders() {
   return listProviders();
 }
 
-/**
- * Generate evidence collection commands for a specific NIST 800-53 control
- * @param {string} controlId - NIST control ID (e.g., "AC-2", "AU-6")
- * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
- * @returns {Promise<Object>} Control information with CLI commands and evidence script
- */
-export async function generateNISTControlEvidence(controlId, provider = 'aws') {
-  const timestamp = new Date().toISOString();
-  const normalizedProvider = provider.toLowerCase();
+function normalizeProvider(provider) {
+  const normalized = String(provider).toLowerCase();
+  if (!EVIDENCE_PROVIDERS.includes(normalized)) {
+    throw new Error(`Unknown cloud provider: ${provider}. Must be one of: ${EVIDENCE_PROVIDERS.join(', ')}`);
+  }
+  return normalized;
+}
 
-  const commandInfo = await getCloudCommands(controlId, normalizedProvider);
+const hasCommands = tests => Boolean(tests && (tests.evidence_script || (tests.commands && tests.commands.length)));
 
-  let script = `#!/bin/bash
-# NIST 800-53 Evidence Collection Script
-# Control: ${commandInfo.controlId}
-# Title: ${commandInfo.controlTitle || 'N/A'}
-# Provider: ${normalizedProvider.toUpperCase()}
-# Generated: ${timestamp}
+async function generateControlEvidence({ id, control, framework, provider }) {
+  const generated = new Date().toISOString();
+  const normalizedProvider = normalizeProvider(provider);
+  const tests = control.cloud_tests || {};
 
-set -e
-
-echo "============================================"
-echo "NIST 800-53 Evidence Collection"
-echo "Control: ${commandInfo.controlId}"
-echo "Provider: ${normalizedProvider.toUpperCase()}"
-echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-echo "============================================"
-echo ""
-`;
-
-  if (commandInfo.evidence_script) {
-    script += commandInfo.evidence_script;
-  } else if (commandInfo.commands && commandInfo.commands.length > 0) {
-    for (const cmd of commandInfo.commands) {
-      script += `
-echo ">> ${cmd.description}"
-${cmd.cmd} || echo "Command failed or not applicable"
-echo ""
-`;
-    }
-  } else {
-    script += `echo "No automated evidence collection commands available for this control on ${normalizedProvider}."\n`;
+  if (!hasCommands(tests[normalizedProvider])) {
+    const others = EVIDENCE_PROVIDERS.filter(name => hasCommands(tests[name]));
+    throw new Error(others.length
+      ? `${id} has no evidence commands for ${normalizedProvider}. It has them for: ${others.join(', ')}`
+      : `${id} has no evidence commands, so collect its evidence by hand`);
   }
 
-  script += `
-echo "============================================"
-echo "Evidence Collection Complete"
-echo "============================================"
-`;
+  const { commands = [], evidence_script } = tests[normalizedProvider];
+  const { script, checks, settings } = await buildEvidenceScript({
+    title: `${framework} ${id}`,
+    provider: normalizedProvider,
+    controls: [{ id, title: control.title, commands, evidence_script }],
+    generated
+  });
 
   return {
-    controlId: commandInfo.controlId,
-    controlTitle: commandInfo.controlTitle,
-    controlDescription: commandInfo.controlDescription,
+    controlId: id,
+    controlTitle: control.title,
+    controlDescription: control.description,
     provider: normalizedProvider,
-    commands: commandInfo.commands || [],
+    commands,
+    settings,
     script,
-    metadata: {
-      generated: timestamp,
-      framework: 'NIST 800-53',
-      hasAutomatedEvidence: !!(commandInfo.evidence_script || (commandInfo.commands && commandInfo.commands.length > 0))
-    }
+    metadata: { generated, framework, checks }
   };
+}
+
+/**
+ * Generate an evidence collection script for one NIST 800-53 control
+ * @param {string} controlId - NIST control ID (e.g., "AC-2", "IA-2(1)")
+ * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
+ * @returns {Promise<Object>} Control information, script, and the settings the script can use
+ */
+export async function generateNISTControlEvidence(controlId, provider = 'aws') {
+  const id = controlId.toUpperCase();
+  const { controls } = await loadNISTFamily(id.split('-')[0]);
+  if (!controls[id]) {
+    throw new Error(`This toolkit has no commands for NIST 800-53 ${id}. Check the ID, or collect its evidence by hand`);
+  }
+  return generateControlEvidence({ id, control: controls[id], framework: 'NIST 800-53', provider });
+}
+
+/**
+ * Generate an evidence collection script for one FedRAMP 20x Key Security Indicator.
+ * FedRAMP defines no commands for KSIs; these are this toolkit's starting points.
+ * @param {string} ksiId - KSI ID (e.g., "KSI-IAM-APM")
+ * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
+ * @returns {Promise<Object>} KSI information, script, and the settings the script can use
+ */
+export async function generateKSIEvidence(ksiId, provider = 'aws') {
+  const id = ksiId.toUpperCase();
+  const { controls } = await loadFedRAMP20xKSI();
+  if (!controls[id]) throw new Error(`KSI not found: ${ksiId}`);
+  return generateControlEvidence({ id, control: controls[id], framework: 'FedRAMP 20x', provider });
+}
+
+/**
+ * Generate an evidence collection script for one control of an export control or
+ * government cloud framework
+ * @param {string} controlId - Control ID that starts with the framework name (e.g., "EAR-3", "IRAP-ISM-2")
+ * @param {string} provider - Cloud provider (aws, azure, gcp)
+ * @returns {Promise<Object>} Control information, script, and the settings the script can use
+ */
+export async function generateExportControlItemEvidence(controlId, provider = 'aws') {
+  const id = controlId.toUpperCase();
+  const framework = id.split('-')[0];
+  const { controls } = await loadExportControlFramework(framework);
+  if (!controls[id]) {
+    throw new Error(`Control not found: ${controlId}. ${framework} has: ${Object.keys(controls).join(', ')}`);
+  }
+  return generateControlEvidence({ id, control: controls[id], framework, provider });
 }
 
 /**
@@ -421,41 +447,41 @@ export async function generateNISTControlEvidenceAllProviders(controlId) {
 export async function generateFedRAMPBaselineEvidence(baseline, provider = 'aws') {
   const timestamp = new Date().toISOString();
   const normalizedBaseline = baseline.toLowerCase();
-  const normalizedProvider = provider.toLowerCase();
+  const normalizedProvider = normalizeProvider(provider);
 
   const controls = await getControlsByFedRAMPBaseline(normalizedBaseline);
+  const isAutomated = control => hasCommands(control.cloud_tests && control.cloud_tests[normalizedProvider]);
+  const automated = controls.filter(isAutomated);
+  const manual = controls.filter(control => !isAutomated(control)).map(control => control.id);
 
-  const script = await generateBaselineEvidenceScript(normalizedBaseline, normalizedProvider);
-
-  let automatedCount = 0;
-  let manualCount = 0;
-
-  for (const control of controls) {
-    if (control.cloud_tests && control.cloud_tests[normalizedProvider]) {
-      automatedCount++;
-    } else {
-      manualCount++;
-    }
-  }
+  const { script, checks, settings } = await buildEvidenceScript({
+    title: `FedRAMP ${describeFedRAMPBaseline(normalizedBaseline)}`,
+    provider: normalizedProvider,
+    controls: automated.map(({ id, title, cloud_tests: tests }) => ({ id, title, ...tests[normalizedProvider] })),
+    manual,
+    generated: timestamp
+  });
 
   return {
     baseline: normalizedBaseline,
     certificationType: 'Rev5',
     certificationClass: FEDRAMP_REV5_CLASSES[normalizedBaseline],
     provider: normalizedProvider,
+    settings,
     script,
     metadata: {
       generated: timestamp,
+      checks,
       totalControls: controls.length,
-      automatedControls: automatedCount,
-      manualControls: manualCount,
-      coveragePercent: controls.length > 0 ? Math.round((automatedCount / controls.length) * 100) : 0
+      automatedControls: automated.length,
+      manualControls: manual.length,
+      coveragePercent: controls.length > 0 ? Math.round((automated.length / controls.length) * 100) : 0
     },
     controlSummary: controls.map(c => ({
       id: c.id,
       title: c.title,
       family: c.family,
-      hasAutomatedEvidence: !!(c.cloud_tests && c.cloud_tests[normalizedProvider])
+      hasAutomatedEvidence: isAutomated(c)
     }))
   };
 }
@@ -508,70 +534,56 @@ export async function getFedRAMPBaselineSummary(baseline, provider = 'aws') {
 }
 
 /**
- * Generate evidence collection for export control framework
- * @param {string} framework - Framework name (itar, irap, ismap)
- * @param {string} provider - Cloud provider
- * @returns {Promise<Object>} Evidence collection script and commands
+ * Generate an evidence collection script for a whole export control or government cloud framework
+ * @param {string} framework - Framework name (itar, ear, irap, ismap, pbmm)
+ * @param {string} provider - Cloud provider (aws, azure, gcp)
+ * @returns {Promise<Object>} Evidence collection script, its controls, and the settings it can use
  */
 export async function generateExportControlEvidence(framework, provider = 'aws') {
   const timestamp = new Date().toISOString();
-  const normalizedProvider = provider.toLowerCase();
+  const normalizedProvider = normalizeProvider(provider);
+  const { framework: name, version, controls, manual } = await getExportControlCommands(framework, normalizedProvider);
+  if (!controls.length) throw new Error(`${framework.toUpperCase()} has no evidence commands for ${normalizedProvider}`);
 
-  const frameworkData = await getExportControlCommands(framework, normalizedProvider);
-
-  let script = `#!/bin/bash
-# Export Control Evidence Collection Script
-# Framework: ${frameworkData.framework}
-# Version: ${frameworkData.version}
-# Provider: ${normalizedProvider.toUpperCase()}
-# Generated: ${timestamp}
-
-set -e
-
-echo "============================================"
-echo "Export Control Evidence Collection"
-echo "Framework: ${frameworkData.framework}"
-echo "Provider: ${normalizedProvider.toUpperCase()}"
-echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-echo "============================================"
-echo ""
-`;
-
-  for (const control of frameworkData.controls) {
-    script += `
-# ============================================
-# ${control.id}: ${control.title}
-# ============================================
-echo "=== ${control.id}: ${control.title} ==="
-`;
-
-    if (control.evidence_script) {
-      script += control.evidence_script;
-    } else if (control.commands && control.commands.length > 0) {
-      for (const cmd of control.commands) {
-        script += `echo ">> ${cmd.description}"\n`;
-        script += `${cmd.cmd} || echo "Command failed or not applicable"\n`;
-        script += `echo ""\n`;
-      }
-    }
-  }
-
-  script += `
-echo "============================================"
-echo "Evidence Collection Complete"
-echo "============================================"
-`;
+  const { script, checks, settings } = await buildEvidenceScript({
+    title: name,
+    provider: normalizedProvider,
+    controls,
+    manual,
+    generated: timestamp
+  });
 
   return {
-    framework: frameworkData.framework,
-    version: frameworkData.version,
+    framework: name,
+    version,
     provider: normalizedProvider,
+    settings,
     script,
-    controls: frameworkData.controls,
+    controls,
     metadata: {
       generated: timestamp,
-      totalControls: frameworkData.controls.length
+      checks,
+      totalControls: controls.length + manual.length,
+      automatedControls: controls.length
     }
   };
 }
 
+/**
+ * Generate the evidence collection script for a control ID, a FedRAMP control list
+ * or a framework that this toolkit has commands for
+ * @param {string} target - e.g. "AC-2", "KSI-IAM-APM", "EAR-3", "fedramp-moderate", "itar"
+ * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
+ * @returns {Promise<Object>|null} The generated evidence, or null when the text names none of these
+ */
+export function generateFrameworkEvidence(target, provider = 'aws') {
+  const name = target.trim().toUpperCase();
+  const baseline = /^FEDRAMP-(LOW|MODERATE|HIGH)$/.exec(name);
+  if (baseline) return generateFedRAMPBaselineEvidence(baseline[1], provider);
+  if (/^KSI(-[A-Z0-9]+)+$/.test(name)) return generateKSIEvidence(name, provider);
+  if (/^(ITAR|EAR|IRAP|ISMAP|PBMM)$/.test(name)) return generateExportControlEvidence(name, provider);
+  if (/^(ITAR|EAR|IRAP|ISMAP|PBMM)(-[A-Z0-9]+)+$/.test(name)) return generateExportControlItemEvidence(name, provider);
+  const control = /^([A-Z]{2})-\d+(\(\d+\))?$/.exec(name);
+  if (control && NIST_CONTROL_FAMILIES[control[1]]) return generateNISTControlEvidence(name, provider);
+  return null;
+}

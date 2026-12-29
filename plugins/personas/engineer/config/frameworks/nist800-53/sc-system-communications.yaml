@@ -17,12 +17,14 @@ controls:
             pass_criteria: "Organization exists"
       azure:
         commands:
-          - cmd: "az policy definition list --management-group MG_NAME"
+          - cmd: az policy definition list --management-group "$MANAGEMENT_GROUP"
+            for_each: management_group
             description: "List policy definitions"
             pass_criteria: "Policies are defined"
       gcp:
         commands:
-          - cmd: "gcloud resource-manager org-policies list --organization=ORG_ID"
+          - cmd: gcloud resource-manager org-policies list --organization="$ORG_ID"
+            for_each: organization
             description: "List organization policies"
             pass_criteria: "Policies are defined"
 
@@ -52,8 +54,8 @@ controls:
             pass_criteria: "Separate networks for different functions"
       kubernetes:
         commands:
-          - cmd: "kubectl get namespaces -l type=system"
-            description: "List system namespaces"
+          - cmd: kubectl get namespaces --show-labels
+            description: "List the namespaces, which keep system and user workloads apart"
             pass_criteria: "System and user namespaces are separated"
 
   SC-3:
@@ -129,11 +131,11 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== AWS Shield Status ==="
-          aws shield describe-subscription 2>/dev/null || echo "Shield Advanced not subscribed"
+          aws shield describe-subscription 2>/dev/null || echo "Shield Advanced not subscribed, or not readable"
           echo ""
           echo "=== WAF Web ACLs ==="
           aws wafv2 list-web-acls --scope REGIONAL --query 'WebACLs[*].{Name:Name,Id:Id}' --output table
-          aws wafv2 list-web-acls --scope CLOUDFRONT --query 'WebACLs[*].{Name:Name,Id:Id}' --output table
+          aws wafv2 list-web-acls --scope CLOUDFRONT --region us-east-1 --query 'WebACLs[*].{Name:Name,Id:Id}' --output table
           echo ""
           echo "=== CloudFront Distributions ==="
           aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,DomainName:DomainName,WebACLId:WebACLId}' --output table
@@ -248,7 +250,8 @@ controls:
             pass_criteria: "VPN gateways are documented"
       azure:
         commands:
-          - cmd: "az network vnet-gateway list"
+          - cmd: az network vnet-gateway list --resource-group "$RESOURCE_GROUP"
+            for_each: resource_group
             description: "List VNet Gateways"
             pass_criteria: "Gateways are limited and documented"
           - cmd: "az network express-route list"
@@ -276,7 +279,7 @@ controls:
           - cmd: "aws ec2 describe-transit-gateway-attachments"
             description: "List Transit Gateway attachments"
             pass_criteria: "Transit Gateway manages external connections"
-          - cmd: "aws networkfirewall list-firewalls"
+          - cmd: aws network-firewall list-firewalls
             description: "List Network Firewalls"
             pass_criteria: "Network Firewall at managed interfaces"
       azure:
@@ -317,8 +320,8 @@ controls:
             pass_criteria: "Implied deny rules are in effect"
       kubernetes:
         commands:
-          - cmd: "kubectl get networkpolicies -A -o json | jq '.items[] | select(.spec.policyTypes | contains([\"Ingress\",\"Egress\"]))'"
-            description: "Check default deny network policies"
+          - cmd: kubectl get networkpolicies -A -o json | jq '.items[] | select(.spec.podSelector == {}) | {namespace:.metadata.namespace,name:.metadata.name,denies:[.spec as $spec | $spec.policyTypes[]? | select((. == "Ingress" and ($spec.ingress // []) == []) or (. == "Egress" and ($spec.egress // []) == []))]} | select(.denies != [])'
+            description: "List the policies that deny all traffic to or from every pod in a namespace"
             pass_criteria: "Default deny policies exist"
 
   SC-8:
@@ -329,7 +332,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[*].{Arn:ListenerArn,Protocol:Protocol,SslPolicy:SslPolicy}'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[*].{Arn:ListenerArn,Protocol:Protocol,SslPolicy:SslPolicy}'
+            for_each: load_balancer
             description: "Check ELB listener protocols"
             pass_criteria: "HTTPS/TLS protocols only, strong SSL policy"
           - cmd: "aws apigateway get-rest-apis"
@@ -344,7 +348,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== ELB Listeners ==="
-          aws elbv2 describe-load-balancers --query 'LoadBalancers[*].LoadBalancerArn' --output text | while read lb; do
+          aws elbv2 describe-load-balancers --query 'LoadBalancers[*].[LoadBalancerArn]' --output text | while read -r lb; do
             echo "Load Balancer: $lb"
             aws elbv2 describe-listeners --load-balancer-arn "$lb" --query 'Listeners[*].{Protocol:Protocol,Port:Port,SslPolicy:SslPolicy}' --output table
           done
@@ -383,7 +387,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[?Protocol==`HTTPS`].{Arn:ListenerArn,SslPolicy:SslPolicy}'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[?Protocol==`HTTPS`].{Arn:ListenerArn,SslPolicy:SslPolicy}'
+            for_each: load_balancer
             description: "Check HTTPS listener SSL policies"
             pass_criteria: "Using ELBSecurityPolicy-TLS-1-2 or stronger"
           - cmd: "aws acm list-certificates --query 'CertificateSummaryList[*].{Domain:DomainName,Status:Status}'"
@@ -391,7 +396,8 @@ controls:
             pass_criteria: "Valid certificates for all endpoints"
       azure:
         commands:
-          - cmd: "az keyvault certificate list --vault-name VAULT"
+          - cmd: az keyvault certificate list --vault-name "$VAULT"
+            for_each: key_vault
             description: "List Key Vault certificates"
             pass_criteria: "Valid certificates for encryption"
       gcp:
@@ -408,20 +414,22 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws elbv2 describe-target-groups --query 'TargetGroups[*].{Name:TargetGroupName,IdleTimeout:Attributes}'"
+          - cmd: aws elbv2 describe-load-balancer-attributes --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Attributes[?contains(Key,`idle_timeout`)]'
+            for_each: load_balancer
             description: "Check target group idle timeout"
             pass_criteria: "Appropriate idle timeout configured"
-          - cmd: "aws ssm describe-document --name SSM-SessionManagerRunShell --query 'Document.Content'"
+          - cmd: aws ssm get-document --name SSM-SessionManagerRunShell --query 'Content' --output text
             description: "Check Session Manager timeout settings"
             pass_criteria: "Session timeout is configured"
       azure:
         commands:
-          - cmd: "az network application-gateway show --resource-group RG --name AG --query 'backendHttpSettingsCollection[*].{Name:name,Timeout:requestTimeout}'"
+          - cmd: az network application-gateway show --resource-group "$RESOURCE_GROUP" --name "$GATEWAY" --query 'backendHttpSettingsCollection[*].{Name:name,Timeout:requestTimeout}'
+            for_each: application_gateway
             description: "Check Application Gateway timeout"
             pass_criteria: "Appropriate timeout configured"
       gcp:
         commands:
-          - cmd: "gcloud compute backend-services describe SERVICE --format='value(timeoutSec)'"
+          - cmd: gcloud compute backend-services list --format='table(name,region.basename(),timeoutSec)'
             description: "Check backend service timeout"
             pass_criteria: "Appropriate timeout configured"
 
@@ -436,10 +444,12 @@ controls:
           - cmd: "aws kms list-keys"
             description: "List KMS keys"
             pass_criteria: "KMS keys exist for cryptographic operations"
-          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.{KeyState:KeyState,Origin:Origin,KeyManager:KeyManager}'"
+          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.{KeyState:KeyState,Origin:Origin,KeyManager:KeyManager}'
+            for_each: kms_key
             description: "Check KMS key configuration"
             pass_criteria: "Keys are enabled and properly managed"
-          - cmd: "aws kms get-key-rotation-status --key-id KEY_ID"
+          - cmd: aws kms get-key-rotation-status --key-id "$KEY_ID"
+            for_each: kms_key
             description: "Check key rotation status"
             pass_criteria: "Automatic key rotation enabled"
         evidence_script: |
@@ -448,10 +458,10 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== KMS Keys ==="
-          aws kms list-keys --query 'Keys[*].KeyId' --output text | while read key; do
+          aws kms list-keys --query 'Keys[*].[KeyId]' --output text | while read -r key; do
             echo "Key: $key"
             aws kms describe-key --key-id "$key" --query 'KeyMetadata.{State:KeyState,Origin:Origin,Manager:KeyManager}'
-            aws kms get-key-rotation-status --key-id "$key" 2>/dev/null || echo "Rotation status not available"
+            aws kms get-key-rotation-status --key-id "$key" 2>/dev/null || echo "Rotation status not available, or not readable"
             echo "---"
           done
       azure:
@@ -459,7 +469,8 @@ controls:
           - cmd: "az keyvault list --query '[].{Name:name,Location:location}'"
             description: "List Key Vaults"
             pass_criteria: "Key Vaults exist for key management"
-          - cmd: "az keyvault key list --vault-name VAULT"
+          - cmd: az keyvault key list --vault-name "$VAULT"
+            for_each: key_vault
             description: "List keys in Key Vault"
             pass_criteria: "Keys are properly managed"
       gcp:
@@ -467,7 +478,8 @@ controls:
           - cmd: "gcloud kms keyrings list --location=global"
             description: "List KMS key rings"
             pass_criteria: "Key rings exist"
-          - cmd: "gcloud kms keys list --keyring=KEYRING --location=LOCATION"
+          - cmd: gcloud kms keys list --keyring="$KEYRING" --location="$LOCATION"
+            for_each: keyring
             description: "List KMS keys"
             pass_criteria: "Keys are managed"
       kubernetes:
@@ -493,14 +505,16 @@ controls:
             pass_criteria: "Backup plans exist"
       azure:
         commands:
-          - cmd: "az keyvault show --name VAULT --query '{SoftDelete:properties.enableSoftDelete,PurgeProtection:properties.enablePurgeProtection}'"
+          - cmd: az keyvault show --name "$VAULT" --query '{SoftDelete:properties.enableSoftDelete,PurgeProtection:properties.enablePurgeProtection}'
+            for_each: key_vault
             description: "Check Key Vault soft delete and purge protection"
             pass_criteria: "Soft delete and purge protection enabled"
       gcp:
         commands:
-          - cmd: "gcloud kms keys describe KEY --keyring=KEYRING --location=LOCATION --format='value(primary.state)'"
-            description: "Check key state"
-            pass_criteria: "Key is enabled"
+          - cmd: gcloud kms keys versions list --key="$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='table(name.basename(),state)'
+            for_each: key
+            description: "Check the state of each key version"
+            pass_criteria: "The versions in use are enabled"
 
   SC-13:
     title: Cryptographic Protection
@@ -510,20 +524,24 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.{KeySpec:KeySpec,KeyUsage:KeyUsage}'"
+          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.{KeySpec:KeySpec,KeyUsage:KeyUsage}'
+            for_each: kms_key
             description: "Check KMS key specifications"
             pass_criteria: "FIPS-compliant key specifications"
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[?Protocol==`HTTPS`].SslPolicy'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[?Protocol==`HTTPS`].SslPolicy'
+            for_each: load_balancer
             description: "Check SSL policies for FIPS compliance"
             pass_criteria: "FIPS-compliant SSL policies"
       azure:
         commands:
-          - cmd: "az keyvault key show --vault-name VAULT --name KEY --query '{KeyType:key.kty,KeySize:key.keySize}'"
+          - cmd: az keyvault key show --vault-name "$VAULT" --name "$KEY" --query '{KeyType:key.kty,KeySize:key.keySize}'
+            for_each: key_vault_key
             description: "Check Key Vault key specifications"
             pass_criteria: "FIPS-compliant key specifications"
       gcp:
         commands:
-          - cmd: "gcloud kms keys describe KEY --keyring=KEYRING --location=LOCATION --format='value(versionTemplate.algorithm)'"
+          - cmd: gcloud kms keys describe "$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='value(versionTemplate.algorithm)'
+            for_each: key
             description: "Check KMS key algorithm"
             pass_criteria: "FIPS-compliant algorithm"
 
@@ -539,7 +557,8 @@ controls:
           - cmd: "aws acm list-certificates --query 'CertificateSummaryList[*].{Domain:DomainName,Status:Status,Type:Type}'"
             description: "List ACM certificates"
             pass_criteria: "Certificates are valid and from approved issuers"
-          - cmd: "aws acm describe-certificate --certificate-arn ARN --query 'Certificate.{Issuer:Issuer,NotAfter:NotAfter,Status:Status}'"
+          - cmd: aws acm describe-certificate --certificate-arn "$CERTIFICATE_ARN" --query 'Certificate.{Issuer:Issuer,NotAfter:NotAfter,Status:Status}'
+            for_each: certificate
             description: "Check certificate details"
             pass_criteria: "Certificate from approved issuer, not expired"
         evidence_script: |
@@ -548,14 +567,15 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== ACM Certificates ==="
-          aws acm list-certificates --query 'CertificateSummaryList[*].CertificateArn' --output text | while read arn; do
+          aws acm list-certificates --query 'CertificateSummaryList[*].[CertificateArn]' --output text | while read -r arn; do
             echo "Certificate: $arn"
             aws acm describe-certificate --certificate-arn "$arn" --query 'Certificate.{Domain:DomainName,Issuer:Issuer,Status:Status,NotAfter:NotAfter}'
             echo "---"
           done
       azure:
         commands:
-          - cmd: "az keyvault certificate list --vault-name VAULT --query '[].{Name:name,Enabled:attributes.enabled}'"
+          - cmd: az keyvault certificate list --vault-name "$VAULT" --query '[].{Name:name,Enabled:attributes.enabled}'
+            for_each: key_vault
             description: "List Key Vault certificates"
             pass_criteria: "Certificates are valid"
       gcp:
@@ -576,7 +596,8 @@ controls:
           - cmd: "aws route53 list-hosted-zones"
             description: "List Route 53 hosted zones"
             pass_criteria: "Hosted zones are configured"
-          - cmd: "aws route53 get-dnssec --hosted-zone-id ZONE_ID"
+          - cmd: aws route53 get-dnssec --hosted-zone-id "$HOSTED_ZONE_ID"
+            for_each: public_hosted_zone
             description: "Check DNSSEC status"
             pass_criteria: "DNSSEC is enabled"
       azure:
@@ -589,7 +610,8 @@ controls:
           - cmd: "gcloud dns managed-zones list"
             description: "List Cloud DNS zones"
             pass_criteria: "DNS zones are configured"
-          - cmd: "gcloud dns managed-zones describe ZONE --format='value(dnssecConfig.state)'"
+          - cmd: gcloud dns managed-zones describe "$ZONE" --format='value(dnssecConfig.state)'
+            for_each: public_dns_zone
             description: "Check DNSSEC status"
             pass_criteria: "DNSSEC is on"
 
@@ -631,17 +653,20 @@ controls:
           - cmd: "aws route53 list-hosted-zones --query 'HostedZones[*].{Name:Name,Config:Config}'"
             description: "Check hosted zone configuration"
             pass_criteria: "Multiple name servers configured"
-          - cmd: "aws route53 get-hosted-zone --id ZONE_ID --query 'DelegationSet'"
+          - cmd: aws route53 get-hosted-zone --id "$HOSTED_ZONE_ID" --query 'DelegationSet'
+            for_each: public_hosted_zone
             description: "Check delegation set"
             pass_criteria: "Multiple NS records for redundancy"
       azure:
         commands:
-          - cmd: "az network dns zone show --resource-group RG --name ZONE --query 'nameServers'"
+          - cmd: az network dns zone show --resource-group "$RESOURCE_GROUP" --name "$ZONE" --query 'nameServers'
+            for_each: dns_zone
             description: "Check DNS zone name servers"
             pass_criteria: "Multiple name servers configured"
       gcp:
         commands:
-          - cmd: "gcloud dns managed-zones describe ZONE --format='value(nameServers)'"
+          - cmd: gcloud dns managed-zones describe "$ZONE" --format='value(nameServers)'
+            for_each: public_dns_zone
             description: "Check managed zone name servers"
             pass_criteria: "Multiple name servers configured"
 
@@ -653,7 +678,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[?Protocol==`HTTPS`]'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[?Protocol==`HTTPS`]'
+            for_each: load_balancer
             description: "Check for HTTPS listeners"
             pass_criteria: "All web traffic uses HTTPS"
           - cmd: "aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,HttpVersion:HttpVersion,ViewerProtocolPolicy:DefaultCacheBehavior.ViewerProtocolPolicy}'"
@@ -661,7 +687,8 @@ controls:
             pass_criteria: "HTTPS required or redirect-to-https"
       azure:
         commands:
-          - cmd: "az webapp show --resource-group RG --name APP --query 'httpsOnly'"
+          - cmd: az webapp show --resource-group "$RESOURCE_GROUP" --name "$APP" --query 'httpsOnly'
+            for_each: web_app
             description: "Check web app HTTPS only"
             pass_criteria: "HTTPS only is true"
       gcp:
@@ -681,7 +708,8 @@ controls:
           - cmd: "aws ec2 describe-volumes --query 'Volumes[*].{VolumeId:VolumeId,Encrypted:Encrypted,KmsKeyId:KmsKeyId}'"
             description: "Check EBS volume encryption"
             pass_criteria: "All volumes are encrypted"
-          - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
+          - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 bucket encryption"
             pass_criteria: "Default encryption enabled"
           - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,StorageEncrypted:StorageEncrypted,KmsKeyId:KmsKeyId}'"
@@ -701,14 +729,15 @@ controls:
           echo "=== S3 Bucket Encryption ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "Bucket: $bucket - "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED, or not readable"
           done
           echo ""
           echo "=== RDS Encryption ==="
           aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,StorageEncrypted:StorageEncrypted}' --output table
       azure:
         commands:
-          - cmd: "az disk list --query '[].{Name:name,Encrypted:encryptionSettingsCollection.enabled}'"
+          - cmd: az disk list --resource-group "$RESOURCE_GROUP" --query '[].{Name:name,Encrypted:encryptionSettingsCollection.enabled}'
+            for_each: resource_group
             description: "Check disk encryption"
             pass_criteria: "All disks are encrypted"
           - cmd: "az storage account list --query '[].{Name:name,Encryption:encryption.services.blob.enabled}'"
@@ -719,7 +748,8 @@ controls:
           - cmd: "gcloud compute disks list --format='table(name,diskEncryptionKey)'"
             description: "Check disk encryption"
             pass_criteria: "All disks use CMEK or default encryption"
-          - cmd: "gsutil kms encryption gs://BUCKET"
+          - cmd: gcloud storage buckets describe "gs://$BUCKET" --format='json(name,default_kms_key)'
+            for_each: bucket
             description: "Check GCS bucket encryption"
             pass_criteria: "Bucket uses KMS encryption"
       kubernetes:
@@ -744,17 +774,20 @@ controls:
           - cmd: "aws ec2 get-ebs-encryption-by-default"
             description: "Check default EBS encryption setting"
             pass_criteria: "EbsEncryptionByDefault is true"
-          - cmd: "aws s3api get-bucket-encryption --bucket BUCKET --query 'ServerSideEncryptionConfiguration'"
+          - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET" --query 'ServerSideEncryptionConfiguration'
+            for_each: bucket
             description: "Check S3 encryption algorithm"
             pass_criteria: "AES256 or aws:kms encryption"
       azure:
         commands:
-          - cmd: "az vm encryption show --resource-group RG --name VM"
+          - cmd: az vm encryption show --resource-group "$RESOURCE_GROUP" --name "$VM"
+            for_each: virtual_machine
             description: "Check VM disk encryption"
             pass_criteria: "Disk encryption enabled"
       gcp:
         commands:
-          - cmd: "gcloud compute disks describe DISK --format='value(diskEncryptionKey.kmsKeyName)'"
+          - cmd: gcloud compute disks describe "$DISK" --zone="$ZONE" --format='value(diskEncryptionKey.kmsKeyName)'
+            for_each: disk
             description: "Check disk CMEK encryption"
             pass_criteria: "CMEK key specified"
 
@@ -769,7 +802,8 @@ controls:
           - cmd: "aws lambda list-functions --query 'Functions[*].{Name:FunctionName,Runtime:Runtime,PackageType:PackageType}'"
             description: "List Lambda functions (isolated by default)"
             pass_criteria: "Lambda provides process isolation"
-          - cmd: "aws ecs describe-clusters"
+          - cmd: aws ecs describe-clusters --clusters "$CLUSTER_ARN"
+            for_each: ecs_cluster
             description: "List ECS clusters"
             pass_criteria: "Container isolation configured"
       azure:
@@ -793,9 +827,9 @@ controls:
           - cmd: "kubectl get pods -A -o json | jq '.items[] | {name:.metadata.name,securityContext:.spec.securityContext}'"
             description: "Check pod security contexts"
             pass_criteria: "Security contexts enforce isolation"
-          - cmd: "kubectl get podsecuritypolicies"
-            description: "Check pod security policies"
-            pass_criteria: "PSPs enforce isolation"
+          - cmd: kubectl get namespaces -o json | jq '.items[] | {name:.metadata.name,podSecurity:(.metadata.labels["pod-security.kubernetes.io/enforce"] // "not set")}'
+            description: "Check the Pod Security Standard enforced in each namespace"
+            pass_criteria: "Every namespace that runs workloads enforces the baseline or restricted standard"
 
   SC-43:
     title: Usage Restrictions
@@ -809,7 +843,8 @@ controls:
           - cmd: "aws lambda list-functions --query 'Functions[*].{Name:FunctionName,Runtime:Runtime}'"
             description: "List Lambda runtimes"
             pass_criteria: "Only approved runtimes in use"
-          - cmd: "aws ecr get-repository-policy --repository-name REPO"
+          - cmd: aws ecr get-repository-policy --repository-name "$REPOSITORY"
+            for_each: ecr_repository
             description: "Check ECR repository policy"
             pass_criteria: "Repository access is restricted"
       azure:

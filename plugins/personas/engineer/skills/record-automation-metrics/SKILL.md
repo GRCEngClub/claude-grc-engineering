@@ -72,7 +72,7 @@ Metric rows follow [`docs/GRC-DATA.md`](../../../../../docs/GRC-DATA.md) and
 1. Run the writer directly:
 
    ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/record-automation-metrics.js" "$ARGUMENTS"
+   node "${CLAUDE_PLUGIN_ROOT}/scripts/record-automation-metrics.js" $ARGUMENTS
    ```
 
    For batch mode, copy the example config into the project and point at the copy. Paths inside a config resolve from the config's own folder, so running the bundled file in place would write snapshots inside the plugin:

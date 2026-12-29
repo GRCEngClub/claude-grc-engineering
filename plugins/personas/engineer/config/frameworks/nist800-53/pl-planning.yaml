@@ -40,7 +40,7 @@ controls:
           aws securityhub get-enabled-standards --query 'StandardsSubscriptions[*].{Standard:StandardsArn,Status:StandardsStatus}' --output table
           echo ""
           echo "=== Conformance Packs ==="
-          aws configservice describe-conformance-packs --query 'ConformancePackDetails[*].{Name:ConformancePackName,Status:ConformancePackState}' --output table
+          aws configservice describe-conformance-pack-status --query 'ConformancePackStatusDetails[*].{Name:ConformancePackName,Status:ConformancePackState}' --output table
       azure:
         commands:
           - cmd: "az security regulatory-compliance-standards list"
@@ -48,7 +48,8 @@ controls:
             pass_criteria: "Compliance standards document controls"
       gcp:
         commands:
-          - cmd: "gcloud scc sources list --organization=ORG_ID"
+          - cmd: gcloud scc sources list "organizations/$ORG_ID"
+            for_each: organization
             description: "List SCC sources"
             pass_criteria: "SCC documents security"
 
@@ -66,7 +67,8 @@ controls:
             pass_criteria: "Account policies support rules of behavior"
       azure:
         commands:
-          - cmd: "az ad terms-of-use list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identityGovernance/termsOfUse/agreements" 'value[].{Name:displayName,MustView:isViewingBeforeAcceptanceRequired}'
+            for_each: graph
             description: "Check Terms of Use"
             pass_criteria: "Terms of Use are defined"
 
@@ -97,7 +99,7 @@ controls:
           aws ec2 describe-subnets --query 'Subnets[*].{SubnetId:SubnetId,VpcId:VpcId,CidrBlock:CidrBlock,AZ:AvailabilityZone}' --output table
           echo ""
           echo "=== Account Structure ==="
-          aws organizations list-accounts --query 'Accounts[*].{Id:Id,Name:Name,Status:Status}' --output table 2>/dev/null || echo "Not organization master"
+          aws organizations list-accounts --query 'Accounts[*].{Id:Id,Name:Name,Status:Status}' --output table 2>/dev/null || echo "Not organization master, or not readable"
       azure:
         commands:
           - cmd: "az network vnet list"
@@ -142,7 +144,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws configservice describe-conformance-pack-compliance --conformance-pack-name PACK"
+          - cmd: aws configservice describe-conformance-pack-compliance --conformance-pack-name "$CONFORMANCE_PACK"
+            for_each: conformance_pack
             description: "Check conformance pack customization"
             pass_criteria: "Baseline is tailored appropriately"
       azure:

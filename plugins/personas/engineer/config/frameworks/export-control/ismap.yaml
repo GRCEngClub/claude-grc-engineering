@@ -45,7 +45,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== AWS Organization ==="
-          aws organizations describe-organization 2>/dev/null || echo "Not an organization master"
+          aws organizations describe-organization 2>/dev/null || echo "Not an organization master, or not readable"
           echo ""
           echo "=== Service Control Policies ==="
           aws organizations list-policies --filter SERVICE_CONTROL_POLICY --query 'Policies[*].{Name:Name,Id:Id}' --output table 2>/dev/null || echo "N/A"
@@ -59,7 +59,8 @@ controls:
             pass_criteria: "Policies support ISMAP requirements"
       gcp:
         commands:
-          - cmd: "gcloud resource-manager org-policies list --organization=ORG_ID"
+          - cmd: gcloud resource-manager org-policies list --organization="$ORG_ID"
+            for_each: organization
             description: "List organization policies"
             pass_criteria: "Org policies support ISMAP"
 
@@ -82,7 +83,8 @@ controls:
             pass_criteria: "Custom roles define responsibilities"
       gcp:
         commands:
-          - cmd: "gcloud iam roles list --project=PROJECT"
+          - cmd: gcloud iam roles list --project="$PROJECT_ID"
+            for_each: project
             description: "List custom roles"
             pass_criteria: "Roles define responsibilities"
 
@@ -119,7 +121,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Resource Inventory by Type ==="
-          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].ResourceARN' --output text | cut -d: -f6 | sort | uniq -c | sort -rn
+          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].[ResourceARN]' --output text | cut -d: -f3 | sort | uniq -c | sort -rn
           echo ""
           echo "=== EC2 Instances ==="
           aws ec2 describe-instances --query 'Reservations[*].Instances[*].{Id:InstanceId,Type:InstanceType,State:State.Name}' --output table
@@ -146,7 +148,8 @@ controls:
           - cmd: "aws iam list-virtual-mfa-devices"
             description: "Check MFA devices"
             pass_criteria: "MFA enabled"
-          - cmd: "aws iam list-users --query 'Users[*].UserName' --output text | xargs -I {} aws iam list-attached-user-policies --user-name {}"
+          - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user policies"
             pass_criteria: "Least privilege enforced"
         evidence_script: |
@@ -161,12 +164,14 @@ controls:
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "Check CA policies"
             pass_criteria: "Access control policies defined"
       gcp:
         commands:
-          - cmd: "gcloud iam policies get-iam-policy PROJECT"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID"
+            for_each: project
             description: "Check IAM policy"
             pass_criteria: "Access control configured"
 
@@ -182,7 +187,8 @@ controls:
           - cmd: "aws ec2 describe-volumes --query 'Volumes[*].{VolumeId:VolumeId,Encrypted:Encrypted}'"
             description: "Check EBS encryption"
             pass_criteria: "Volumes are encrypted"
-          - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
+          - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 encryption"
             pass_criteria: "Buckets are encrypted"
         evidence_script: |
@@ -199,7 +205,7 @@ controls:
           echo "=== S3 Bucket Encryption ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED, or not readable"
           done
       azure:
         commands:
@@ -224,10 +230,12 @@ controls:
           - cmd: "aws s3api list-buckets --query 'Buckets[*].Name' --output table"
             description: "List S3 buckets; read each one's location with aws s3api get-bucket-location"
             pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
-          - cmd: "aws ec2 describe-instances --region REGION --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table"
+          - cmd: aws ec2 describe-instances --region "$REGION" --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table
+            for_each: region
             description: "List instance locations; repeat for every enabled region"
             pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
-          - cmd: "aws rds describe-db-instances --region REGION --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table"
+          - cmd: aws rds describe-db-instances --region "$REGION" --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table
+            for_each: region
             description: "List database locations; repeat for every enabled region"
             pass_criteria: "Every location is listed, covered by the provider's physical security report, and allowed by the customer's written location requirement, if there is one"
         evidence_script: |
@@ -334,7 +342,8 @@ controls:
           - cmd: "aws ec2 describe-security-groups"
             description: "Check security groups"
             pass_criteria: "Firewall rules configured"
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[*].{Protocol:Protocol,SslPolicy:SslPolicy}'"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[*].{Protocol:Protocol,SslPolicy:SslPolicy}'
+            for_each: load_balancer
             description: "Check TLS configuration"
             pass_criteria: "TLS 1.2+ required"
       azure:
@@ -362,7 +371,7 @@ controls:
             pass_criteria: "External access is documented"
       azure:
         commands:
-          - cmd: "az ad sp list"
+          - cmd: "az ad sp list --all"
             description: "List service principals"
             pass_criteria: "Third-party access controlled"
 
@@ -380,12 +389,14 @@ controls:
             pass_criteria: "Security monitoring active"
       azure:
         commands:
-          - cmd: "az sentinel incident list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel incident list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List Sentinel incidents"
             pass_criteria: "Incident management configured"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"' --limit=20
+            for_each: organization
             description: "List SCC findings"
             pass_criteria: "Security monitoring active"
 
@@ -408,7 +419,8 @@ controls:
             pass_criteria: "Backup configured"
       gcp:
         commands:
-          - cmd: "gcloud sql instances describe INSTANCE --format='value(settings.backupConfiguration)'"
+          - cmd: gcloud sql instances describe "$SQL_INSTANCE" --format='value(settings.backupConfiguration)'
+            for_each: sql_instance
             description: "Check SQL backup"
             pass_criteria: "Backup configured"
 
@@ -449,7 +461,7 @@ controls:
             pass_criteria: "Data governance enabled"
       gcp:
         commands:
-          - cmd: "gcloud dlp jobs list"
+          - cmd: gcloud asset search-all-resources --asset-types='dlp.googleapis.com/DlpJob,dlp.googleapis.com/JobTrigger,dlp.googleapis.com/DiscoveryConfig' --format='table(name,assetType,location)'
             description: "Check DLP jobs"
             pass_criteria: "PII detection enabled"
 

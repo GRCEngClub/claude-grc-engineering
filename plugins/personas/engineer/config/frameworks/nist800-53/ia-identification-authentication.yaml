@@ -17,12 +17,14 @@ controls:
             pass_criteria: "Password policy is defined"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "List Conditional Access policies"
             pass_criteria: "CA policies are defined"
       gcp:
         commands:
-          - cmd: "gcloud iam policies get-iam-policy PROJECT_ID"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID"
+            for_each: project
             description: "Get IAM policy"
             pass_criteria: "IAM policy is defined"
 
@@ -55,7 +57,8 @@ controls:
           aws iam get-account-summary --output table
       azure:
         commands:
-          - cmd: "az ad user list --query '[].{UPN:userPrincipalName,Enabled:accountEnabled}'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,accountEnabled" 'value[].{UPN:userPrincipalName,Enabled:accountEnabled}'
+            for_each: graph
             description: "List Entra ID users"
             pass_criteria: "All users have unique UPNs"
           - cmd: "az ad sp list --all --query '[].{Name:displayName,Type:servicePrincipalType}'"
@@ -66,7 +69,8 @@ controls:
           - cmd: "gcloud iam service-accounts list"
             description: "List service accounts"
             pass_criteria: "Service accounts are unique and documented"
-          - cmd: "gcloud identity groups list --organization=ORG_ID"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
+            for_each: organization
             description: "List identity groups"
             pass_criteria: "Groups support identity management"
       kubernetes:
@@ -87,10 +91,11 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-users --query 'Users[*].UserName' --output text | xargs -I {} aws iam list-mfa-devices --user-name {}"
+          - cmd: aws iam list-mfa-devices --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check MFA for all users"
             pass_criteria: "All privileged users have MFA enabled"
-          - cmd: "aws iam get-credential-report"
+          - cmd: credential_report
             description: "Get credential report for MFA status"
             pass_criteria: "MFA active for privileged users"
           - cmd: "aws iam list-virtual-mfa-devices"
@@ -102,23 +107,24 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== User MFA Status ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,4,8 | head -20
+          credential_report | cut -d',' -f1,4,8
           echo ""
           echo "=== Virtual MFA Devices ==="
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{SerialNumber:SerialNumber,User:User.UserName}' --output table
       azure:
         commands:
-          - cmd: "az ad user list --query '[].{UPN:userPrincipalName,MFA:strongAuthenticationDetail}'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/reports/authenticationMethods/userRegistrationDetails" 'value[].{UPN:userPrincipalName,Admin:isAdmin,MFA:isMfaRegistered}'
+            for_each: graph
             description: "Check user MFA status"
             pass_criteria: "MFA enabled for privileged users"
-          - cmd: "az ad conditional-access policy list --query '[?conditions.users.includeRoles!=null]'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?conditions.users.includeRoles].{Name:displayName,State:state,Roles:conditions.users.includeRoles,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "Check CA policies for privileged roles"
             pass_criteria: "CA policies require MFA for privileged access"
       gcp:
         commands:
-          - cmd: "gcloud identity groups memberships list --group-email=ADMIN_GROUP"
+          - cmd: gcloud identity groups memberships list --group-email="$ADMIN_GROUP_EMAIL"
+            needs: [ADMIN_GROUP_EMAIL]
             description: "List admin group members"
             pass_criteria: "Admin users have 2-step verification"
       kubernetes:
@@ -136,17 +142,19 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d"
+          - cmd: credential_report
             description: "Generate and retrieve credential report"
             pass_criteria: "MFA enabled for all users"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[?conditions.users.includeUsers[0]==`All`]'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?conditions.users.includeUsers[0]==`All`].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "Check CA policies for all users"
             pass_criteria: "CA policies require MFA for all users"
       gcp:
         commands:
-          - cmd: "gcloud organizations get-iam-policy ORG_ID"
+          - cmd: gcloud organizations get-iam-policy "$ORG_ID"
+            for_each: organization
             description: "Check organization IAM policy"
             pass_criteria: "2-step verification enforced"
 
@@ -164,7 +172,8 @@ controls:
             pass_criteria: "Hardware MFA devices used for high-privileged accounts"
       azure:
         commands:
-          - cmd: "az ad authentication-method list"
+          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/policies/authenticationMethodsPolicy" --query 'authenticationMethodConfigurations[].{Method:id,State:state}'
+            for_each: graph
             description: "List authentication methods"
             pass_criteria: "Hardware security keys or separate device MFA configured"
 
@@ -185,7 +194,8 @@ controls:
             pass_criteria: "Password policy supports strong authentication"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[].{Name:displayName,Grant:grantControls}'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls}'
+            for_each: graph
             description: "Check CA grant controls"
             pass_criteria: "MFA with replay resistance required"
 
@@ -208,10 +218,12 @@ controls:
             pass_criteria: "Managed instances are identified"
       azure:
         commands:
-          - cmd: "az ad device list --query '[].{Name:displayName,TrustType:trustType}'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/devices" 'value[].{Name:displayName,TrustType:trustType,Managed:isManaged}'
+            for_each: graph
             description: "List Entra ID devices"
             pass_criteria: "Devices are registered with Entra ID"
-          - cmd: "az iot hub device-identity list --hub-name HUB"
+          - cmd: az iot hub device-identity list --hub-name "$HUB" --top -1
+            for_each: iot_hub
             description: "List IoT Hub devices"
             pass_criteria: "IoT devices are registered"
       gcp:
@@ -219,9 +231,10 @@ controls:
           - cmd: "gcloud compute instances list --format='table(name,serviceAccounts.email)'"
             description: "List instances with service accounts"
             pass_criteria: "Instances have service account identities"
-          - cmd: "gcloud iot devices list --registry=REGISTRY --region=REGION"
-            description: "List IoT devices"
-            pass_criteria: "IoT devices are registered"
+          - cmd: gcloud access-context-manager policies list --organization="$ORG_ID"
+            for_each: organization
+            description: "List the access policies, which can require a known device"
+            pass_criteria: "An access policy requires devices to be identified"
       kubernetes:
         commands:
           - cmd: "kubectl get nodes -o json | jq '.items[] | {name:.metadata.name,labels:.metadata.labels}'"
@@ -243,8 +256,8 @@ controls:
           - cmd: "aws iam list-roles --query 'Roles[*].{RoleName:RoleName,RoleId:RoleId}'"
             description: "List role identifiers"
             pass_criteria: "Role IDs are unique"
-          - cmd: "aws iam list-service-accounts --query 'ServiceAccounts[*].ServiceAccountId'"
-            description: "List service account identifiers"
+          - cmd: aws iam list-roles --path-prefix /aws-service-role/ --query 'Roles[].{Role:RoleName,Id:RoleId}'
+            description: "List service-linked role identifiers"
             pass_criteria: "Service account IDs are unique"
         evidence_script: |
           #!/bin/bash
@@ -258,13 +271,15 @@ controls:
           aws iam list-roles --query 'Roles[*].{RoleName:RoleName,RoleId:RoleId}' --output table
           echo ""
           echo "=== Service Account Identifiers ==="
-          aws iam list-service-specific-credentials --user-name USER 2>/dev/null || echo "No service-specific credentials"
+          for user in $(aws iam list-users --query 'Users[*].UserName' --output text); do
+            aws iam list-service-specific-credentials --user-name "$user" --query 'ServiceSpecificCredentials[*].{User:UserName,Service:ServiceName,Status:Status}' --output table
+          done
       azure:
         commands:
           - cmd: "az ad user list --query '[].{UPN:userPrincipalName,ObjectId:id}'"
             description: "List user identifiers"
             pass_criteria: "User IDs are unique"
-          - cmd: "az ad app list --query '[].{Name:displayName,AppId:appId}'"
+          - cmd: "az ad app list --all --query '[].{Name:displayName,AppId:appId}'"
             description: "List application identifiers"
             pass_criteria: "App IDs are unique"
       gcp:
@@ -291,17 +306,20 @@ controls:
           - cmd: "aws iam list-users --query 'Users[*].{UserName:UserName,Tags:Tags}'"
             description: "Check user tags for status identification"
             pass_criteria: "Users have tags indicating their status"
-          - cmd: "aws iam list-user-tags --user-name USERNAME"
+          - cmd: aws iam list-user-tags --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Get user tags"
             pass_criteria: "User status is tagged (employee, contractor, etc.)"
       azure:
         commands:
-          - cmd: "az ad user list --query '[].{UPN:userPrincipalName,UserType:userType,JobTitle:jobTitle}'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,userType,jobTitle" 'value[].{UPN:userPrincipalName,UserType:userType,JobTitle:jobTitle}'
+            for_each: graph
             description: "Check user type and attributes"
             pass_criteria: "User type identifies status"
       gcp:
         commands:
-          - cmd: "gcloud iam service-accounts describe SA_EMAIL --format='value(description)'"
+          - cmd: gcloud iam service-accounts describe "$SERVICE_ACCOUNT" --format='value(description)'
+            for_each: service_account
             description: "Check service account description"
             pass_criteria: "Service account purpose is documented"
 
@@ -318,7 +336,8 @@ controls:
           - cmd: "aws iam get-account-password-policy"
             description: "Get password policy"
             pass_criteria: "Password policy meets requirements"
-          - cmd: "aws iam list-access-keys --user-name USERNAME"
+          - cmd: aws iam list-access-keys --user-name "$USER_NAME"
+            for_each: iam_user
             description: "List access keys for user"
             pass_criteria: "Access keys are managed"
           - cmd: "aws secretsmanager list-secrets"
@@ -342,15 +361,18 @@ controls:
           aws secretsmanager list-secrets --query 'SecretList[*].{Name:Name,RotationEnabled:RotationEnabled,LastRotated:LastRotatedDate}' --output table
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[].{Name:displayName,State:state}'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state}'
+            for_each: graph
             description: "List authentication policies"
             pass_criteria: "Authentication policies are defined"
-          - cmd: "az keyvault secret list --vault-name VAULT"
+          - cmd: az keyvault secret list --vault-name "$VAULT"
+            for_each: key_vault
             description: "List Key Vault secrets"
             pass_criteria: "Secrets are managed in Key Vault"
       gcp:
         commands:
-          - cmd: "gcloud iam service-accounts keys list --iam-account=SA_EMAIL"
+          - cmd: gcloud iam service-accounts keys list --iam-account="$SERVICE_ACCOUNT"
+            for_each: service_account
             description: "List service account keys"
             pass_criteria: "Keys are properly managed"
           - cmd: "gcloud secrets list"
@@ -383,12 +405,14 @@ controls:
           aws iam get-account-password-policy --output table
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[?contains(displayName,`password`)]'"
-            description: "Check password-related CA policies"
+          - cmd: graph_list "$GRAPH_URL/v1.0/groupSettings" 'value[?displayName==`Password Rule Settings`].values'
+            for_each: graph
+            description: "Check the password protection settings, such as banned passwords and lockout"
             pass_criteria: "Password policies enforce complexity"
       gcp:
         commands:
-          - cmd: "gcloud identity password-policies describe"
+          - cmd: |-
+              echo 'gcloud cannot read the Google Workspace password policy. Export it from the Admin console: Security > Authentication > Password management.'
             description: "Check password policy"
             pass_criteria: "Password policy enforces complexity"
 
@@ -402,7 +426,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-ssh-public-keys --user-name USERNAME"
+          - cmd: aws iam list-ssh-public-keys --user-name "$USER_NAME"
+            for_each: iam_user
             description: "List SSH public keys for user"
             pass_criteria: "SSH keys are managed"
           - cmd: "aws acm list-certificates --query 'CertificateSummaryList[*].{Domain:DomainName,Status:Status}'"
@@ -413,7 +438,8 @@ controls:
             pass_criteria: "Key pairs are documented"
       azure:
         commands:
-          - cmd: "az keyvault certificate list --vault-name VAULT"
+          - cmd: az keyvault certificate list --vault-name "$VAULT"
+            for_each: key_vault
             description: "List Key Vault certificates"
             pass_criteria: "Certificates are managed"
       gcp:
@@ -444,12 +470,14 @@ controls:
             pass_criteria: "Sensitive parameters use SecureString"
       azure:
         commands:
-          - cmd: "az keyvault show --name VAULT --query '{SoftDelete:properties.enableSoftDelete,RBAC:properties.enableRbacAuthorization}'"
+          - cmd: az keyvault show --name "$VAULT" --query '{SoftDelete:properties.enableSoftDelete,RBAC:properties.enableRbacAuthorization}'
+            for_each: key_vault
             description: "Check Key Vault protection"
             pass_criteria: "Soft delete and RBAC enabled"
       gcp:
         commands:
-          - cmd: "gcloud secrets describe SECRET --format='value(replication)'"
+          - cmd: gcloud secrets describe "$SECRET" --format='value(replication)'
+            for_each: secret
             description: "Check secret replication (protection)"
             pass_criteria: "Appropriate replication for protection"
 
@@ -463,25 +491,27 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws lambda list-functions --query 'Functions[*].{Name:FunctionName,EnvVars:Environment.Variables}'"
-            description: "Check Lambda environment variables"
+          - cmd: aws lambda list-functions --query 'Functions[].{Name:FunctionName,VariableNames:keys(Environment.Variables || `{}`)}'
+            description: "List the names, not the values, of Lambda environment variables"
             pass_criteria: "No plaintext credentials in environment variables"
           - cmd: "aws codepipeline list-pipelines"
             description: "List CodePipeline pipelines"
             pass_criteria: "Review pipelines for embedded credentials"
       azure:
         commands:
-          - cmd: "az functionapp config appsettings list --resource-group RG --name APP"
-            description: "Check Function App settings"
+          - cmd: az functionapp config appsettings list --resource-group "$RESOURCE_GROUP" --name "$APP" --query '[].name'
+            for_each: function_app
+            description: "List the names, not the values, of function app settings"
             pass_criteria: "No plaintext credentials in settings"
       gcp:
         commands:
-          - cmd: "gcloud functions describe FUNCTION --format='value(environmentVariables)'"
-            description: "Check Cloud Function environment"
+          - cmd: gcloud functions describe "$FUNCTION" --region="$REGION" --format=json | jq '(.environmentVariables // .serviceConfig.environmentVariables // {}) | keys'
+            for_each: cloud_function
+            description: "List the names, not the values, of function environment variables"
             pass_criteria: "No plaintext credentials"
       kubernetes:
         commands:
-          - cmd: "kubectl get pods -A -o json | jq '.items[].spec.containers[].env[]? | select(.value!=null and (.name | test(\"PASSWORD|SECRET|KEY|TOKEN\"; \"i\")))'"
+          - cmd: kubectl get pods -A -o json | jq '.items[] | .metadata as $pod | .spec.containers[].env[]? | select(.value!=null and (.name | test("PASSWORD|SECRET|KEY|TOKEN"; "i"))) | {namespace:$pod.namespace,pod:$pod.name,variable:.name}'
             description: "Check for hardcoded secrets in env vars"
             pass_criteria: "No hardcoded sensitive values"
 
@@ -493,17 +523,19 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cognito-idp describe-user-pool --user-pool-id POOL_ID"
+          - cmd: aws cognito-idp describe-user-pool --user-pool-id "$USER_POOL_ID"
+            for_each: cognito_user_pool
             description: "Check Cognito user pool settings"
             pass_criteria: "Error messages do not reveal user existence"
       azure:
         commands:
-          - cmd: "az ad b2c identity-provider list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/identityProviders" 'value[].{Name:displayName,Type:identityProviderType}'
+            for_each: graph
             description: "Check identity provider configuration"
             pass_criteria: "Authentication feedback is obscured"
       gcp:
         commands:
-          - cmd: "gcloud identity provider-configurations list"
+          - cmd: echo 'Google sign-in pages hide the password as it is typed. There is no setting to collect.'
             description: "Check identity provider configuration"
             pass_criteria: "Authentication feedback is obscured"
 
@@ -516,20 +548,23 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws kms describe-key --key-id KEY_ID --query 'KeyMetadata.{Origin:Origin,KeyState:KeyState}'"
+          - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.{Origin:Origin,KeyState:KeyState}'
+            for_each: kms_key
             description: "Check KMS key origin"
             pass_criteria: "Key origin is appropriate (AWS_KMS or EXTERNAL)"
-          - cmd: "aws cloudhsm describe-clusters"
+          - cmd: aws cloudhsmv2 describe-clusters
             description: "List CloudHSM clusters"
             pass_criteria: "CloudHSM for FIPS 140-2 Level 3"
       azure:
         commands:
-          - cmd: "az keyvault show --name VAULT --query 'properties.sku'"
+          - cmd: az keyvault show --name "$VAULT" --query 'properties.sku'
+            for_each: key_vault
             description: "Check Key Vault SKU"
             pass_criteria: "Premium SKU for HSM-backed keys"
       gcp:
         commands:
-          - cmd: "gcloud kms keys describe KEY --keyring=KEYRING --location=LOCATION --format='value(primary.protectionLevel)'"
+          - cmd: gcloud kms keys describe "$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='value(versionTemplate.protectionLevel)'
+            for_each: key
             description: "Check KMS key protection level"
             pass_criteria: "HSM protection level for high security"
 
@@ -545,7 +580,7 @@ controls:
           - cmd: "aws iam list-roles --query 'Roles[?AssumeRolePolicyDocument.Statement[?Principal.Federated!=null]]'"
             description: "List federated roles"
             pass_criteria: "Federated access is documented"
-          - cmd: "aws cognito-idp list-user-pools --max-results 10"
+          - cmd: aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}'
             description: "List Cognito user pools"
             pass_criteria: "External user pools are managed"
         evidence_script: |
@@ -554,20 +589,23 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Federated Roles ==="
-          aws iam list-roles --query 'Roles[?contains(AssumeRolePolicyDocument.Statement[0].Principal|to_string(@),`federated`)].{RoleName:RoleName,Arn:Arn}' --output table
+          aws iam list-roles --query 'Roles[?contains(to_string(AssumeRolePolicyDocument),`Federated`)].{RoleName:RoleName,Arn:Arn}' --output table
           echo ""
           echo "=== Cognito User Pools ==="
-          aws cognito-idp list-user-pools --max-results 20 --query 'UserPools[*].{Name:Name,Id:Id}' --output table
+          aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}' --query 'UserPools[*].{Name:Name,Id:Id}' --output table
           echo ""
           echo "=== Identity Providers ==="
-          aws cognito-idp list-identity-providers --user-pool-id POOL_ID 2>/dev/null || echo "Specify user pool ID"
+          for pool in $(aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}' --query 'UserPools[*].Id' --output text); do
+            echo "User pool: $pool"
+            aws cognito-idp list-identity-providers --user-pool-id "$pool" --query 'Providers[*].{Name:ProviderName,Type:ProviderType}' --output table
+          done
       azure:
         commands:
-          - cmd: "az ad app list --query '[?signInAudience!=`AzureADMyOrg`].{Name:displayName,Audience:signInAudience}'"
+          - cmd: "az ad app list --all --query '[?signInAudience!=`AzureADMyOrg`].{Name:displayName,Audience:signInAudience}'"
             description: "List apps with external access"
             pass_criteria: "External access is documented"
-          - cmd: "az ad b2c application list"
-            description: "List B2C applications"
+          - cmd: az ad app list --all --query '[?signInAudience==`AzureADandPersonalMicrosoftAccount`].displayName'
+            description: "List the applications that accept accounts from outside the organization"
             pass_criteria: "B2C apps are managed"
       gcp:
         commands:
@@ -589,7 +627,7 @@ controls:
             pass_criteria: "SAML providers configured for PIV"
       azure:
         commands:
-          - cmd: "az ad app list --query '[?contains(displayName,`PIV`) || contains(displayName,`CAC`)]'"
+          - cmd: "az ad app list --all --query '[?contains(displayName,`PIV`) || contains(displayName,`CAC`)]'"
             description: "Check for PIV/CAC integration"
             pass_criteria: "PIV integration configured"
 
@@ -602,12 +640,14 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cognito-idp list-identity-providers --user-pool-id POOL_ID"
+          - cmd: aws cognito-idp list-identity-providers --user-pool-id "$USER_POOL_ID"
+            for_each: cognito_user_pool
             description: "List identity providers"
             pass_criteria: "Only NIST-compliant providers configured"
       azure:
         commands:
-          - cmd: "az ad identity-provider list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/identityProviders" 'value[].{Name:displayName,Type:identityProviderType}'
+            for_each: graph
             description: "List identity providers"
             pass_criteria: "Only compliant providers configured"
 
@@ -623,7 +663,8 @@ controls:
           - cmd: "aws iam list-roles --query 'Roles[?contains(RoleName,`Service`)].{RoleName:RoleName,Arn:Arn}'"
             description: "List service roles"
             pass_criteria: "Services use dedicated roles"
-          - cmd: "aws ecs list-services --cluster CLUSTER"
+          - cmd: aws ecs list-services --cluster "$CLUSTER_ARN"
+            for_each: ecs_cluster
             description: "List ECS services"
             pass_criteria: "Services are identified"
       azure:
@@ -650,20 +691,24 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cognito-idp describe-user-pool --user-pool-id POOL_ID --query 'UserPool.Policies.PasswordPolicy'"
+          - cmd: aws cognito-idp describe-user-pool --user-pool-id "$USER_POOL_ID" --query 'UserPool.Policies.PasswordPolicy'
+            for_each: cognito_user_pool
             description: "Check Cognito session settings"
             pass_criteria: "Session timeout requires re-authentication"
-          - cmd: "aws iam get-role --role-name ROLE --query 'Role.MaxSessionDuration'"
+          - cmd: aws iam get-role --role-name "$ROLE_NAME" --query 'Role.MaxSessionDuration'
+            for_each: iam_role
             description: "Check role session duration"
             pass_criteria: "Session duration is limited"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[?sessionControls.signInFrequency!=null]'"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?sessionControls.signInFrequency].{Name:displayName,State:state,Frequency:sessionControls.signInFrequency}'
+            for_each: graph
             description: "Check sign-in frequency policies"
             pass_criteria: "Sign-in frequency requires re-authentication"
       gcp:
         commands:
-          - cmd: "gcloud iam workload-identity-pools describe POOL --location=global"
+          - cmd: gcloud iam workload-identity-pools describe "$POOL" --location=global
+            for_each: workload_identity_pool
             description: "Check workload identity session settings"
             pass_criteria: "Session settings require re-authentication"
 
@@ -676,19 +721,23 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cognito-idp describe-user-pool --user-pool-id POOL_ID --query 'UserPool.AutoVerifiedAttributes'"
+          - cmd: aws cognito-idp describe-user-pool --user-pool-id "$USER_POOL_ID" --query 'UserPool.AutoVerifiedAttributes'
+            for_each: cognito_user_pool
             description: "Check auto-verified attributes"
             pass_criteria: "Email or phone verification required"
-          - cmd: "aws cognito-idp list-identity-providers --user-pool-id POOL_ID"
+          - cmd: aws cognito-idp list-identity-providers --user-pool-id "$USER_POOL_ID"
+            for_each: cognito_user_pool
             description: "List identity providers for identity proofing"
             pass_criteria: "Identity proofing is configured"
       azure:
         commands:
-          - cmd: "az ad identity-governance entitlement-management access-package list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identityGovernance/entitlementManagement/accessPackages" 'value[].{Name:displayName,Description:description}'
+            for_each: graph
             description: "List access packages"
             pass_criteria: "Identity proofing in access request workflow"
       gcp:
         commands:
-          - cmd: "gcloud identity groups list --organization=ORG_ID"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
+            for_each: organization
             description: "List identity groups"
             pass_criteria: "Group membership requires identity verification"

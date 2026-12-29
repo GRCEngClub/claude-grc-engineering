@@ -11,7 +11,7 @@ const NIST_DIR = path.join(CONFIG_DIR, 'frameworks', 'nist800-53');
 const FEDRAMP_DIR = path.join(CONFIG_DIR, 'frameworks', 'fedramp');
 const EXPORT_CONTROL_DIR = path.join(CONFIG_DIR, 'frameworks', 'export-control');
 
-const NIST_CONTROL_FAMILIES = {
+export const NIST_CONTROL_FAMILIES = {
   'AC': 'ac-access-control',
   'AT': 'at-awareness-training',
   'AU': 'au-audit-accountability',
@@ -78,6 +78,14 @@ export async function loadFramework(name) {
  */
 export async function loadProvider(name) {
   return loadConfig('providers', name);
+}
+
+/**
+ * Load the inputs that evidence commands name with `for_each` and `needs`
+ * @returns {Promise<Object>} `settings`, and the inputs of each provider
+ */
+export async function loadEvidenceInputs() {
+  return loadConfig('', 'evidence-inputs');
 }
 
 /**
@@ -563,44 +571,6 @@ export async function listExportControlFrameworks() {
 }
 
 /**
- * Get cloud CLI commands for a specific control
- * @param {string} controlId - Control ID (e.g., "AC-2")
- * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
- * @returns {Promise<Object>} CLI commands and evidence scripts for the control
- */
-export async function getCloudCommands(controlId, provider) {
-  const normalizedProvider = provider.toLowerCase();
-  const validProviders = ['aws', 'azure', 'gcp', 'kubernetes'];
-
-  if (!validProviders.includes(normalizedProvider)) {
-    throw new Error(`Unknown cloud provider: ${provider}. Must be one of: ${validProviders.join(', ')}`);
-  }
-
-  const control = await getNISTControl(controlId);
-
-  if (!control.cloud_tests || !control.cloud_tests[normalizedProvider]) {
-    return {
-      controlId,
-      provider: normalizedProvider,
-      commands: [],
-      evidence_script: null,
-      message: `No ${normalizedProvider} commands defined for ${controlId}`
-    };
-  }
-
-  const providerTests = control.cloud_tests[normalizedProvider];
-
-  return {
-    controlId,
-    controlTitle: control.title,
-    controlDescription: control.description,
-    provider: normalizedProvider,
-    commands: providerTests.commands || [],
-    evidence_script: providerTests.evidence_script || null
-  };
-}
-
-/**
  * Get all cloud commands for a control across all providers
  * @param {string} controlId - Control ID
  * @returns {Promise<Object>} Commands organized by provider
@@ -626,78 +596,17 @@ export async function getAllCloudCommands(controlId) {
 }
 
 /**
- * Generate an evidence collection script for a FedRAMP Rev5 control list
- * @param {string} baseline - Baseline name: low (Rev5 Class B), moderate (Class C), high (Class D)
- * @param {string} provider - Cloud provider
- * @returns {Promise<string>} Combined bash script for evidence collection
- */
-export async function generateEvidenceScript(baseline, provider) {
-  const controls = await getControlsByFedRAMPBaseline(baseline);
-  const normalizedProvider = provider.toLowerCase();
-  const baselineLabel = describeFedRAMPBaseline(baseline);
-
-  let script = `#!/bin/bash
-# FedRAMP ${baselineLabel} Evidence Collection
-# Provider: ${normalizedProvider.toUpperCase()}
-# Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)
-
-set -e
-
-echo "============================================"
-echo "FedRAMP ${baselineLabel} Evidence Collection"
-echo "Provider: ${normalizedProvider.toUpperCase()}"
-echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-echo "============================================"
-echo ""
-`;
-
-  for (const control of controls) {
-    if (control.cloud_tests && control.cloud_tests[normalizedProvider]) {
-      const providerTests = control.cloud_tests[normalizedProvider];
-
-      if (providerTests.evidence_script) {
-        script += `
-# ============================================
-# ${control.id}: ${control.title}
-# ============================================
-${providerTests.evidence_script}
-`;
-      } else if (providerTests.commands && providerTests.commands.length > 0) {
-        script += `
-# ============================================
-# ${control.id}: ${control.title}
-# ============================================
-echo "=== ${control.id}: ${control.title} ==="
-`;
-        for (const cmd of providerTests.commands) {
-          script += `echo ">> ${cmd.description}"\n`;
-          script += `${cmd.cmd} || echo "Command failed or not applicable"\n`;
-          script += `echo ""\n`;
-        }
-      }
-    }
-  }
-
-  script += `
-echo "============================================"
-echo "Evidence Collection Complete"
-echo "============================================"
-`;
-
-  return script;
-}
-
-/**
  * Get export control commands for a framework and provider
  * @param {string} framework - Export control framework (itar, irap, ismap)
  * @param {string} provider - Cloud provider
- * @returns {Promise<Object>} Commands for export control verification
+ * @returns {Promise<Object>} `controls` with their commands, and in `manual` the IDs of controls without any
  */
 export async function getExportControlCommands(framework, provider) {
   const config = await loadExportControlFramework(framework);
   const normalizedProvider = provider.toLowerCase();
 
   const controls = [];
+  const manual = [];
 
   if (config.controls) {
     for (const [controlId, control] of Object.entries(config.controls)) {
@@ -708,6 +617,8 @@ export async function getExportControlCommands(framework, provider) {
           description: control.description,
           ...control.cloud_tests[normalizedProvider]
         });
+      } else {
+        manual.push(controlId);
       }
     }
   }
@@ -716,7 +627,8 @@ export async function getExportControlCommands(framework, provider) {
     framework: config.name,
     version: config.version,
     provider: normalizedProvider,
-    controls
+    controls,
+    manual
   };
 }
 
@@ -724,6 +636,7 @@ export default {
   loadConfig,
   loadFramework,
   loadProvider,
+  loadEvidenceInputs,
   listConfigs,
   listFrameworks,
   listProviders,
@@ -750,9 +663,7 @@ export default {
   loadExportControlFramework,
   listExportControlFrameworks,
 
-  getCloudCommands,
   getAllCloudCommands,
-  generateEvidenceScript,
   getExportControlCommands,
 
   NIST_CONTROL_FAMILIES

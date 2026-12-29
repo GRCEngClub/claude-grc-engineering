@@ -15,8 +15,9 @@ controls:
           - cmd: "aws outposts list-outposts"
             description: "List Outposts (on-premises AWS)"
             pass_criteria: "Outposts require physical security policy"
-          - cmd: "aws artifact get-terms"
-            description: "Check AWS Artifact for compliance"
+          - cmd: aws artifact list-reports --region "$HOME_REGION" --query 'reports[].{Name:name,Series:series,PeriodEnd:periodEnd}'
+            for_each: home_region
+            description: "List the AWS compliance reports available in AWS Artifact"
             pass_criteria: "AWS provides physical security attestations"
       azure:
         commands:
@@ -44,7 +45,7 @@ controls:
           echo "NOTE: Physical access controls are primarily the responsibility of the cloud provider."
           echo ""
           echo "=== AWS Outposts (On-Premises) ==="
-          aws outposts list-outposts --query 'Outposts[*].{Id:OutpostId,Name:Name,SiteId:SiteId}' --output table 2>/dev/null || echo "No Outposts"
+          aws outposts list-outposts --query 'Outposts[*].{Id:OutpostId,Name:Name,SiteId:SiteId}' --output table 2>/dev/null || echo "No Outposts, or not readable"
           echo ""
           echo "For cloud-hosted resources, physical security is inherited from AWS."
           echo "See AWS SOC reports in AWS Artifact for physical access controls."
@@ -83,7 +84,7 @@ controls:
             pass_criteria: "DX locations have physical controls"
       azure:
         commands:
-          - cmd: "az network express-route circuit list"
+          - cmd: az network express-route list
             description: "List ExpressRoute circuits"
             pass_criteria: "ExpressRoute requires physical security"
       gcp:
@@ -176,7 +177,7 @@ controls:
             pass_criteria: "Instances can be emergency stopped"
       azure:
         commands:
-          - cmd: "az vm list --query '[].{Name:name,State:powerState}'"
+          - cmd: az vm list --show-details --query '[].{Name:name,State:powerState}'
             description: "List VMs (can be stopped)"
             pass_criteria: "VMs can be emergency stopped"
 

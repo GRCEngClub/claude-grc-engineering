@@ -22,7 +22,8 @@ controls:
             pass_criteria: "Incident response automation exists"
       gcp:
         commands:
-          - cmd: "gcloud scc notification-configs list --organization=ORG_ID"
+          - cmd: gcloud scc notifications list "organizations/$ORG_ID"
+            for_each: organization
             description: "List SCC notification configs"
             pass_criteria: "Incident notifications configured"
 
@@ -59,12 +60,13 @@ controls:
             pass_criteria: "Incident records show testing"
       azure:
         commands:
-          - cmd: "az chaos target list"
-            description: "List Chaos Studio targets"
+          - cmd: az resource list --resource-type Microsoft.Chaos/experiments --query '[].{Name:name,Location:location}'
+            description: "List Chaos Studio experiments"
             pass_criteria: "Chaos testing configured"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --source=SOURCES"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"' --limit=20
+            for_each: organization
             description: "List security findings"
             pass_criteria: "Findings show IR testing"
 
@@ -98,21 +100,24 @@ controls:
           fi
           echo ""
           echo "=== Investigation: Detective ==="
-          aws detective list-graphs --query 'GraphList[*].{Arn:Arn,Status:Status}' --output table 2>/dev/null || echo "Detective not enabled"
+          aws detective list-graphs --query 'GraphList[*].{Arn:Arn,Created:CreatedTime}' --output table 2>/dev/null || echo "Detective not enabled, or not readable"
           echo ""
           echo "=== Response: Incident Manager ==="
-          aws ssm-incidents list-response-plans --query 'responsePlanSummaries[*].{Name:name}' --output table 2>/dev/null || echo "Incident Manager not configured"
+          aws ssm-incidents list-response-plans --query 'responsePlanSummaries[*].{Name:name}' --output table 2>/dev/null || echo "Incident Manager not configured, or not readable"
       azure:
         commands:
-          - cmd: "az sentinel incident list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel incident list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List Sentinel incidents"
             pass_criteria: "Incidents are handled in Sentinel"
-          - cmd: "az sentinel alert-rule list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel alert-rule list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List Sentinel alert rules"
             pass_criteria: "Alert rules detect incidents"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"' --limit=20
+            for_each: organization
             description: "List SCC findings"
             pass_criteria: "Findings are handled"
           - cmd: "gcloud logging sinks list"
@@ -141,7 +146,8 @@ controls:
             pass_criteria: "Automated actions configured"
       azure:
         commands:
-          - cmd: "az sentinel automation-rule list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel automation-rule list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List automation rules"
             pass_criteria: "Automation rules handle incidents"
       gcp:
@@ -170,18 +176,20 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Incident Records ==="
-          aws ssm-incidents list-incident-records --query 'incidentRecordSummaries[*].{Title:title,Status:status,Impact:impact}' --output table 2>/dev/null || echo "No incident records"
+          aws ssm-incidents list-incident-records --query 'incidentRecordSummaries[*].{Title:title,Status:status,Impact:impact}' --output table 2>/dev/null || echo "No incident records, or not readable"
           echo ""
           echo "=== Security Hub Findings ==="
           aws securityhub get-findings --max-items 10 --query 'Findings[*].{Title:Title,Severity:Severity.Label,Status:Workflow.Status}' --output table
       azure:
         commands:
-          - cmd: "az sentinel incident list --resource-group RG --workspace-name WS --query '[].{Title:title,Severity:severity,Status:status}'"
+          - cmd: az sentinel incident list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE" --query '[].{Title:title,Severity:severity,Status:status}'
+            for_each: sentinel_workspace
             description: "List tracked incidents"
             pass_criteria: "Incidents are tracked"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORG_ID --filter='state=ACTIVE'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE"'
+            for_each: organization
             description: "List active findings"
             pass_criteria: "Active findings are monitored"
       kubernetes:
@@ -212,7 +220,8 @@ controls:
             pass_criteria: "Action groups support reporting"
       gcp:
         commands:
-          - cmd: "gcloud scc notification-configs list --organization=ORG_ID"
+          - cmd: gcloud scc notifications list "organizations/$ORG_ID"
+            for_each: organization
             description: "List notification configs"
             pass_criteria: "Notifications support reporting"
 
@@ -233,7 +242,8 @@ controls:
             pass_criteria: "SNS automates notifications"
       azure:
         commands:
-          - cmd: "az sentinel automation-rule list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel automation-rule list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List automation rules"
             pass_criteria: "Automation rules report incidents"
 
@@ -246,7 +256,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws support describe-services"
+          - cmd: aws support describe-services --region "$HOME_REGION"
+            for_each: home_region
             description: "Check AWS Support access"
             pass_criteria: "AWS Support available for assistance"
       azure:
@@ -256,7 +267,7 @@ controls:
             pass_criteria: "Azure Support available for assistance"
       gcp:
         commands:
-          - cmd: "gcloud iam roles describe roles/supportaccount.admin"
+          - cmd: gcloud iam roles describe roles/cloudsupport.admin
             description: "Check Support role"
             pass_criteria: "Support access is configured"
 
@@ -281,18 +292,20 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Response Plans ==="
-          aws ssm-incidents list-response-plans --output table 2>/dev/null || echo "No response plans"
+          aws ssm-incidents list-response-plans --output table 2>/dev/null || echo "No response plans, or not readable"
           echo ""
           echo "=== SSM Runbooks ==="
           aws ssm list-documents --document-filter-list 'key=DocumentType,value=Automation' --query 'DocumentIdentifiers[*].{Name:Name,Owner:Owner}' --output table
       azure:
         commands:
-          - cmd: "az sentinel metadata list --resource-group RG --workspace-name WS"
+          - cmd: az sentinel metadata list --resource-group "$RESOURCE_GROUP" --workspace-name "$WORKSPACE"
+            for_each: sentinel_workspace
             description: "List Sentinel content"
             pass_criteria: "Sentinel content documents IR"
       gcp:
         commands:
-          - cmd: "gcloud scc settings describe --organization=ORG_ID"
+          - cmd: gcloud scc manage services list --parent="organizations/$ORG_ID"
+            for_each: organization
             description: "Check SCC settings"
             pass_criteria: "SCC supports IR plan"
 
@@ -308,17 +321,18 @@ controls:
           - cmd: "aws macie2 list-findings --finding-criteria '{\"criterion\":{\"classificationDetails.result.sensitiveData.category\":{\"eq\":[\"PII\"]}}}'"
             description: "Check Macie for data spillage"
             pass_criteria: "Macie detects data spillage"
-          - cmd: "aws guardduty list-findings --detector-id DETECTOR --finding-criteria '{\"Criterion\":{\"type\":{\"Eq\":[\"UnauthorizedAccess:S3/MaliciousIPCaller\"]}}}'"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --finding-criteria '{"Criterion":{"type":{"Eq":["UnauthorizedAccess:S3/MaliciousIPCaller"]}}}'
+            for_each: guardduty_detector
             description: "Check for data exfiltration"
             pass_criteria: "Exfiltration is detected"
       azure:
         commands:
-          - cmd: "az security alert list --query '[?alertType contains `DataExfiltration`]'"
+          - cmd: az security alert list --query '[?contains(alertType,`Exfiltration`)]'
             description: "Check for data exfiltration alerts"
             pass_criteria: "Data exfiltration is detected"
       gcp:
         commands:
-          - cmd: "gcloud dlp jobs list"
+          - cmd: gcloud asset search-all-resources --asset-types='dlp.googleapis.com/DlpJob,dlp.googleapis.com/JobTrigger,dlp.googleapis.com/DiscoveryConfig' --format='table(name,assetType,location)'
             description: "List DLP jobs"
             pass_criteria: "DLP monitors for spillage"
 
@@ -334,7 +348,8 @@ controls:
           - cmd: "aws iam list-groups --query 'Groups[?contains(GroupName,`Security`) || contains(GroupName,`Incident`)]'"
             description: "List security/incident groups"
             pass_criteria: "Security team groups exist"
-          - cmd: "aws detective list-members"
+          - cmd: aws detective list-members --graph-arn "$GRAPH_ARN"
+            for_each: detective_graph
             description: "List Detective members"
             pass_criteria: "Investigation team has access"
       azure:

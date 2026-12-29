@@ -1,0 +1,558 @@
+# Values that evidence commands need, and how a generated script finds them.
+#
+# Commands in config/frameworks/ never hold a placeholder. A command that works
+# on one resource names its input with `for_each`, and uses the variables below:
+#
+#   - cmd: aws s3api get-bucket-policy --bucket "$BUCKET"
+#     for_each: bucket
+#
+# The generated script runs `list` once, reads one tab-separated row per
+# resource into `variables`, and runs the command for every row. The error
+# handling and these helpers come from src/evidence-runtime.sh:
+#
+#   days_ago N               the date N days ago
+#   prefix COLUMN...         puts columns in front of every line
+#   graph_list URL QUERY     every page of a Microsoft Graph list
+#   resource_graph QUERY     every page of an Azure Resource Graph query
+#   object_tags BUCKET N     the tags of the first N objects in a bucket
+#   credential_report        the IAM credential report, once AWS has built it
+#   metadata_items           Compute Engine metadata from JSON, without values
+#                            that can hold a secret
+#
+# A list command must read every page. If it stops early on purpose, use an
+# option such as --max-items or --limit, and the report states the limit.
+#
+# A value that cannot be looked up goes under `settings`. A command names it with
+# `needs: [NAME]`, and is reported as SKIPPED until the user sets it.
+#
+# `example` is one row, used by the tests.
+
+settings:
+  ADMIN_GROUP_EMAIL: the address of the Google group that holds your administrators
+  AZURE_DEVOPS_ORG_URL: the address of your Azure DevOps organization, such as https://dev.azure.com/example
+  DENIED_PARTY_TABLE: the DynamoDB table that logs denied-party screening
+  MAINTENANCE_GROUP: the Entra group that holds your maintenance team
+  SCREENING_LOG_GROUP: the CloudWatch log group that records denied-party screening
+  TRAINING_BUCKET: the bucket that holds your security training records
+  TRAINING_CONTAINER: the blob container that holds your security training records
+  TRAINING_METRIC_NAMESPACE: the CloudWatch namespace that holds your security training metrics
+  TRAINING_STORAGE_ACCOUNT: the Azure storage account that holds your security training records
+  TRAINING_TABLE: the DynamoDB table that holds your security training records
+
+aws:
+  access_analyzer:
+    label: IAM Access Analyzer analyzers
+    variables: [ANALYZER_ARN]
+    example: [arn:aws:access-analyzer:us-east-1:111122223333:analyzer/example]
+    list: aws accessanalyzer list-analyzers --query 'analyzers[].[arn]' --output text
+  account:
+    label: accounts
+    variables: [ACCOUNT_ID]
+    example: ["111122223333"]
+    list: aws sts get-caller-identity --query Account --output text
+  alarm_topic:
+    label: SNS topics that receive CloudWatch alarms
+    variables: [TOPIC_ARN]
+    example: [arn:aws:sns:us-east-1:111122223333:alerts]
+    list: aws cloudwatch describe-alarms --query 'MetricAlarms[].AlarmActions[].[@]' --output text | sort -u | awk '/:sns:/'
+  bucket:
+    label: S3 buckets
+    variables: [BUCKET]
+    example: [example-bucket]
+    list: aws s3api list-buckets --query 'Buckets[].[Name]' --output text
+  certificate:
+    label: ACM certificates
+    variables: [CERTIFICATE_ARN]
+    example: [arn:aws:acm:us-east-1:111122223333:certificate/11111111-2222-3333-4444-555555555555]
+    list: aws acm list-certificates --query 'CertificateSummaryList[].[CertificateArn]' --output text
+  cloudfront_distribution:
+    label: CloudFront distributions
+    variables: [DISTRIBUTION_ID]
+    example: [E1EXAMPLE2ABCD]
+    list: aws cloudfront list-distributions --query 'DistributionList.Items[].[Id]' --output text
+  cloudtrail_bucket:
+    label: CloudTrail log buckets
+    variables: [BUCKET]
+    example: [example-cloudtrail-logs]
+    list: aws cloudtrail describe-trails --query 'trailList[].[S3BucketName]' --output text | sort -u
+  code_signing_config:
+    label: Lambda code signing configurations
+    variables: [CODE_SIGNING_CONFIG_ARN]
+    example: [arn:aws:lambda:us-east-1:111122223333:code-signing-config:csc-0123456789abcdef0]
+    list: aws lambda list-code-signing-configs --query 'CodeSigningConfigs[].[CodeSigningConfigArn]' --output text
+  codeartifact_repository:
+    label: CodeArtifact repositories
+    variables: [DOMAIN, REPOSITORY]
+    example: [example-domain, example-repository]
+    list: aws codeartifact list-repositories --query 'repositories[].[domainName,name]' --output text
+  codebuild_project:
+    label: CodeBuild projects
+    variables: [PROJECT_NAME]
+    example: [example-build]
+    list: aws codebuild list-projects --query 'projects[].[@]' --output text
+  codecommit_repository:
+    label: CodeCommit repositories
+    variables: [REPOSITORY]
+    example: [example-repository]
+    list: aws codecommit list-repositories --query 'repositories[].[repositoryName]' --output text
+  codepipeline:
+    label: CodePipeline pipelines
+    variables: [PIPELINE]
+    example: [example-pipeline]
+    list: aws codepipeline list-pipelines --query 'pipelines[].[name]' --output text
+  cognito_user_pool:
+    label: Cognito user pools
+    variables: [USER_POOL_ID]
+    example: [us-east-1_Example12]
+    list: aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}' --query 'UserPools[].[Id]' --output text
+  config_rule:
+    label: AWS Config rules
+    variables: [CONFIG_RULE]
+    example: [example-rule]
+    list: aws configservice describe-config-rules --query 'ConfigRules[].[ConfigRuleName]' --output text
+  conformance_pack:
+    label: AWS Config conformance packs
+    variables: [CONFORMANCE_PACK]
+    example: [example-pack]
+    list: aws configservice describe-conformance-packs --query 'ConformancePackDetails[].[ConformancePackName]' --output text
+  customer_policy:
+    label: customer managed IAM policies in use
+    variables: [POLICY_ARN, POLICY_VERSION]
+    example: [arn:aws:iam::111122223333:policy/example, v3]
+    list: aws iam list-policies --scope Local --only-attached --query 'Policies[].[Arn,DefaultVersionId]' --output text
+  detective_graph:
+    label: Detective behavior graphs
+    variables: [GRAPH_ARN]
+    example: [arn:aws:detective:us-east-1:111122223333:graph:0123456789abcdef0123456789abcdef]
+    list: aws detective list-graphs --query 'GraphList[].[Arn]' --output text
+  dynamodb_table:
+    label: DynamoDB tables
+    variables: [TABLE]
+    example: [example-table]
+    list: aws dynamodb list-tables --query 'TableNames[].[@]' --output text
+  ec2_instance:
+    label: EC2 instances
+    variables: [INSTANCE_ID]
+    example: [i-0123456789abcdef0]
+    list: aws ec2 describe-instances --query 'Reservations[].Instances[].[InstanceId]' --output text
+  ecr_image:
+    label: ECR images (the newest in each repository)
+    variables: [REPOSITORY, IMAGE_DIGEST]
+    example: [example-repository, "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"]
+    list: |-
+      aws ecr describe-repositories --query 'repositories[].[repositoryName]' --output text |
+        while read -r repository; do
+          aws ecr describe-images --repository-name "$repository" --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageDigest' --output json |
+            tr -d '"' | grep -v '^null$' | prefix "$repository"
+        done
+  ecr_repository:
+    label: ECR repositories
+    variables: [REPOSITORY]
+    example: [example-repository]
+    list: aws ecr describe-repositories --query 'repositories[].[repositoryName]' --output text
+  ecs_cluster:
+    label: ECS clusters
+    variables: [CLUSTER_ARN]
+    example: [arn:aws:ecs:us-east-1:111122223333:cluster/example]
+    list: aws ecs list-clusters --query 'clusterArns[].[@]' --output text
+  guardduty_detector:
+    label: GuardDuty detectors
+    variables: [DETECTOR_ID]
+    example: [12abc34d567e8fa901bc2d34e56789f0]
+    list: aws guardduty list-detectors --query 'DetectorIds[].[@]' --output text
+  home_region:
+    label: Regions that serve the global AWS APIs
+    variables: [HOME_REGION]
+    example: [us-east-1]
+    list: >-
+      aws sts get-caller-identity --query Arn --output text | cut -d ':' -f 2 |
+      sed -e 's/^aws$/us-east-1/' -e 's/^aws-us-gov$/us-gov-west-1/' -e 's/^aws-cn$/cn-north-1/'
+  iam_group:
+    label: IAM groups
+    variables: [GROUP_NAME]
+    example: [example-group]
+    list: aws iam list-groups --query 'Groups[].[GroupName]' --output text
+  iam_role:
+    label: IAM roles
+    variables: [ROLE_NAME]
+    example: [example-role]
+    list: aws iam list-roles --query 'Roles[].[RoleName]' --output text
+  iam_role_policy:
+    label: inline policies on IAM roles
+    variables: [ROLE_NAME, POLICY_NAME]
+    example: [example-role, example-policy]
+    list: |-
+      aws iam list-roles --query 'Roles[].[RoleName]' --output text |
+        while read -r role; do
+          aws iam list-role-policies --role-name "$role" --query 'PolicyNames[].[@]' --output text | prefix "$role"
+        done
+  iam_user:
+    label: IAM users
+    variables: [USER_NAME, USER_ARN]
+    example: [example-user, arn:aws:iam::111122223333:user/example-user]
+    list: aws iam list-users --query 'Users[].[UserName,Arn]' --output text
+  kms_key:
+    label: KMS keys
+    variables: [KEY_ID]
+    example: [11111111-2222-3333-4444-555555555555]
+    list: aws kms list-keys --query 'Keys[].[KeyId]' --output text
+  lambda_function:
+    label: Lambda functions
+    variables: [FUNCTION_NAME]
+    example: [example-function]
+    list: aws lambda list-functions --query 'Functions[].[FunctionName]' --output text
+  launch_template:
+    label: EC2 launch templates
+    variables: [LAUNCH_TEMPLATE_ID]
+    example: [lt-0123456789abcdef0]
+    list: aws ec2 describe-launch-templates --query 'LaunchTemplates[].[LaunchTemplateId]' --output text
+  load_balancer:
+    label: load balancers
+    variables: [LOAD_BALANCER_ARN]
+    example: [arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/example/0123456789abcdef]
+    list: aws elbv2 describe-load-balancers --query 'LoadBalancers[].[LoadBalancerArn]' --output text
+  log_group:
+    label: CloudWatch log groups
+    variables: [LOG_GROUP]
+    example: [/aws/example]
+    list: aws logs describe-log-groups --query 'logGroups[].[logGroupName]' --output text
+  maintenance_window:
+    label: Systems Manager maintenance windows
+    variables: [WINDOW_ID]
+    example: [mw-0123456789abcdef0]
+    list: aws ssm describe-maintenance-windows --query 'WindowIdentities[].[WindowId]' --output text
+  managed_instance:
+    label: instances managed by Systems Manager
+    variables: [INSTANCE_ID]
+    example: [i-0123456789abcdef0]
+    list: aws ssm describe-instance-information --query 'InstanceInformationList[].[InstanceId]' --output text
+  partition:
+    label: AWS partitions
+    variables: [PARTITION]
+    example: [aws-us-gov]
+    list: aws sts get-caller-identity --query Arn --output text | cut -d ':' -f 2
+  patch_group:
+    label: patch groups
+    variables: [PATCH_GROUP]
+    example: [example-patch-group]
+    list: aws ssm describe-patch-groups --query 'Mappings[].[PatchGroup]' --output text
+  public_hosted_zone:
+    label: public Route 53 hosted zones
+    variables: [HOSTED_ZONE_ID]
+    example: [/hostedzone/Z0123456789EXAMPLE]
+    list: aws route53 list-hosted-zones --query 'HostedZones[?!(Config.PrivateZone)].[Id]' --output text
+  region:
+    label: AWS Regions
+    variables: [REGION]
+    example: [ca-central-1]
+    list: aws ec2 describe-regions --query 'Regions[].[RegionName]' --output text
+  rest_api:
+    label: API Gateway REST APIs
+    variables: [API_ID]
+    example: [a1b2c3d4e5]
+    list: aws apigateway get-rest-apis --query 'items[].[id]' --output text
+  stack:
+    label: CloudFormation stacks
+    variables: [STACK_NAME]
+    example: [example-stack]
+    list: aws cloudformation describe-stacks --query 'Stacks[].[StackName]' --output text
+  trail:
+    label: CloudTrail trails
+    variables: [TRAIL_ARN]
+    example: [arn:aws:cloudtrail:us-east-1:111122223333:trail/example]
+    list: aws cloudtrail describe-trails --query 'trailList[].[TrailARN]' --output text
+  workmail_organization:
+    label: WorkMail organizations
+    variables: [ORGANIZATION_ID]
+    example: [m-0123456789abcdef0123456789abcdef]
+    list: aws workmail list-organizations --query 'OrganizationSummaries[?State==`Active`].[OrganizationId]' --output text
+
+azure:
+  api_management:
+    label: API Management services
+    variables: [RESOURCE_GROUP, SERVICE_NAME]
+    example: [example-rg, example-apim]
+    list: az apim list --query '[].[resourceGroup,name]' --output tsv
+  app_registration:
+    label: app registrations
+    variables: [APP_ID]
+    example: [11111111-2222-3333-4444-555555555555]
+    list: az ad app list --all --query '[].[appId]' --output tsv
+  application_gateway:
+    label: application gateways
+    variables: [RESOURCE_GROUP, GATEWAY]
+    example: [example-rg, example-gateway]
+    list: az network application-gateway list --query '[].[resourceGroup,name]' --output tsv
+  backup_item:
+    label: protected virtual machines
+    variables: [RESOURCE_GROUP, VAULT, CONTAINER, ITEM]
+    example: [example-rg, example-vault, "IaasVMContainer;iaasvmcontainerv2;example-rg;example-vm", "VM;iaasvmcontainerv2;example-rg;example-vm"]
+    list: |-
+      az backup vault list --query '[].[resourceGroup,name]' --output tsv |
+        while IFS=$'\t' read -r group vault; do
+          az backup item list --resource-group "$group" --vault-name "$vault" --backup-management-type AzureIaasVM --query '[].[id]' --output tsv |
+            awk -F / -v OFS='\t' '{print $(NF-2), $NF}' | prefix "$group" "$vault"
+        done
+  container_registry:
+    label: container registries
+    variables: [REGISTRY]
+    example: [exampleregistry]
+    list: az acr list --query '[].[name]' --output tsv
+  container_repository:
+    label: container repositories
+    variables: [REGISTRY, REPOSITORY]
+    example: [exampleregistry, example/app]
+    list: |-
+      az acr list --query '[].[name]' --output tsv |
+        while read -r registry; do
+          az acr repository list --name "$registry" --output tsv | prefix "$registry"
+        done
+  devops_project:
+    label: Azure DevOps projects
+    variables: [PROJECT]
+    needs: [AZURE_DEVOPS_ORG_URL]
+    example: [example-project]
+    list: az devops project list --organization "$AZURE_DEVOPS_ORG_URL" --top 10000 --query 'value[].[name]' --output tsv
+  dns_zone:
+    label: public DNS zones
+    variables: [RESOURCE_GROUP, ZONE]
+    example: [example-rg, example.com]
+    list: az network dns zone list --query '[].[resourceGroup,name]' --output tsv
+  function_app:
+    label: function apps
+    variables: [RESOURCE_GROUP, APP]
+    example: [example-rg, example-function]
+    list: az functionapp list --query '[].[resourceGroup,name]' --output tsv
+  graph:
+    label: Microsoft Graph endpoints
+    variables: [GRAPH_URL]
+    example: ["https://graph.microsoft.com"]
+    list: az cloud show --query endpoints.microsoftGraphResourceId --output tsv | sed 's,/$,,'
+  iot_hub:
+    label: IoT hubs
+    variables: [HUB]
+    example: [example-hub]
+    list: az iot hub list --query '[].[name]' --output tsv
+  key_vault:
+    label: key vaults
+    variables: [VAULT]
+    example: [example-vault]
+    list: az keyvault list --query '[].[name]' --output tsv
+  key_vault_key:
+    label: key vault keys
+    variables: [VAULT, KEY]
+    example: [example-vault, example-key]
+    list: |-
+      az keyvault list --query '[].[name]' --output tsv |
+        while read -r vault; do
+          az keyvault key list --vault-name "$vault" --query '[].[name]' --output tsv | prefix "$vault"
+        done
+  location:
+    label: locations in use
+    variables: [LOCATION]
+    example: [eastus]
+    list: az resource list --query '[].[location]' --output tsv | grep -v '^global$' | sort -u
+  log_workspace:
+    label: Log Analytics workspaces
+    variables: [RESOURCE_GROUP, WORKSPACE, WORKSPACE_ID]
+    example: [example-rg, example-workspace, 11111111-2222-3333-4444-555555555555]
+    list: az monitor log-analytics workspace list --query '[].[resourceGroup,name,customerId]' --output tsv
+  logged_resource:
+    label: resources that should send diagnostic logs (key vaults, network security groups, firewalls, application gateways, SQL databases, AKS clusters, web apps)
+    variables: [RESOURCE_ID]
+    example: [/subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/example-rg/providers/Microsoft.KeyVault/vaults/example-vault]
+    list: >-
+      az resource list --query "[?contains(['Microsoft.KeyVault/vaults',
+      'Microsoft.Network/networkSecurityGroups', 'Microsoft.Network/azureFirewalls',
+      'Microsoft.Network/applicationGateways', 'Microsoft.Sql/servers/databases',
+      'Microsoft.ContainerService/managedClusters', 'Microsoft.Web/sites'], type)].[id]" --output tsv
+  management_group:
+    label: management groups
+    variables: [MANAGEMENT_GROUP]
+    example: [example-management-group]
+    list: az account management-group list --query '[].[name]' --output tsv
+  network_security_group:
+    label: network security groups
+    variables: [RESOURCE_GROUP, NSG]
+    example: [example-rg, example-nsg]
+    list: az network nsg list --query '[].[resourceGroup,name]' --output tsv
+  network_watcher:
+    label: Network Watcher locations
+    variables: [LOCATION]
+    example: [eastus]
+    list: az network watcher list --query '[].[location]' --output tsv
+  public_container:
+    label: storage containers that allow public access
+    variables: [STORAGE_ACCOUNT, CONTAINER]
+    example: [examplestorage, example-container]
+    list: |-
+      az storage account list --query '[].[name]' --output tsv |
+        while read -r account; do
+          az storage container-rm list --storage-account "$account" --query "[?publicAccess && publicAccess!='None'].[name]" --output tsv |
+            prefix "$account"
+        done
+  recovery_vault:
+    label: Recovery Services vaults
+    variables: [RESOURCE_GROUP, VAULT]
+    example: [example-rg, example-vault]
+    list: az backup vault list --query '[].[resourceGroup,name]' --output tsv
+  resource_group:
+    label: resource groups
+    variables: [RESOURCE_GROUP]
+    example: [example-rg]
+    list: az group list --query '[].[name]' --output tsv
+  sentinel_workspace:
+    label: Microsoft Sentinel workspaces
+    variables: [RESOURCE_GROUP, WORKSPACE]
+    example: [example-rg, example-workspace]
+    list: >-
+      az resource list --resource-type Microsoft.OperationsManagement/solutions
+      --query "[?starts_with(name, 'SecurityInsights(')].[resourceGroup,name]" --output tsv |
+      sed 's/SecurityInsights(\(.*\))$/\1/'
+  sql_database:
+    label: SQL databases
+    variables: [RESOURCE_GROUP, SERVER, DATABASE]
+    example: [example-rg, example-server, example-db]
+    list: |-
+      az sql server list --query '[].[resourceGroup,name]' --output tsv |
+        while IFS=$'\t' read -r group server; do
+          az sql db list --resource-group "$group" --server "$server" --query "[?name!='master'].[name]" --output tsv |
+            prefix "$group" "$server"
+        done
+  storage_account:
+    label: storage accounts
+    variables: [RESOURCE_GROUP, STORAGE_ACCOUNT, STORAGE_ACCOUNT_ID]
+    example: [example-rg, examplestorage, /subscriptions/11111111-2222-3333-4444-555555555555/resourceGroups/example-rg/providers/Microsoft.Storage/storageAccounts/examplestorage]
+    list: az storage account list --query '[].[resourceGroup,name,id]' --output tsv
+  virtual_machine:
+    label: virtual machines
+    variables: [RESOURCE_GROUP, VM]
+    example: [example-rg, example-vm]
+    list: az vm list --query '[].[resourceGroup,name]' --output tsv
+  virtual_network:
+    label: virtual networks
+    variables: [RESOURCE_GROUP, VNET]
+    example: [example-rg, example-vnet]
+    list: az network vnet list --query '[].[resourceGroup,name]' --output tsv
+  web_app:
+    label: web apps
+    variables: [RESOURCE_GROUP, APP]
+    example: [example-rg, example-app]
+    list: az webapp list --query '[].[resourceGroup,name]' --output tsv
+
+gcp:
+  artifact_repository:
+    label: Artifact Registry Docker repositories
+    variables: [LOCATION, PROJECT_ID, REPOSITORY]
+    example: [us-central1, example-project, example-repository]
+    list: gcloud artifacts repositories list --filter='format=DOCKER' --format='value(name.segment(3),name.segment(1),name.segment(5))'
+  bucket:
+    label: Cloud Storage buckets
+    variables: [BUCKET]
+    example: [example-bucket]
+    list: gcloud storage buckets list --format='value(name)'
+  cloud_function:
+    label: Cloud Functions
+    variables: [FUNCTION, REGION]
+    example: [example-function, us-central1]
+    list: gcloud functions list --format='value(name.segment(5),name.segment(3))'
+  custom_role:
+    label: custom IAM roles
+    variables: [PROJECT_ID, ROLE]
+    example: [example-project, exampleRole]
+    list: |-
+      gcloud config get-value project |
+        while read -r project; do
+          gcloud iam roles list --project="$project" --format='value(name.basename())' | prefix "$project"
+        done
+  disk:
+    label: zonal disks
+    variables: [DISK, ZONE]
+    example: [example-disk, us-central1-a]
+    list: gcloud compute disks list --filter='zone:*' --format='value(name,zone.basename())'
+  instance:
+    label: Compute Engine instances
+    variables: [INSTANCE, ZONE]
+    example: [example-instance, us-central1-a]
+    list: gcloud compute instances list --format='value(name,zone.basename())'
+  key:
+    label: Cloud KMS keys
+    variables: [LOCATION, KEYRING, KEY]
+    example: [us-central1, example-keyring, example-key]
+    list: |-
+      gcloud kms locations list --format='value(locationId)' |
+        while read -r location; do
+          gcloud kms keyrings list --location="$location" --format='value(name.basename())' |
+            while read -r keyring; do
+              gcloud kms keys list --location="$location" --keyring="$keyring" --format='value(name.basename())' |
+                prefix "$location" "$keyring"
+            done
+        done
+  keyring:
+    label: Cloud KMS key rings
+    variables: [LOCATION, KEYRING]
+    example: [us-central1, example-keyring]
+    list: |-
+      gcloud kms locations list --format='value(locationId)' |
+        while read -r location; do
+          gcloud kms keyrings list --location="$location" --format='value(name.basename())' | prefix "$location"
+        done
+  log_bucket:
+    label: Cloud Storage buckets that receive logs
+    variables: [BUCKET]
+    example: [example-log-bucket]
+    list: gcloud logging sinks list --filter='destination:storage.googleapis.com' --format='value(destination.basename())' | sort -u
+  network:
+    label: VPC networks
+    variables: [NETWORK]
+    example: [example-network]
+    list: gcloud compute networks list --format='value(name)'
+  organization:
+    label: organizations
+    variables: [ORG_ID]
+    example: ["123456789012"]
+    list: gcloud organizations list --format='value(name.basename())'
+  project:
+    label: projects
+    variables: [PROJECT_ID]
+    example: [example-project]
+    list: gcloud config get-value project
+  public_dns_zone:
+    label: public DNS zones
+    variables: [ZONE]
+    example: [example-zone]
+    list: gcloud dns managed-zones list --filter='visibility=public' --format='value(name)'
+  secret:
+    label: Secret Manager secrets
+    variables: [SECRET]
+    example: [example-secret]
+    list: gcloud secrets list --format='value(name.basename())'
+  service_account:
+    label: service accounts
+    variables: [SERVICE_ACCOUNT]
+    example: [example@example-project.iam.gserviceaccount.com]
+    list: gcloud iam service-accounts list --format='value(email)'
+  sql_instance:
+    label: Cloud SQL instances
+    variables: [SQL_INSTANCE]
+    example: [example-sql]
+    list: gcloud sql instances list --format='value(name)'
+  subnet:
+    label: subnets
+    variables: [SUBNET, REGION]
+    example: [example-subnet, us-central1]
+    list: gcloud compute networks subnets list --format='value(name,region.basename())'
+  workload_identity_pool:
+    label: workload identity pools
+    variables: [POOL]
+    example: [example-pool]
+    list: gcloud iam workload-identity-pools list --location=global --format='value(name.basename())'
+
+kubernetes:
+  service_account:
+    label: service accounts
+    variables: [NAMESPACE, SERVICE_ACCOUNT]
+    example: [example-namespace, example-account]
+    list: >-
+      kubectl get serviceaccounts --all-namespaces
+      --output jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\n"}{end}'

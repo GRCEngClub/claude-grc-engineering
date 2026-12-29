@@ -59,10 +59,12 @@ controls:
           - cmd: "aws s3api list-buckets --query 'Buckets[*].Name' --output text"
             description: "List all S3 buckets"
             pass_criteria: "All buckets identified for residency check"
-          - cmd: "aws ec2 describe-instances --region REGION --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table"
+          - cmd: aws ec2 describe-instances --region "$REGION" --query 'Reservations[*].Instances[*].{Id:InstanceId,AZ:Placement.AvailabilityZone}' --output table
+            for_each: region
             description: "Check EC2 instance locations; repeat for every enabled region"
             pass_criteria: "No instances outside ca-central-1 and ca-west-1, except where the department documented an exception"
-          - cmd: "aws rds describe-db-instances --region REGION --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table"
+          - cmd: aws rds describe-db-instances --region "$REGION" --query 'DBInstances[*].{Id:DBInstanceIdentifier,AZ:AvailabilityZone}' --output table
+            for_each: region
             description: "Check RDS instance locations; repeat for every enabled region"
             pass_criteria: "No RDS instances outside Canadian regions, except where the department documented an exception"
         evidence_script: |
@@ -153,7 +155,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Password Policy ==="
-          aws iam get-account-password-policy --output table 2>/dev/null || echo "No custom password policy"
+          aws iam get-account-password-policy --output table 2>/dev/null || echo "No custom password policy, or not readable"
           echo ""
           echo "=== IAM Users ==="
           aws iam list-users --query 'Users[*].{UserName:UserName,CreateDate:CreateDate,PasswordLastUsed:PasswordLastUsed}' --output table
@@ -178,7 +180,7 @@ controls:
           - cmd: "aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table"
             description: "List MFA devices"
             pass_criteria: "MFA enabled for all users"
-          - cmd: "aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,8"
+          - cmd: credential_report | cut -d',' -f1,8
             description: "Check MFA status in credential report"
             pass_criteria: "All users have MFA enabled"
         evidence_script: |
@@ -190,19 +192,19 @@ controls:
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table
           echo ""
           echo "=== Users Without MFA ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
+          credential_report | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list --query '[].{Name:displayName,State:state}' --output table"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state}'
+            for_each: graph
             description: "List MFA enforcement policies"
             pass_criteria: "MFA policies active"
       gcp:
         commands:
-          - cmd: "gcloud identity groups list"
-            description: "List identity groups for 2SV enforcement"
-            pass_criteria: "2-Step Verification enforced"
+          - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
+            for_each: organization
+            description: "List the groups in the organization"
+            pass_criteria: "The Admin console shows 2-Step Verification enforced for every user; gcloud cannot read that setting"
 
   PBMM-AU-1:
     title: Audit and Accountability
@@ -273,16 +275,18 @@ controls:
           echo "=== S3 Bucket Encryption ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED, or not readable"
           done
           echo ""
           echo "NOTE: SC-13 requires CSE-approved cryptography. Check the CMVP status of the module in use"
       azure:
         commands:
-          - cmd: "az keyvault list --query '[].{Name:name,EnableSoftDelete:enableSoftDelete}' --output table"
+          - cmd: az keyvault show --name "$VAULT" --query '{Name:name,SoftDelete:properties.enableSoftDelete,PurgeProtection:properties.enablePurgeProtection}' --output table
+            for_each: key_vault
             description: "List Key Vaults"
             pass_criteria: "Key Vault configured"
-          - cmd: "az disk list --query '[].{Name:name,Encryption:encryption.type}' --output table"
+          - cmd: az disk list --resource-group "$RESOURCE_GROUP" --query '[].{Name:name,Encryption:encryption.type}' --output table
+            for_each: resource_group
             description: "Check disk encryption"
             pass_criteria: "All disks encrypted"
       gcp:
@@ -298,7 +302,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws elbv2 describe-listeners --query 'Listeners[*].{Protocol:Protocol,SslPolicy:SslPolicy}' --output table"
+          - cmd: aws elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[*].{Protocol:Protocol,SslPolicy:SslPolicy}' --output table
+            for_each: load_balancer
             description: "Check ALB TLS configuration"
             pass_criteria: "TLS 1.2+ enforced"
           - cmd: "aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,MinTLS:ViewerCertificate.MinimumProtocolVersion}' --output table"
@@ -316,10 +321,11 @@ controls:
           done
           echo ""
           echo "=== CloudFront Distributions ==="
-          aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,MinTLS:ViewerCertificate.MinimumProtocolVersion}' --output table 2>/dev/null || echo "No CloudFront distributions"
+          aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,MinTLS:ViewerCertificate.MinimumProtocolVersion}' --output table 2>/dev/null || echo "No CloudFront distributions, or not readable"
       azure:
         commands:
-          - cmd: "az webapp list --query '[].{Name:name,HttpsOnly:httpsOnly,MinTlsVersion:siteConfig.minTlsVersion}' --output table"
+          - cmd: az webapp show --resource-group "$RESOURCE_GROUP" --name "$APP" --query '{Name:name,HttpsOnly:httpsOnly,MinTlsVersion:siteConfig.minTlsVersion}' --output table
+            for_each: web_app
             description: "Check web app TLS settings"
             pass_criteria: "HTTPS only, TLS 1.2+"
       gcp:
@@ -378,7 +384,8 @@ controls:
           - cmd: "aws inspector2 list-findings --filter-criteria '{\"severity\":[{\"comparison\":\"EQUALS\",\"value\":\"CRITICAL\"}]}' --max-items 10 --query 'findings[*].{Title:title,Severity:severity}' --output table"
             description: "Check for critical vulnerabilities"
             pass_criteria: "No unmitigated critical vulnerabilities"
-          - cmd: "aws ssm describe-instance-patch-states --query 'InstancePatchStates[*].{Instance:InstanceId,Missing:MissingCount,Failed:FailedCount}' --output table"
+          - cmd: aws ssm describe-instance-patch-states --instance-ids "$INSTANCE_ID" --query 'InstancePatchStates[*].{Instance:InstanceId,Missing:MissingCount,Failed:FailedCount}' --output table
+            for_each: managed_instance
             description: "Check patch compliance"
             pass_criteria: "All systems patched"
         evidence_script: |
@@ -387,10 +394,12 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Critical Vulnerabilities ==="
-          aws inspector2 list-findings --filter-criteria '{"severity":[{"comparison":"EQUALS","value":"CRITICAL"}]}' --max-items 20 --query 'findings[*].{Title:title,Severity:severity,Status:status}' --output table 2>/dev/null || echo "Inspector not enabled"
+          aws inspector2 list-findings --filter-criteria '{"severity":[{"comparison":"EQUALS","value":"CRITICAL"}]}' --max-items 20 --query 'findings[*].{Title:title,Severity:severity,Status:status}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
           echo ""
           echo "=== Patch Compliance ==="
-          aws ssm describe-instance-patch-states --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount}' --output table
+          aws ssm describe-instance-information --query 'InstanceInformationList[*].[InstanceId]' --output text | while read -r instance; do
+            aws ssm describe-instance-patch-states --instance-ids "$instance" --query 'InstancePatchStates[*].{Instance:InstanceId,Installed:InstalledCount,Missing:MissingCount}' --output table
+          done
           echo ""
           echo "NOTE: RA-5 asks for high risks fixed within 30 days and moderate within 90; SI-2 for updates within 30 days"
       azure:
@@ -400,7 +409,8 @@ controls:
             pass_criteria: "No critical unhealthy assessments"
       gcp:
         commands:
-          - cmd: "gcloud scc findings list ORGANIZATION --filter='severity=CRITICAL'"
+          - cmd: gcloud scc findings list "organizations/$ORG_ID" --filter='state="ACTIVE" AND severity="CRITICAL"'
+            for_each: organization
             description: "List critical SCC findings"
             pass_criteria: "No critical findings"
 
@@ -428,13 +438,13 @@ controls:
             aws guardduty get-detector --detector-id $DETECTOR --query '{Status:Status,FindingPublishingFrequency:FindingPublishingFrequency}'
             echo ""
             echo "=== Recent GuardDuty Findings ==="
-            aws guardduty list-findings --detector-id $DETECTOR --max-results 5 --query 'FindingIds' --output table
+            aws guardduty list-findings --detector-id $DETECTOR --max-items 5 --query 'FindingIds' --output table
           else
             echo "GuardDuty NOT ENABLED - Required for PBMM"
           fi
           echo ""
           echo "=== Security Hub Status ==="
-          aws securityhub describe-hub 2>/dev/null || echo "Security Hub NOT ENABLED"
+          aws securityhub describe-hub 2>/dev/null || echo "Security Hub NOT ENABLED, or not readable"
       azure:
         commands:
           - cmd: "az security alert list --query '[].{Name:name,Severity:severity,Status:status}' --output table"
@@ -442,7 +452,8 @@ controls:
             pass_criteria: "Alerts being monitored"
       gcp:
         commands:
-          - cmd: "gcloud scc notifications list ORGANIZATION"
+          - cmd: gcloud scc notifications list "organizations/$ORG_ID"
+            for_each: organization
             description: "List SCC notifications"
             pass_criteria: "Notifications configured"
 
@@ -456,7 +467,7 @@ controls:
           - cmd: "aws backup list-backup-plans --query 'BackupPlansList[*].{Name:BackupPlanName,Id:BackupPlanId}' --output table"
             description: "List backup plans"
             pass_criteria: "Backup plans configured"
-          - cmd: "aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State}' --output table"
+          - cmd: "aws backup list-backup-jobs --by-state COMPLETED --max-items 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State}' --output table"
             description: "Check recent backup jobs"
             pass_criteria: "Backups completing successfully"
         evidence_script: |
@@ -468,7 +479,7 @@ controls:
           aws backup list-backup-plans --query 'BackupPlansList[*].{Name:BackupPlanName,Id:BackupPlanId}' --output table
           echo ""
           echo "=== Recent Backup Jobs ==="
-          aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State,Completed:CompletionDate}' --output table
+          aws backup list-backup-jobs --by-state COMPLETED --max-items 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State,Completed:CompletionDate}' --output table
           echo ""
           echo "=== RDS Automated Backups ==="
           aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,BackupRetention:BackupRetentionPeriod,MultiAZ:MultiAZ}' --output table

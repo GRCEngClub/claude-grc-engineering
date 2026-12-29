@@ -147,7 +147,7 @@ controls:
         commands:
           - cmd: "aws cloudtrail describe-trails"
             description: "Check CloudTrail for change logging"
-          - cmd: "aws config describe-configuration-recorder-status"
+          - cmd: aws configservice describe-configuration-recorder-status
             description: "Check Config recorder"
         evidence_script: |
           #!/bin/bash
@@ -158,7 +158,7 @@ controls:
           aws cloudtrail describe-trails --query 'trailList[*].{Name:Name,IsMultiRegion:IsMultiRegionTrail,IsOrganizationTrail:IsOrganizationTrail}' --output table
           echo ""
           echo "=== Config Recorder Status ==="
-          aws config describe-configuration-recorder-status --output table
+          aws configservice describe-configuration-recorder-status --output table
       azure:
         commands:
           - cmd: "az monitor activity-log list --max-events 10"
@@ -239,7 +239,7 @@ controls:
         commands:
           - cmd: "aws securityhub get-findings --max-items 10"
             description: "Check Security Hub findings"
-          - cmd: "aws config describe-config-rules"
+          - cmd: aws configservice describe-config-rules
             description: "List Config rules"
           - cmd: "aws guardduty list-detectors"
             description: "Check GuardDuty detectors"
@@ -249,10 +249,10 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Security Hub Status ==="
-          aws securityhub describe-hub 2>/dev/null || echo "Security Hub NOT ENABLED"
+          aws securityhub describe-hub 2>/dev/null || echo "Security Hub NOT ENABLED, or not readable"
           echo ""
           echo "=== Config Rules ==="
-          aws config describe-config-rules --query 'ConfigRules[*].{Name:ConfigRuleName,State:ConfigRuleState}' --output table
+          aws configservice describe-config-rules --query 'ConfigRules[*].{Name:ConfigRuleName,State:ConfigRuleState}' --output table
           echo ""
           echo "=== GuardDuty Status ==="
           DETECTOR=$(aws guardduty list-detectors --query 'DetectorIds[0]' --output text)
@@ -267,7 +267,8 @@ controls:
             description: "Check secure scores"
       gcp:
         commands:
-          - cmd: "gcloud scc sources list ORGANIZATION"
+          - cmd: gcloud scc sources list "organizations/$ORG_ID"
+            for_each: organization
             description: "List SCC sources"
 
   KSI-CNA-IBP:
@@ -280,7 +281,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws support describe-trusted-advisor-checks --language en"
+          - cmd: aws support describe-trusted-advisor-checks --language en --region "$HOME_REGION"
+            for_each: home_region
             description: "List Trusted Advisor checks"
           - cmd: "aws securityhub get-enabled-standards"
             description: "Check enabled standards"
@@ -416,7 +418,7 @@ controls:
         commands:
           - cmd: "aws iam list-virtual-mfa-devices"
             description: "List MFA devices"
-          - cmd: "aws iam get-credential-report"
+          - cmd: credential_report
             description: "Get credential report for MFA status"
           - cmd: "aws iam get-account-password-policy"
             description: "Check password policy"
@@ -429,14 +431,13 @@ controls:
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table
           echo ""
           echo "=== Users Without MFA ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
+          credential_report | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
           echo ""
           echo "NOTE: compare this output with the KSI-IAM-APM statement (passwordless where feasible, otherwise strong passwords with phishing-resistant MFA)"
       azure:
         commands:
-          - cmd: "az ad conditional-access policy list"
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+            for_each: graph
             description: "Check MFA enforcement policies"
 
   KSI-IAM-ELP:
@@ -464,7 +465,8 @@ controls:
         commands:
           - cmd: "aws iam get-account-authorization-details --filter User"
             description: "Get user authorization details"
-          - cmd: "aws iam list-attached-user-policies --user-name USER"
+          - cmd: aws iam list-attached-user-policies --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check direct policy attachments"
         evidence_script: |
           #!/bin/bash
@@ -489,7 +491,8 @@ controls:
             description: "List role assignments"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID"
+            for_each: project
             description: "Get project IAM policy"
 
   KSI-IAM-SNU:
@@ -504,7 +507,8 @@ controls:
         commands:
           - cmd: "aws iam list-roles --query 'Roles[*].{RoleName:RoleName,CreateDate:CreateDate}'"
             description: "List IAM roles"
-          - cmd: "aws iam list-service-specific-credentials"
+          - cmd: aws iam list-service-specific-credentials --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check service credentials"
 
   KSI-IAM-SUS:
@@ -517,7 +521,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws guardduty list-findings --detector-id DETECTOR --finding-criteria '{\"Criterion\":{\"type\":{\"Eq\":[\"UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B\"]}}}'"
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --finding-criteria '{"Criterion":{"type":{"Eq":["UnauthorizedAccess:IAMUser/ConsoleLoginSuccess.B"]}}}'
+            for_each: guardduty_detector
             description: "Check for suspicious login findings"
 
   KSI-INR-AAR:
@@ -530,7 +535,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm-incidents list-incident-records --filters key=status,value=RESOLVED"
+          - cmd: aws ssm-incidents list-incident-records --filters 'key=status,condition={equals={stringValues=[RESOLVED]}}'
             description: "List resolved incidents"
 
   KSI-INR-RIR:
@@ -597,7 +602,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws config describe-configuration-recorders"
+          - cmd: aws configservice describe-configuration-recorders
             description: "Check Config recorders"
           - cmd: "aws resourcegroupstaggingapi get-resources"
             description: "List tagged resources"
@@ -630,7 +635,7 @@ controls:
           aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}' --output table
           echo ""
           echo "=== Security Lake Status ==="
-          aws securitylake list-data-lakes 2>/dev/null || echo "Security Lake not configured"
+          aws securitylake list-data-lakes 2>/dev/null || echo "Security Lake not configured, or not readable"
       azure:
         commands:
           - cmd: "az monitor log-analytics workspace list"
@@ -667,7 +672,7 @@ controls:
             description: "List all tagged resources"
           - cmd: "aws ssm describe-instance-information"
             description: "List managed instances"
-          - cmd: "aws config describe-configuration-aggregators"
+          - cmd: aws configservice describe-configuration-aggregators
             description: "Check Config aggregators"
         evidence_script: |
           #!/bin/bash
@@ -675,7 +680,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Resource Count by Type ==="
-          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].ResourceARN' --output text | cut -d: -f6 | sort | uniq -c | sort -rn
+          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].[ResourceARN]' --output text | cut -d: -f3 | sort | uniq -c | sort -rn
           echo ""
           echo "=== SSM Managed Instances ==="
           aws ssm describe-instance-information --query 'InstanceInformationList[*].{InstanceId:InstanceId,PingStatus:PingStatus,AgentVersion:AgentVersion}' --output table

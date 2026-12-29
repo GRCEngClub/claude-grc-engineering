@@ -66,7 +66,8 @@ controls:
           - cmd: "aws iam list-users --query 'Users[*].UserName'"
             description: "List all IAM users for US person verification"
             pass_criteria: "All users verified as US persons"
-          - cmd: "aws iam list-user-tags --user-name USERNAME"
+          - cmd: aws iam list-user-tags --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user tags for the US-person verification result"
             pass_criteria: "User tagged with the verification result (not with a nationality)"
         evidence_script: |
@@ -99,7 +100,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-bucket-location --bucket BUCKET"
+          - cmd: aws s3api get-bucket-location --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 bucket location"
             pass_criteria: "Bucket in US region (us-east-1, us-west-2, etc.)"
           - cmd: "aws ec2 describe-regions --query 'Regions[*].RegionName'"
@@ -153,7 +155,8 @@ controls:
           - cmd: "aws ec2 describe-volumes --query 'Volumes[*].{VolumeId:VolumeId,Encrypted:Encrypted}'"
             description: "Check EBS encryption"
             pass_criteria: "All volumes encrypted"
-          - cmd: "aws s3api get-bucket-encryption --bucket BUCKET"
+          - cmd: aws s3api get-bucket-encryption --bucket "$BUCKET"
+            for_each: bucket
             description: "Check S3 encryption"
             pass_criteria: "SSE-KMS encryption enabled"
         evidence_script: |
@@ -162,7 +165,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== KMS Keys ==="
-          aws kms list-keys --query 'Keys[*].KeyId' --output text | while read key; do
+          aws kms list-keys --query 'Keys[*].[KeyId]' --output text | while read -r key; do
             echo "Key: $key"
             aws kms describe-key --key-id "$key" --query 'KeyMetadata.{State:KeyState,Origin:Origin}'
           done
@@ -173,11 +176,12 @@ controls:
           echo "=== S3 Bucket Encryption ==="
           for bucket in $(aws s3api list-buckets --query 'Buckets[*].Name' --output text); do
             echo -n "$bucket: "
-            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED"
+            aws s3api get-bucket-encryption --bucket "$bucket" 2>/dev/null && echo "Encrypted" || echo "NOT ENCRYPTED, or not readable"
           done
       azure:
         commands:
-          - cmd: "az keyvault list --query '[].{Name:name,EnableSoftDelete:enableSoftDelete}'"
+          - cmd: az keyvault show --name "$VAULT" --query '{Name:name,SoftDelete:properties.enableSoftDelete,PurgeProtection:properties.enablePurgeProtection}'
+            for_each: key_vault
             description: "List Key Vaults"
             pass_criteria: "New system: a module with an active FIPS 140-3 certificate. Existing system: also a historical FIPS 140-2 certificate, with a plan to replace the module"
       gcp:
@@ -195,7 +199,8 @@ controls:
           - cmd: "aws cloudtrail describe-trails"
             description: "Check CloudTrail configuration"
             pass_criteria: "CloudTrail logs all management and data events"
-          - cmd: "aws cloudtrail get-event-selectors --trail-name TRAIL"
+          - cmd: aws cloudtrail get-event-selectors --trail-name "$TRAIL_ARN"
+            for_each: trail
             description: "Check event selectors"
             pass_criteria: "Data events logged for S3 and other services"
           - cmd: "aws logs describe-log-groups --query 'logGroups[*].{Name:logGroupName,RetentionDays:retentionInDays}'"
@@ -253,8 +258,9 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws s3api get-object-tagging --bucket BUCKET --key KEY"
-            description: "Check object export control tags"
+          - cmd: object_tags "$BUCKET" 5
+            for_each: bucket
+            description: "Check the export control tags of some objects in each bucket"
             pass_criteria: "Objects tagged with ITAR classification"
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=ExportControl,Values=ITAR"
             description: "Find ITAR-tagged resources"

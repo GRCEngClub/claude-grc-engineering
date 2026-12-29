@@ -28,7 +28,8 @@ controls:
           - cmd: "aws ssm describe-maintenance-windows"
             description: "List maintenance windows"
             pass_criteria: "Maintenance is scheduled"
-          - cmd: "aws ssm describe-maintenance-window-executions --window-id WINDOW_ID"
+          - cmd: aws ssm describe-maintenance-window-executions --window-id "$WINDOW_ID"
+            for_each: maintenance_window
             description: "Check maintenance history"
             pass_criteria: "Maintenance is documented"
           - cmd: "aws rds describe-pending-maintenance-actions"
@@ -46,23 +47,25 @@ controls:
           aws rds describe-pending-maintenance-actions --query 'PendingMaintenanceActions[*].{Resource:ResourceIdentifier,Action:PendingMaintenanceActionDetails[0].Action}' --output table
           echo ""
           echo "=== Recent Maintenance Events ==="
-          aws health describe-events --filter 'eventTypeCategories=scheduledChange' --query 'events[*].{Service:service,Event:eventTypeCode,Status:statusCode}' --output table 2>/dev/null || echo "AWS Health not available"
+          aws health describe-events --filter 'eventTypeCategories=scheduledChange' --query 'events[*].{Service:service,Event:eventTypeCode,Status:statusCode}' --output table 2>/dev/null || echo "AWS Health not available, or not readable"
       azure:
         commands:
           - cmd: "az maintenance configuration list"
             description: "List maintenance configurations"
             pass_criteria: "Maintenance is configured"
-          - cmd: "az vm maintenance list"
-            description: "List VM maintenance"
+          - cmd: resource_graph "maintenanceresources | where type =~ 'microsoft.maintenance/configurationassignments' | project id, configuration = properties.maintenanceConfigurationId"
+            description: "List the maintenance configurations assigned to machines"
             pass_criteria: "VM maintenance is scheduled"
       gcp:
         commands:
-          - cmd: "gcloud sql instances describe INSTANCE --format='value(settings.maintenanceWindow)'"
+          - cmd: gcloud sql instances describe "$SQL_INSTANCE" --format='value(settings.maintenanceWindow)'
+            for_each: sql_instance
             description: "Check SQL maintenance window"
             pass_criteria: "Maintenance window is set"
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(scheduling.maintenanceFrequency)'"
-            description: "Check instance maintenance"
-            pass_criteria: "Maintenance is configured"
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(scheduling.onHostMaintenance)'
+            for_each: instance
+            description: "Check what happens to the instance during host maintenance"
+            pass_criteria: "MIGRATE, or TERMINATE where a stop is planned for"
       kubernetes:
         commands:
           - cmd: "kubectl get nodes -o json | jq '.items[] | {name:.metadata.name,schedulingDisabled:.spec.unschedulable}'"
@@ -85,13 +88,15 @@ controls:
             pass_criteria: "SSM manages maintenance access"
       azure:
         commands:
-          - cmd: "az vm run-command list --location LOCATION"
+          - cmd: az vm run-command list --location "$LOCATION"
+            for_each: location
             description: "List available run commands"
             pass_criteria: "Run commands are controlled"
       gcp:
         commands:
-          - cmd: "gcloud compute instances describe INSTANCE --format='value(guestAttributes)'"
-            description: "Check guest attributes"
+          - cmd: gcloud compute instances get-guest-attributes "$INSTANCE" --zone="$ZONE" --query-path=guestInventory/
+            for_each: instance
+            description: "Check the software inventory that the instance publishes in its guest attributes"
             pass_criteria: "Maintenance tools are tracked"
 
   MA-3(1):
@@ -103,7 +108,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm get-document --name AWS-RunShellScript --document-version $LATEST"
+          - cmd: aws ssm describe-document --name AWS-RunShellScript --query 'Document.{Name:Name,Owner:Owner,HashType:HashType,Hash:Hash}'
             description: "Check SSM document integrity"
             pass_criteria: "SSM documents are unmodified"
 
@@ -116,7 +121,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm describe-sessions --state History --max-results 20"
+          - cmd: "aws ssm describe-sessions --state History --max-items 20"
             description: "Check SSM session history"
             pass_criteria: "Remote sessions are logged"
           - cmd: "aws ssm describe-instance-information --query 'InstanceInformationList[*].{Id:InstanceId,PingStatus:PingStatus}'"
@@ -128,16 +133,17 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== SSM Session History ==="
-          aws ssm describe-sessions --state History --max-results 20 --query 'Sessions[*].{SessionId:SessionId,Target:Target,StartDate:StartDate,EndDate:EndDate}' --output table
+          aws ssm describe-sessions --state History --max-items 20 --query 'Sessions[*].{SessionId:SessionId,Target:Target,StartDate:StartDate,EndDate:EndDate}' --output table
           echo ""
           echo "=== SSM Managed Instances ==="
           aws ssm describe-instance-information --query 'InstanceInformationList[*].{Id:InstanceId,Platform:PlatformType,PingStatus:PingStatus}' --output table
       azure:
         commands:
-          - cmd: "az vm run-command list --location LOCATION"
+          - cmd: az vm run-command list --location "$LOCATION"
+            for_each: location
             description: "Check run command access"
             pass_criteria: "Remote commands are controlled"
-          - cmd: "az bastion list"
+          - cmd: az network bastion list
             description: "List Bastion hosts"
             pass_criteria: "Bastion provides secure remote access"
       gcp:
@@ -168,7 +174,7 @@ controls:
             pass_criteria: "Sessions are in CloudTrail"
       azure:
         commands:
-          - cmd: "az monitor activity-log list --query '[?contains(operationName.value,`run`)]'"
+          - cmd: az monitor activity-log list --offset 7d --namespace Microsoft.Compute --max-events 100000 --query '[?contains(operationName.value,`runCommand`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check run command logs"
             pass_criteria: "Commands are logged"
 
@@ -181,20 +187,24 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam list-groups-for-user --user-name USERNAME"
+          - cmd: aws iam list-groups-for-user --user-name "$USER_NAME"
+            for_each: iam_user
             description: "Check user group membership"
             pass_criteria: "Maintenance personnel are authorized"
-          - cmd: "aws iam list-users-in-group --group-name MaintenanceTeam"
-            description: "List maintenance team members"
+          - cmd: aws iam get-group --group-name "$GROUP_NAME" --query 'Users[].UserName'
+            for_each: iam_group
+            description: "List the members of every IAM group, including the maintenance team"
             pass_criteria: "Maintenance list is maintained"
       azure:
         commands:
-          - cmd: "az ad group member list --group 'Maintenance Team'"
+          - cmd: az ad group member list --group "$MAINTENANCE_GROUP" --query '[].{Name:displayName,UPN:userPrincipalName}'
+            needs: [MAINTENANCE_GROUP]
             description: "List maintenance group members"
             pass_criteria: "Maintenance personnel documented"
       gcp:
         commands:
-          - cmd: "gcloud projects get-iam-policy PROJECT --filter='bindings.role:compute.admin'"
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --flatten='bindings[].members' --filter='bindings.role:roles/compute.admin' --format='table(bindings.role,bindings.members)'
+            for_each: project
             description: "List compute admins"
             pass_criteria: "Maintenance personnel documented"
 
@@ -206,7 +216,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws support describe-cases --include-resolved-cases"
+          - cmd: aws support describe-cases --include-resolved-cases --region "$HOME_REGION"
+            for_each: home_region
             description: "Check AWS Support cases"
             pass_criteria: "Support is available"
           - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,MultiAZ:MultiAZ}'"
@@ -214,6 +225,6 @@ controls:
             pass_criteria: "Redundancy reduces maintenance urgency"
       azure:
         commands:
-          - cmd: "az support tickets list"
+          - cmd: az support in-subscription tickets list
             description: "List support tickets"
             pass_criteria: "Support is available"

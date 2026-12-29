@@ -1673,6 +1673,22 @@ export function checkSkillDollarDigit(pluginRoot) {
 }
 
 /**
+ * Rule 6: detects `"$ARGUMENTS"` in SKILL.md files. Claude Code replaces it with
+ * the text the user typed, so the quotes turn all the arguments into one, and
+ * quotes the user typed end them early.
+ */
+export function checkSkillQuotedArguments(pluginRoot) {
+  const skillFiles = walkFiles(pluginRoot, (full) => path.basename(full) === 'SKILL.md');
+  return skillFiles.flatMap((filePath) =>
+    fs.readFileSync(filePath, 'utf8').split(/\r?\n/).flatMap((line, idx) =>
+      /(["'])\$ARGUMENTS\1/.test(line)
+        ? [{ file: path.relative(pluginRoot, filePath).split(path.sep).join('/'), line: idx + 1, snippet: line.trim() }]
+        : []
+    )
+  );
+}
+
+/**
  * Rule 7: checks `marketplace.json` metadata.version, absence of entry versions, and matching plugin.json versions.
  */
 export function checkMarketplaceVersions(repoRoot) {
@@ -2596,6 +2612,12 @@ describe('Plugin rule detector self-tests', () => {
       assert.equal(ddViolations.length, 1);
       assert.equal(ddViolations[0].line, 5);
 
+      fs.writeFileSync(
+        skillPath,
+        ['---', 'name: demo', 'description: Demo', '---', 'node x.js $ARGUMENTS', 'node x.js "$ARGUMENTS"'].join('\n')
+      );
+      assert.deepEqual(checkSkillQuotedArguments(tree.pluginRoot).map((v) => v.line), [6]);
+
       fs.mkdirSync(path.join(tree.root, '.claude-plugin'), { recursive: true });
       fs.writeFileSync(
         path.join(tree.root, '.claude-plugin', 'marketplace.json'),
@@ -2819,6 +2841,13 @@ describe('Repository-wide plugin rules enforcement', () => {
       }
     }
     assert.equal(failures.length, 0, `Rule 6 dollar-digit violations (${failures.length}):\n${failures.join('\n')}`);
+  });
+
+  test('Rule 6: SKILL.md passes $ARGUMENTS without quotes', () => {
+    const failures = plugins.flatMap((plugin) =>
+      checkSkillQuotedArguments(plugin.root).map((v) => `${plugin.relRoot}/${v.file}:${v.line} — ${v.snippet}`)
+    );
+    assert.equal(failures.length, 0, `Rule 6 quoted $ARGUMENTS (${failures.length}):\n${failures.join('\n')}`);
   });
 
   test('Rule 7: plugin.json versions match marketplace metadata.version', () => {
