@@ -1,7 +1,7 @@
 import {
   loadProvider,
   listProviders,
-  findMatchingTemplate,
+  findEvidenceTopics,
   loadNISTFamily,
   getAllCloudCommands,
   getControlsByFedRAMPBaseline,
@@ -13,300 +13,6 @@ import {
   getExportControlCommands
 } from './config-loader.js';
 import { buildEvidenceScript, EVIDENCE_PROVIDERS } from './evidence-script.js';
-
-const LEGACY_TEMPLATES = {
-  aws: {
-    python: {
-      default: `#!/usr/bin/env python3
-"""
-Evidence Collection Script
-Control: {control}
-Provider: AWS
-Generated: {timestamp}
-"""
-
-import boto3
-import json
-from datetime import datetime
-
-def collect_evidence():
-    """Collect evidence for: {control}"""
-    evidence = {
-        "control": "{control}",
-        "timestamp": datetime.utcnow().isoformat(),
-        "provider": "AWS",
-        "results": []
-    }
-
-    # Add your evidence collection logic here
-
-    return evidence
-
-if __name__ == "__main__":
-    result = collect_evidence()
-    print(json.dumps(result, indent=2))
-`
-    },
-    bash: {
-      default: `#!/bin/bash
-# Evidence Collection Script
-# Control: {control}
-# Provider: AWS
-# Generated: {timestamp}
-
-echo "Collecting evidence for: {control}"
-
-# Add your AWS CLI evidence collection commands here
-`
-    }
-  }
-};
-
-/**
- * Generate an evidence collection script for a specific control and provider
- * @param {string} control - The control requirement to collect evidence for
- * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
- * @param {string} format - Output format (python, bash)
- * @returns {Promise<Object>} Generated script and metadata
- */
-export async function generateEvidenceScript(control, provider = 'aws', format = 'python') {
-  const timestamp = new Date().toISOString();
-  const normalizedProvider = provider.toLowerCase();
-  const normalizedFormat = format.toLowerCase();
-
-  if (!['python', 'bash'].includes(normalizedFormat)) {
-    throw new Error(`Unsupported format: ${format}. Supported: python, bash`);
-  }
-
-  let script;
-  let templateKey;
-  let instructions;
-
-  try {
-    const providerConfig = await loadProvider(normalizedProvider);
-    const { key, template } = findMatchingTemplate(control, providerConfig);
-
-    templateKey = key;
-
-    if (template.formats && template.formats[normalizedFormat]) {
-      script = template.formats[normalizedFormat];
-      instructions = template.instructions || generateDefaultInstructions(normalizedProvider, normalizedFormat);
-    } else {
-      script = LEGACY_TEMPLATES[normalizedProvider]?.[normalizedFormat]?.default ||
-               LEGACY_TEMPLATES.aws[normalizedFormat]?.default;
-      instructions = generateDefaultInstructions(normalizedProvider, normalizedFormat);
-    }
-  } catch (error) {
-    console.warn(`Config not found for ${provider}, using legacy template: ${error.message}`);
-    script = LEGACY_TEMPLATES[normalizedProvider]?.[normalizedFormat]?.default ||
-             LEGACY_TEMPLATES.aws[normalizedFormat]?.default;
-    templateKey = 'default';
-    instructions = generateDefaultInstructions(normalizedProvider, normalizedFormat);
-  }
-
-  if (!script) {
-    throw new Error(`No template available for provider: ${provider}, format: ${format}`);
-  }
-
-  const processedScript = script
-    .replace(/{timestamp}/g, timestamp)
-    .replace(/{control}/g, control)
-    .replace(/{provider}/g, provider.toUpperCase());
-
-  return {
-    control,
-    provider: normalizedProvider,
-    format: normalizedFormat,
-    script: processedScript,
-    metadata: {
-      generated: timestamp,
-      template_key: templateKey,
-      config_source: templateKey !== 'default' ? 'yaml' : 'legacy'
-    },
-    instructions
-  };
-}
-
-function generateDefaultInstructions(provider, format) {
-  const instructions = {
-    aws: {
-      python: `## AWS Python Evidence Collection
-
-1. **Install dependencies:**
-   \`\`\`bash
-   pip install boto3
-   \`\`\`
-
-2. **Configure AWS credentials:**
-   \`\`\`bash
-   aws configure
-   # Or set environment variables:
-   export AWS_ACCESS_KEY_ID=your-key
-   export AWS_SECRET_ACCESS_KEY=your-secret
-   export AWS_DEFAULT_REGION=us-east-1
-   \`\`\`
-
-3. **Run the script:**
-   \`\`\`bash
-   python3 evidence_script.py > evidence_report.json
-   \`\`\`
-
-4. **Review the output and save for audit documentation**
-`,
-      bash: `## AWS CLI Evidence Collection
-
-1. **Install AWS CLI:**
-   \`\`\`bash
-   # macOS
-   brew install awscli
-   # Linux
-   curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-   \`\`\`
-
-2. **Configure AWS CLI:**
-   \`\`\`bash
-   aws configure
-   \`\`\`
-
-3. **Make script executable and run:**
-   \`\`\`bash
-   chmod +x evidence_script.sh
-   ./evidence_script.sh > evidence_report.txt
-   \`\`\`
-`
-    },
-    azure: {
-      python: `## Azure Python Evidence Collection
-
-1. **Install dependencies:**
-   \`\`\`bash
-   pip install azure-identity azure-mgmt-resource azure-mgmt-storage msgraph-sdk
-   \`\`\`
-
-2. **Configure Azure credentials:**
-   \`\`\`bash
-   az login
-   # Or use service principal with environment variables
-   \`\`\`
-
-3. **Run the script:**
-   \`\`\`bash
-   python3 evidence_script.py > evidence_report.json
-   \`\`\`
-`,
-      bash: `## Azure CLI Evidence Collection
-
-1. **Install Azure CLI:**
-   \`\`\`bash
-   # macOS
-   brew install azure-cli
-   # Linux
-   curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
-   \`\`\`
-
-2. **Login to Azure:**
-   \`\`\`bash
-   az login
-   az account set --subscription <subscription-id>
-   \`\`\`
-
-3. **Make script executable and run:**
-   \`\`\`bash
-   chmod +x evidence_script.sh
-   ./evidence_script.sh > evidence_report.txt
-   \`\`\`
-`
-    },
-    gcp: {
-      python: `## GCP Python Evidence Collection
-
-1. **Install dependencies:**
-   \`\`\`bash
-   pip install google-cloud-storage google-cloud-kms google-cloud-resource-manager
-   \`\`\`
-
-2. **Configure GCP credentials:**
-   \`\`\`bash
-   gcloud auth application-default login
-   # Or set GOOGLE_APPLICATION_CREDENTIALS
-   \`\`\`
-
-3. **Run the script:**
-   \`\`\`bash
-   python3 evidence_script.py > evidence_report.json
-   \`\`\`
-`,
-      bash: `## GCP CLI Evidence Collection
-
-1. **Install Google Cloud SDK:**
-   \`\`\`bash
-   # macOS
-   brew install google-cloud-sdk
-   # Linux
-   curl https://sdk.cloud.google.com | bash
-   \`\`\`
-
-2. **Authenticate:**
-   \`\`\`bash
-   gcloud auth login
-   gcloud config set project PROJECT_ID
-   \`\`\`
-
-3. **Make script executable and run:**
-   \`\`\`bash
-   chmod +x evidence_script.sh
-   ./evidence_script.sh > evidence_report.txt
-   \`\`\`
-`
-    },
-    kubernetes: {
-      python: `## Kubernetes Python Evidence Collection
-
-1. **Install dependencies:**
-   \`\`\`bash
-   pip install kubernetes
-   \`\`\`
-
-2. **Configure cluster access:**
-   \`\`\`bash
-   # Ensure kubeconfig is set up
-   kubectl cluster-info
-   \`\`\`
-
-3. **Run the script:**
-   \`\`\`bash
-   python3 evidence_script.py > evidence_report.json
-   \`\`\`
-`,
-      bash: `## Kubernetes CLI Evidence Collection
-
-1. **Install kubectl:**
-   \`\`\`bash
-   # macOS
-   brew install kubectl
-   \`\`\`
-
-2. **Configure cluster access:**
-   \`\`\`bash
-   # EKS
-   aws eks update-kubeconfig --name CLUSTER_NAME
-   # AKS
-   az aks get-credentials --name CLUSTER_NAME
-   # GKE
-   gcloud container clusters get-credentials CLUSTER_NAME
-   \`\`\`
-
-3. **Make script executable and run:**
-   \`\`\`bash
-   chmod +x evidence_script.sh
-   ./evidence_script.sh > evidence_report.txt
-   \`\`\`
-`
-    }
-  };
-
-  return instructions[provider]?.[format] || 'See script comments for usage instructions.';
-}
 
 /**
  * List available providers
@@ -402,6 +108,32 @@ export async function generateExportControlItemEvidence(controlId, provider = 'a
     throw new Error(`Control not found: ${controlId}. ${framework} has: ${Object.keys(controls).join(', ')}`);
   }
   return generateControlEvidence({ id, control: controls[id], framework, provider });
+}
+
+/**
+ * Generate an evidence collection script for a description, such as "MFA for all root users"
+ * @param {string} description - What to check
+ * @param {string} provider - Cloud provider (aws, azure, gcp, kubernetes)
+ * @returns {Promise<Object>} The topics that fit best, and their script
+ */
+export async function generateTopicEvidence(description, provider = 'aws') {
+  const generated = new Date().toISOString();
+  const normalizedProvider = normalizeProvider(provider);
+  const { topics } = await loadProvider(normalizedProvider);
+  const found = findEvidenceTopics(description, topics);
+  if (!found.length) {
+    throw new Error(`No ${normalizedProvider} commands fit "${description}". Use a control ID such as AC-2, or name one of these topics: ${Object.values(topics).map(({ name }) => name).join(', ')}`);
+  }
+  const withCommands = found.filter(topic => topic.commands);
+  if (!withCommands.length) throw new Error(found.map(topic => topic.manual).join(' '));
+
+  const { script, checks, settings } = await buildEvidenceScript({
+    title: description,
+    provider: normalizedProvider,
+    controls: withCommands.map(({ name, commands }) => ({ id: 'Topic', title: name, commands })),
+    generated
+  });
+  return { topic: withCommands.map(({ name }) => name).join(', '), provider: normalizedProvider, settings, script, metadata: { generated, checks } };
 }
 
 /**

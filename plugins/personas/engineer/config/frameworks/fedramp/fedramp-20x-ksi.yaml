@@ -338,14 +338,14 @@ controls:
           echo "=== KSI-CNA-RNT Restricting Network Traffic ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
-          echo "=== Security Groups with Open Ingress (0.0.0.0/0) ==="
-          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`]]].{GroupId:GroupId,GroupName:GroupName}' --output table
+          echo "=== Security Groups with Open Ingress (0.0.0.0/0 or ::/0) ==="
+          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`]]].{GroupId:GroupId,GroupName:GroupName}' --output table
           echo ""
           echo "=== VPC Flow Logs ==="
           aws ec2 describe-flow-logs --query 'FlowLogs[*].{Id:FlowLogId,Status:FlowLogStatus,VPC:ResourceId}' --output table
           echo ""
           echo "=== Security Groups Allowing SSH from Anywhere ==="
-          aws ec2 describe-security-groups --filters "Name=ip-permission.from-port,Values=22" "Name=ip-permission.cidr,Values=0.0.0.0/0" --query 'SecurityGroups[*].{GroupId:GroupId,GroupName:GroupName}' --output table
+          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?(IpProtocol==`"-1"` || (FromPort<=`22` && ToPort>=`22`)) && (IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`])]].{GroupId:GroupId,GroupName:GroupName}' --output table
       azure:
         commands:
           - cmd: "az network nsg list --query '[].{Name:name,Rules:securityRules[*].{Name:name,Direction:direction,Access:access}}'"

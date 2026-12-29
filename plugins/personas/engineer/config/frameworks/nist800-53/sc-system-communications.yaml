@@ -183,9 +183,9 @@ controls:
           - cmd: "aws ec2 describe-network-acls --query 'NetworkAcls[*].{Id:NetworkAclId,VpcId:VpcId,Entries:Entries}'"
             description: "List Network ACLs"
             pass_criteria: "NACLs restrict traffic appropriately"
-          - cmd: "aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`]]]'"
+          - cmd: "aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`]]]'"
             description: "Find security groups with open access"
-            pass_criteria: "No unnecessary 0.0.0.0/0 rules"
+            pass_criteria: "No unnecessary 0.0.0.0/0 or ::/0 rules"
         evidence_script: |
           #!/bin/bash
           echo "=== SC-7 Boundary Protection ==="
@@ -197,14 +197,14 @@ controls:
           echo "=== Internet Gateways ==="
           aws ec2 describe-internet-gateways --query 'InternetGateways[*].{Id:InternetGatewayId,Attachments:Attachments}' --output table
           echo ""
-          echo "=== Security Groups with 0.0.0.0/0 ==="
-          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`]]].{GroupId:GroupId,GroupName:GroupName}' --output table
+          echo "=== Security Groups with 0.0.0.0/0 or ::/0 ==="
+          aws ec2 describe-security-groups --query 'SecurityGroups[?IpPermissions[?IpRanges[?CidrIp==`0.0.0.0/0`] || Ipv6Ranges[?CidrIpv6==`::/0`]]].{GroupId:GroupId,GroupName:GroupName}' --output table
           echo ""
           echo "=== Network ACLs ==="
           aws ec2 describe-network-acls --query 'NetworkAcls[*].{Id:NetworkAclId,VpcId:VpcId}' --output table
       azure:
         commands:
-          - cmd: "az network nsg list --query '[].{Name:name,Rules:securityRules[?access==`Allow` && direction==`Inbound` && sourceAddressPrefix==`*`]}'"
+          - cmd: az network nsg list --query '[].{Name:name,Rules:securityRules[?access==`Allow` && direction==`Inbound` && (contains(`["*","Internet","0.0.0.0/0","::/0"]`, sourceAddressPrefix) || sourceAddressPrefixes[?contains(`["*","Internet","0.0.0.0/0","::/0"]`, @)])]}'
             description: "Find NSGs with open inbound rules"
             pass_criteria: "No unnecessary open rules"
           - cmd: "az network public-ip list"
@@ -215,9 +215,9 @@ controls:
             pass_criteria: "Firewall protects boundaries"
       gcp:
         commands:
-          - cmd: "gcloud compute firewall-rules list --filter='sourceRanges:0.0.0.0/0'"
+          - cmd: gcloud compute firewall-rules list --format=json | jq -c '.[] | select(.direction == "INGRESS" and .disabled != true and .allowed != null and any(.sourceRanges[]?; . == "0.0.0.0/0" or . == "::/0")) | {name,priority,allowed,sourceRanges,targetTags}'
             description: "Find firewall rules with open access"
-            pass_criteria: "No unnecessary 0.0.0.0/0 rules"
+            pass_criteria: "No unnecessary 0.0.0.0/0 or ::/0 rules"
           - cmd: "gcloud compute addresses list --filter='addressType:EXTERNAL'"
             description: "List external IP addresses"
             pass_criteria: "External IPs are justified"
