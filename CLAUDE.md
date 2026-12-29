@@ -52,7 +52,7 @@ Claude Code installs a plugin by copying its folder, alone, into `~/.claude/plug
 - **New `engineer` skill**: add `skills/<name>/SKILL.md` and `scripts/<name>.js` (logic in `src/` when shared).
 - **Any new plugin**: add it to `.claude-plugin/marketplace.json` and to the README plugin table.
 - **Try a plugin locally**: `claude --plugin-dir ./plugins/<path-to-plugin>`.
-- **FedRAMP publishes a rules release** (about monthly): `node tools/build-fedramp-index.mjs` regenerates the index `fedramp-20x` bundles. Review the diff, then check the plugin's skills for anything the release changed.
+- **FedRAMP publishes a rules release** (about monthly): `node tools/build-fedramp-index.mjs` regenerates the index `fedramp-20x` bundles and the FedRAMP fields in the `engineer` plugin's `config/frameworks/fedramp/`. A weekly workflow runs it and opens a PR. Review the diff, then check the plugin's skills for anything the release changed; `npm run test:unit` catches stale counts.
 
 ## Checks
 

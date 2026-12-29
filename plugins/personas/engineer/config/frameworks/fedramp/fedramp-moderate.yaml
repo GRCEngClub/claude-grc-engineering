@@ -1,9 +1,10 @@
 # FedRAMP Rev5 Class C control list
 #
 # The control IDs come from FedRAMP's machine-readable Consolidated Rules for 2026
-# (CR26), dataset version 2026.11.02.01, rule FRC-CSF-BSL, Class C list:
+# (CR26), dataset version CR26.v33, rule FRC-CSF-BSL, Class C list:
 #   https://github.com/FedRAMP/rules (file fedramp-consolidated-rules.json)
-# When FedRAMP publishes a new dataset version, update this file from the dataset.
+# "node tools/build-fedramp-index.mjs" updates the dataset version, and stops with
+# the difference when FedRAMP's list no longer matches this one.
 #
 # The "notes" text is a short control title for readers. It is not FedRAMP text.
 # Titles added in this revision are from the NIST SP 800-53 Rev. 5 catalog (release 5.2.0).
@@ -21,7 +22,7 @@ description: |
   applications for new Rev5 Certifications on 2027-06-11.
 
 source: https://github.com/FedRAMP/rules
-dataset_version: "2026.11.02.01"
+dataset_version: "CR26.v33"
 source_rule: FRC-CSF-BSL
 certification_type: Rev5
 certification_class: C

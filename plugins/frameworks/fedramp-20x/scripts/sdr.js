@@ -13,14 +13,17 @@
 
 import fs from 'node:fs/promises';
 import {
-  UsageError, allKsis, allRules, forceFor, isMain, ksiApplicability, loadIndex, parseArgs, parseClass, ruleApplicability, run,
+  UsageError, allKsis, allRules, forceFor, isMain, ksiApplicability, loadIndex, parseArgs, parseClass, ruleApplies, run,
 } from './lib.js';
 
 const USAGE = `Usage: node sdr.js <command> [options]
 
 Commands:
-  init --class=A|B|C [--out=<file>]   Write a working file listing every rule and KSI
-                                      that applies to a 20x certification of that class
+  init --class=A|B|C [--ksis=<ID,ID>] [--out=<file>]
+                                      Write a working file listing every rule and KSI
+                                      that applies to a 20x certification of that class.
+                                      Class A chooses its optional KSIs: name them with
+                                      --ksis, or add their entries later
   check <working-file>                Report gaps: missing statements, unknown IDs, open items
   build <working-file> --out=<file>   Write the Security Decision Record as JSON in the
                                       shape of FedRAMP's SDR schema
@@ -69,23 +72,25 @@ async function writeOut(file, text) {
   process.stderr.write(`Wrote ${file}\n`);
 }
 
-export function buildSkeleton(index, klass) {
-  const rules = allRules(index)
-    .filter(rule => rule.affects.includes('Providers'))
-    .map(rule => ({ rule, applies: ruleApplicability(rule, index, { type: '20x', klass }) }))
-    .filter(row => row.applies);
-  const ksis = allKsis(index).map(ksi => ({ ksi, applies: ksiApplicability(ksi, klass) })).filter(row => row.applies);
+const providerRules = (index, klass) => allRules(index).filter(rule => rule.affects.includes('Providers') && ruleApplies(rule, { type: '20x', klass }));
+
+// `chosen` holds the optional KSIs a Class A provider picked. For the other
+// classes every KSI gets an entry, the optional ones too.
+export function buildSkeleton(index, klass, chosen = []) {
+  const rules = providerRules(index, klass);
+  const ksis = allKsis(index)
+    .map(ksi => ({ ksi, applies: ksiApplicability(ksi, klass) }))
+    .filter(({ ksi, applies }) => applies === 'required' || (applies && (klass !== 'a' || chosen.includes(ksi.id))));
   return {
     _about: 'Working file for /fedramp-20x:sdr. Fill in the statements, then run check, build and summary. Keys starting with _ are notes for you and are left out of the built record.',
     certificationClass: klass.toUpperCase(),
     rulesVersion: index.version,
     certificationPackageOverviewUri: '',
     metadata: { version: '0.1.0', updateSource: '' },
-    fedRampRequirements: rules.map(({ rule, applies }) => ({
+    fedRampRequirements: rules.map(rule => ({
       frrID: rule.id,
       _name: rule.name,
       _force: forceFor(rule, klass),
-      ...(klass === 'a' ? { _classA: applies } : {}),
       frrImplementationStatus: '',
       frrImplementation: [],
       frrValidation: [],
@@ -124,6 +129,9 @@ export function checkWorkingFile(doc, index) {
   const knownRules = new Map(allRules(index).map(r => [r.id, r]));
   const knownKsis = new Map(allKsis(index).map(k => [k.id, k]));
   const seen = new Set();
+  // Class A records carry no provider validation or independent assessment per
+  // rule, and Class A needs no separate FedRAMP assessment (IVV-CSX-AIA).
+  const wanted = (klass && index.decision_record.by_class[klass]) || ['implementation', 'validation', 'assessment'];
   const requirement = Array.isArray(doc.fedRampRequirements) ? doc.fedRampRequirements : [];
   if (!Array.isArray(doc.fedRampRequirements)) errors.push('fedRampRequirements must be an array.');
   for (const entry of requirement) {
@@ -136,8 +144,8 @@ export function checkWorkingFile(doc, index) {
     if (entry.frrImplementationStatus && !STATUSES.includes(entry.frrImplementationStatus)) errors.push(`${id}: frrImplementationStatus must be one of ${STATUSES.join(', ')}.`);
     for (const field of ['frrImplementation', 'frrValidation', 'frrAssessment']) if (badStatements(entry[field])) errors.push(`${id}: ${field} must be a list of text statements.`);
     if (!strings(entry.frrImplementation).length) gaps.push(`${id}: no implementation statement.`);
-    if (!strings(entry.frrValidation).length) gaps.push(`${id}: no provider validation statement.`);
-    if (!strings(entry.frrAssessment).length) gaps.push(`${id}: no independent assessment statement.`);
+    if (wanted.includes('validation') && !strings(entry.frrValidation).length) gaps.push(`${id}: no provider validation statement.`);
+    if (wanted.includes('assessment') && !strings(entry.frrAssessment).length) gaps.push(`${id}: no independent assessment statement.`);
     if (!entry.frrImplementationStatus) gaps.push(`${id}: no implementation status.`);
     else if (entry.frrImplementationStatus !== 'Implemented') notes.push(`${id} (${rule.name}) is recorded as ${entry.frrImplementationStatus}.`);
   }
@@ -145,6 +153,10 @@ export function checkWorkingFile(doc, index) {
   const ksiEntries = Array.isArray(doc.keySecurityIndicators) ? doc.keySecurityIndicators : [];
   if (doc.keySecurityIndicators !== undefined && !Array.isArray(doc.keySecurityIndicators)) errors.push('keySecurityIndicators must be an array.');
   const expected = klass ? index.timeframes.automated_ksi_validation.by_class[klass] : null;
+  // An assessment, and the tests and evidence behind it, are expected where a
+  // FedRAMP independent assessment is.
+  const ksiFields = [['ksiImplementation', 'implementation statement'], ['ksiValidation', 'provider validation statement'],
+    ...(wanted.includes('assessment') ? [['ksiAssessment', 'independent assessment statement'], ['ksiTests', 'test']] : [])];
   for (const entry of ksiEntries) {
     const id = entry?.ksiId;
     if (typeof id !== 'string' || !id) { errors.push('A keySecurityIndicators entry has no ksiId.'); continue; }
@@ -152,15 +164,14 @@ export function checkWorkingFile(doc, index) {
     seen.add(id);
     const ksi = knownKsis.get(id);
     if (!ksi) { errors.push(`${id} is not a Key Security Indicator in FedRAMP rules ${index.version}.`); continue; }
-    if (klass && !ksiApplicability(ksi, klass)) notes.push(`${id} is not among the KSIs for Class ${klass.toUpperCase()}; it is included voluntarily.`);
     if (entry.ksiImplementationStatus && !STATUSES.includes(entry.ksiImplementationStatus)) errors.push(`${id}: ksiImplementationStatus must be one of ${STATUSES.join(', ')}.`);
     for (const field of ['ksiImplementation', 'ksiValidation', 'ksiAssessment', 'ksiTests']) if (badStatements(entry[field])) errors.push(`${id}: ${field} must be a list of text statements.`);
     if (entry.ksiEvidence !== undefined && !Array.isArray(entry.ksiEvidence)) errors.push(`${id}: ksiEvidence must be a list of evidence entries.`);
-    for (const [field, label] of [['ksiImplementation', 'implementation statement'], ['ksiValidation', 'provider validation statement'], ['ksiAssessment', 'independent assessment statement'], ['ksiTests', 'test']]) {
+    for (const [field, label] of ksiFields) {
       if (!strings(entry[field]).length) gaps.push(`${id}: no ${label}.`);
     }
     const evidence = Array.isArray(entry.ksiEvidence) ? entry.ksiEvidence : [];
-    if (!evidence.length) gaps.push(`${id}: no evidence entry.`);
+    if (!evidence.length && wanted.includes('assessment')) gaps.push(`${id}: no evidence entry.`);
     evidence.forEach((item, n) => {
       if (!item || typeof item !== 'object') { errors.push(`${id}: evidence ${n + 1} must be an object.`); return; }
       if (item.evidenceType && !EVIDENCE_TYPES.includes(item.evidenceType)) errors.push(`${id}: evidence ${n + 1} has evidenceType "${item.evidenceType}". Allowed: ${EVIDENCE_TYPES.join(', ')}.`);
@@ -175,12 +186,16 @@ export function checkWorkingFile(doc, index) {
   }
 
   if (klass) {
-    for (const rule of allRules(index)) {
-      const applies = rule.affects.includes('Providers') ? ruleApplicability(rule, index, { type: '20x', klass }) : null;
-      if (applies && applies !== 'optional' && applies !== 'recommended' && !seen.has(rule.id)) gaps.push(`${rule.id} (${rule.name}) applies to Class ${klass.toUpperCase()} and has no entry.`);
+    for (const rule of providerRules(index, klass)) {
+      if (!seen.has(rule.id)) gaps.push(`${rule.id} (${rule.name}) applies to Class ${klass.toUpperCase()} and has no entry.`);
+    }
+    if (klass === 'a') {
+      const { rule, choose } = index.class_a_ksis;
+      const chosen = allKsis(index).filter(ksi => ksi.class_a === 'optional' && seen.has(ksi.id)).length;
+      if (chosen < choose) gaps.push(`${rule} asks Class A for any ${choose} optional KSIs besides the required ones; ${chosen} recorded.`);
     }
     for (const ksi of allKsis(index)) {
-      const applies = ksiApplicability(ksi, klass);
+      const applies = klass === 'a' && ksi.class_a === 'optional' ? null : ksiApplicability(ksi, klass);
       if (applies === 'required' && !seen.has(ksi.id)) gaps.push(`${ksi.id} (${ksi.name}) applies to Class ${klass.toUpperCase()} and has no entry.`);
       else if (applies === 'optional' && !seen.has(ksi.id)) gaps.push(`${ksi.id} (${ksi.name}) is optional for Class ${klass.toUpperCase()} and has no entry. Keep the entry and record whether it was addressed.`);
     }
@@ -274,8 +289,19 @@ export function buildSummary(doc, index, result) {
   return `${lines.join('\n')}\n`;
 }
 
+function chosenKsis(value, index, klass) {
+  if (value === undefined) return [];
+  if (klass !== 'a') throw new UsageError('--ksis is for Class A. Class B and C working files list every KSI.');
+  const ids = [...new Set(String(value).toUpperCase().split(',').map(id => id.trim()).filter(Boolean))];
+  const known = new Map(allKsis(index).map(ksi => [ksi.id, ksi]));
+  const wrong = ids.filter(id => !known.has(id));
+  if (value === true || !ids.length) throw new UsageError('--ksis needs a comma-separated list of KSI IDs.');
+  if (wrong.length) throw new UsageError(`${wrong.join(', ')}: no such Key Security Indicator. List them with: rules.js ksi --class=A`);
+  return ids.filter(id => known.get(id).class_a === 'optional');
+}
+
 async function main(argv) {
-  const { flags, positional } = parseArgs(argv, ['help', 'json', 'class', 'out']);
+  const { flags, positional } = parseArgs(argv, ['help', 'json', 'class', 'ksis', 'out']);
   const command = positional[0];
   if (flags.help || !command) { process.stdout.write(USAGE); return command || flags.help ? 0 : 2; }
   const index = await loadIndex();
@@ -283,9 +309,13 @@ async function main(argv) {
   if (command === 'init') {
     if (!flags.class) throw new UsageError('init needs --class=A, B or C. FedRAMP has not published the 20x Class D rules.');
     const klass = parseClass(flags.class, { allow: ['a', 'b', 'c'] });
-    const skeleton = buildSkeleton(index, klass);
+    const chosen = chosenKsis(flags.ksis, index, klass);
+    const skeleton = buildSkeleton(index, klass, chosen);
     await writeOut(flags.out, `${JSON.stringify(skeleton, null, 2)}\n`);
     process.stderr.write(`Class ${klass.toUpperCase()}: ${skeleton.fedRampRequirements.length} rule(s), ${skeleton.keySecurityIndicators.length} Key Security Indicator(s), rules ${index.version}\n`);
+    if (klass === 'a' && chosen.length < index.class_a_ksis.choose) {
+      process.stderr.write(`Class A also addresses any ${index.class_a_ksis.choose} optional KSIs (${index.class_a_ksis.rule}); ${chosen.length} chosen. Name them with --ksis, or add entries. List them with: rules.js ksi --class=A\n`);
+    }
     return 0;
   }
 
