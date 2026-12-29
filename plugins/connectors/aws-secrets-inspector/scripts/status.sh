@@ -46,7 +46,7 @@ printf '  profile:       %s\n' "${PROFILE:-<default>}"
 printf '  config:        %s\n' "$CONFIG_FILE"
 printf '  secrets dir:   %s (mode %s)\n' "$SECRETS_DIR" "$(stat -c%a "$SECRETS_DIR" 2>/dev/null || stat -f%Lp "$SECRETS_DIR" 2>/dev/null || echo '?')"
 
-if LIST_OUT=$(aws_ secretsmanager list-secrets --max-results 1 --output json 2>/tmp/aws-status.err); then
+if LIST_OUT=$(aws_ secretsmanager list-secrets --region "${REGION:-us-east-1}" --max-results 1 --output json 2>/dev/null); then
   COUNT=$(echo "$LIST_OUT" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{console.log((JSON.parse(d).SecretList||[]).length)}catch{console.log('?')}})")
   printf '  list-secrets:  ok (sample %s secret(s) visible)\n' "$COUNT"
 else
@@ -54,7 +54,7 @@ else
   printf '  note:          retrieve mode (--retrieve=) may still work if the role has GetSecretValue\n'
 fi
 
-LATEST=$(find "$CACHE_DIR" -maxdepth 1 -name '*.json' -type f -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+LATEST=$(ls -t "$CACHE_DIR"/*.json 2>/dev/null | head -1 || true)
 if [[ -z "$LATEST" ]]; then
   printf '  status:        ready (no runs yet)\n'
   printf '  last run:      never\n'

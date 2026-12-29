@@ -44,11 +44,14 @@ async function main(argv) {
 
   const profile = args.profile || config.profile || process.env.AWS_PROFILE || '';
   const regions = args.regions?.length ? args.regions : (config.defaults?.regions || [config.default_region || 'us-east-1']);
-  const accountId = config.account_id;
-  if (!accountId) fail(EXIT.NOT_CONFIGURED, 'account_id missing from config. Re-run /aws-secrets-inspector:setup.');
 
   const env = { ...process.env };
   if (profile) env.AWS_PROFILE = profile;
+
+  // Asked on every run: it proves the credentials work, and --profile may point at another account than the config.
+  let accountId;
+  try { accountId = JSON.parse((await aws(env, ['sts', 'get-caller-identity', '--region', regions[0], '--output', 'json'])).stdout).Account; }
+  catch (err) { fail(EXIT.AUTH, `AWS credentials did not resolve: ${err.message}. Refresh them (aws sso login or aws configure), or check --profile.`); }
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
   await fs.mkdir(path.dirname(RUNS_LOG), { recursive: true, mode: 0o700 });
@@ -220,7 +223,7 @@ async function evaluateSecret({ env, region, runId, accountId, arn, summary }) {
   }
 
   const kmsId = desc.KmsKeyId || null;
-  if (kmsId && !/^alias\/aws\/secretsmanager$/i.test(kmsId)) {
+  if (kmsId && !/(^|:)alias\/aws\/secretsmanager$/i.test(kmsId)) {
     evaluations.push({
       control_framework: 'SCF', control_id: 'CRY-09',
       status: 'pass', severity: 'info',
@@ -256,11 +259,17 @@ async function evaluateSecret({ env, region, runId, accountId, arn, summary }) {
     });
   } else {
     const publicAccess = detectPublicAccess(policy);
-    if (publicAccess) {
+    if (publicAccess === undefined) {
+      evaluations.push({
+        control_framework: 'SCF', control_id: 'IAC-21',
+        status: 'inconclusive', severity: 'medium',
+        message: 'The resource policy is not valid JSON, so it was not checked for public access. Read it with aws secretsmanager get-resource-policy.'
+      });
+    } else if (publicAccess) {
       evaluations.push({
         control_framework: 'SCF', control_id: 'IAC-21',
         status: 'fail', severity: 'critical',
-        message: `Resource policy grants public access: ${publicAccess.reason}.`,
+        message: `Resource policy grants public access: ${publicAccess}.`,
         remediation: {
           summary: 'Remove public principals from the resource policy; restrict to specific AWS account IDs or IAM roles.',
           ref: 'engineer://generate-implementation/iam_least_privilege/aws',
@@ -324,20 +333,16 @@ async function evaluateSecret({ env, region, runId, accountId, arn, summary }) {
   };
 }
 
+// Says how the policy lets everyone in, null when it does not, undefined when it cannot be parsed.
 function detectPublicAccess(policyString) {
-  if (policyString == null) return null;
   let policy;
   try { policy = JSON.parse(policyString); }
-  catch { return null; }
-  if (!policy || typeof policy !== 'object') return null;
-  const stmts = Array.isArray(policy.Statement) ? policy.Statement : (policy.Statement ? [policy.Statement] : []);
-  for (const s of stmts) {
-    if (!s || s.Effect !== 'Allow') continue;
-    const principals = normalizePrincipals(s.Principal);
-    if (!principals.includes('*')) continue;
-    if (actionAllowsRead(s.Action)) {
-      return { reason: `Allow statement with Principal="*" permits ${s.Action}` };
-    }
+  catch { return undefined; }
+  for (const s of [].concat(policy?.Statement ?? [])) {
+    if (s?.Effect !== 'Allow') continue;
+    if (s.NotPrincipal !== undefined) return 'Allow statement with NotPrincipal covers everyone it does not list';
+    if (!normalizePrincipals(s.Principal).includes('*')) continue;
+    return `Allow statement with Principal="*" permits ${s.Action ?? `everything except ${s.NotAction}`}`;
   }
   return null;
 }
@@ -357,22 +362,10 @@ function normalizePrincipals(p) {
   return [];
 }
 
-function actionAllowsRead(action) {
-  const list = Array.isArray(action) ? action : [action];
-  for (const a of list) {
-    if (typeof a !== 'string') continue;
-    const normalized = a.toLowerCase();
-    if (normalized === '*') return true;
-    if (/^secretsmanager:\*$/.test(normalized)) return true;
-    if (/^secretsmanager:getsecretvalue$/.test(normalized)) return true;
-    if (/^secretsmanager:describesecret$/.test(normalized)) return true;
-  }
-  return false;
-}
-
 function parseIsoDate(s) {
   if (!s) return null;
-  const d = new Date(s);
+  // The CLI prints epoch seconds instead of ISO 8601 when cli_timestamp_format is "wire".
+  const d = new Date(typeof s === 'number' ? s * 1000 : s);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -427,16 +420,18 @@ async function retrieveSecret(args, log) {
 
   log(`retrieve: name=${args.retrieve} stage=${args.versionStage || '<AWSCURRENT>'} id=${args.versionId || '<latest>'} region=${region} profile=${profile || '<default>'}`);
 
-  let raw;
+  let out;
   try {
-    const out = (await aws(env, awsArgs)).stdout;
-    raw = JSON.parse(out);
+    out = (await aws(env, awsArgs)).stdout;
   } catch (err) {
-    if (err.code === 'AUTH_FAILED') fail(EXIT.AUTH, `AWS auth failed: ${err.message}`);
+    if (err.code === 'AUTH_FAILED') fail(EXIT.AUTH, err.message);
     if (/ResourceNotFoundException/.test(err.message)) fail(EXIT.NOT_FOUND, `secret '${args.retrieve}' not found in this account/region.`);
-    if (err.code === 'RATE_LIMITED') fail(EXIT.RATE_LIMITED, err.message);
     fail(EXIT.USAGE, `get-secret-value failed: ${err.message}`);
   }
+  let raw;
+  // The parser's own message quotes its input, which holds the secret.
+  try { raw = JSON.parse(out); }
+  catch { fail(EXIT.USAGE, 'get-secret-value did not return JSON; its output is withheld because it may hold the secret.'); }
 
   const output = {
     name: raw.Name,
@@ -514,9 +509,7 @@ async function aws(env, args) {
       throw e;
     }
     if (/Throttling|RequestLimitExceeded|TooManyRequests/i.test(stderr)) {
-      const e = new Error(`AWS rate limited: ${stderr.split('\n')[0]}`);
-      e.code = 'RATE_LIMITED';
-      throw e;
+      fail(EXIT.RATE_LIMITED, `AWS rate limited: ${stderr.split('\n')[0]} Retry later.`);
     }
     throw new Error(stderr.split('\n')[0] || err.message);
   }
@@ -537,7 +530,8 @@ function parseArgs(argv) {
   };
   for (const tok of argv) {
     if (!tok.startsWith('--')) continue;
-    const [k, v] = tok.slice(2).split('=');
+    // Split on the first "=" only: secret names may contain more.
+    const [, k, v] = tok.match(/^--([^=]*)(?:=(.*))?$/s);
     switch (k) {
       case 'regions':       out.regions = String(v || '').split(',').map(s => s.trim()).filter(Boolean); break;
       case 'region':        out.region = v || ''; break;
@@ -545,10 +539,15 @@ function parseArgs(argv) {
       case 'output':        out.output = v || 'summary'; break;
       case 'refresh':       out.refresh = true; break;
       case 'quiet':         out.quiet = true; break;
-      case 'retrieve':      out.retrieve = v || ''; break;
+      case 'retrieve':
+        if (!v) fail(EXIT.USAGE, '--retrieve needs a secret name: --retrieve=<name>');
+        out.retrieve = v; break;
       case 'version-stage': out.versionStage = v || ''; break;
       case 'version-id':    out.versionId = v || ''; break;
-      case 'write-to':      out.writeTo = v || ''; break;
+      case 'write-to':
+        // Without this, --write-to "$UNSET" or a space instead of "=" would print the secret to stdout.
+        if (!v) fail(EXIT.USAGE, '--write-to needs a path: --write-to=<path>');
+        out.writeTo = v; break;
       default: fail(EXIT.USAGE, `Unknown flag: --${k}`);
     }
   }
