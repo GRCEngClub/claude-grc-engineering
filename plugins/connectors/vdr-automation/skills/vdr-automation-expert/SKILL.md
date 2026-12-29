@@ -53,14 +53,14 @@ FedRAMP's timeframes depend on the offering's Certification Class (A to D). The 
 
 | Certification Class | `--baseline` value | Tool's evaluation window | Tool's update interval |
 |---|---|---|---|
-| A | none. `low` is the closest | 7 days (FedRAMP allows 14) | 30 days |
+| A | none. `low` is the closest | 7 days (FedRAMP sets none) | 30 days (FedRAMP sets none) |
 | B | `low` | 7 days | 30 days |
 | C | `moderate` | 5 days | 14 days |
 | D | `high` | 2 days | 7 days |
 
 ### Evaluation Deadlines
 
-`VER-TFR-EVU` says providers should finish evaluating a vulnerability within this many days of detection: Class A 14, Class B 7, Class C 5, Class D 2. The tool's deadline is the detection date plus 7, 5 or 2 days for `low`, `moderate` or `high`.
+`VER-TFR-EVU` says providers should finish evaluating a vulnerability within this many days of detection: Class B 7, Class C 5, Class D 2. The VER ruleset does not apply to Class A. The tool's deadline is the detection date plus 7, 5 or 2 days for `low`, `moderate` or `high`.
 
 ### Remediation timeframes
 
@@ -74,7 +74,7 @@ FedRAMP's rule (`VER-TFR-MAV`) differs in two ways. The 192 days run from evalua
 
 ### Report cadence
 
-`VER-TFR-MHR` requires a human-readable vulnerability activity report to all necessary parties at least monthly, for every class. The tool's update interval (30, 14 or 7 days) matches a separate rule, `VER-TFR-MRH`, on how often the JSON vulnerability history is refreshed for automated retrieval: Class A monthly (MAY), Class B monthly (SHOULD), Class C every 14 days (SHOULD), Class D every 7 days (SHOULD).
+`VER-TFR-MHR` requires a human-readable vulnerability activity report to all necessary parties at least monthly, for Class B, C and D. The tool's update interval (30, 14 or 7 days) matches a separate rule, `VER-TFR-MRH`, on how often the JSON vulnerability history is refreshed for automated retrieval: Class B monthly (SHOULD), Class C every 14 days (SHOULD), Class D every 7 days (SHOULD).
 
 The tool prints a "next VDR submission due" date from that interval. Nothing is submitted to FedRAMP on that date. Reports go to all necessary parties (FedRAMP and every agency customer using the offering) through the provider's FedRAMP-compatible trust center.
 

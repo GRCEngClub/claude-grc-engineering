@@ -5,7 +5,7 @@ description: Build FedRAMP vulnerability activity reports from a list of vulnera
 
 # Vulnerability activity reports
 
-Under the VER ruleset a provider reports vulnerability activity at least monthly in human-readable form, and offers JSON history for automated retrieval. Provider POA&Ms are gone; long-lived items become **accepted vulnerabilities**. These rules apply to 20x and Rev5 offerings alike, and are mandatory from December 7, 2026.
+Under the VER ruleset a provider reports vulnerability activity at least monthly in human-readable form, and offers JSON history for automated retrieval. Provider POA&Ms are gone; long-lived items become **accepted vulnerabilities**. These rules apply to 20x and Rev5 offerings of Class B, C and D, and have been mandatory since December 7, 2026. They do not apply to Class A: the script still builds the reports for a Class A provider that wants them, with no due dates.
 
 `ver-report.js` takes a working file of vulnerabilities, applies FedRAMP's published timeframes for the certification class, and writes the reports.
 
@@ -43,7 +43,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/ver-report.js" check ver-working.json [--as-
 
 For each vulnerability, as of today or the date given:
 
-- **Not yet evaluated:** when evaluation was due, counted from detection (`VER-TFR-EVU`: 14, 7, 5 or 2 days for Class A, B, C, D)
+- **Not yet evaluated:** when evaluation was due, counted from detection (`VER-TFR-EVU`: 7, 5 or 2 days for Class B, C, D)
 - **Evaluated and open:** when a reduction to a lower N-rating is expected, counted from evaluation (`VDR-TFR-PVR`), by class, N-rating, exploitability and reachability. N1 and N0 have no timeframe.
 - **Past 192 days from evaluation and not resolved:** listed as accepted (`VER-TFR-MAV`). The check fails until an `acceptanceRationale` is written.
 - **Overdue**, with the rule and the date in the explanation
