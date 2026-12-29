@@ -7,10 +7,24 @@ CONFIG_FILE="$CONFIG_DIR/aws-inspector.yaml"
 SOURCE="aws-inspector"
 SOURCE_VERSION="0.1.0"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [--profile=<name>] [--region=<region>] [-h|--help]
+
+Verify AWS CLI credentials and write aws-inspector configuration.
+
+Options:
+  --profile=<name>   AWS profile name (defaults to AWS_PROFILE or default)
+  --region=<region>  Default AWS region (defaults to AWS_REGION, CLI config, or us-east-1)
+  -h, --help         Show this help message and exit
+EOF
+}
+
 PROFILE=""
 REGION=""
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)   usage; exit 0 ;;
     --profile=*) PROFILE="${arg#*=}" ;;
     --region=*)  REGION="${arg#*=}" ;;
     *) echo "[$SOURCE:setup] unknown flag: $arg" >&2; exit 2 ;;

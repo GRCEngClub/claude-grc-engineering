@@ -7,6 +7,25 @@ ENV_FILE="$CONFIG_DIR/gcp-docs.env"
 API_KEY="${GOOGLE_DEVELOPER_KNOWLEDGE_API_KEY:-}"
 BASE_URL="${GOOGLE_DEVELOPER_KNOWLEDGE_API_BASE_URL:-https://developerknowledge.googleapis.com/v1alpha}"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [options]
+
+Configure a Google Developer Knowledge API key for documentation citations.
+
+Options:
+  --api-key=<key>    Developer Knowledge API key (or set GOOGLE_DEVELOPER_KNOWLEDGE_API_KEY)
+  --base-url=<url>   API base URL (default: https://developerknowledge.googleapis.com/v1alpha)
+  -h, --help         Show this help
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+  esac
+done
+
 for arg in "$@"; do
   case "$arg" in
     --api-key=*) API_KEY="${arg#*=}" ;;

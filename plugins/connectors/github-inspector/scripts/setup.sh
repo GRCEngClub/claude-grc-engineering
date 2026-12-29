@@ -9,6 +9,24 @@ SOURCE_VERSION="0.1.0"
 
 die() { echo "[$SOURCE:setup] $*" >&2; exit "${2:-1}"; }
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [-h|--help]
+
+Verify gh CLI authentication and write github-inspector configuration.
+
+Options:
+  -h, --help  Show this help message and exit
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "[$SOURCE:setup] unknown flag: $arg" >&2; exit 2 ;;
+  esac
+done
+
 if ! command -v gh >/dev/null 2>&1; then
   cat <<EOF >&2
 [$SOURCE:setup] gh CLI not found on PATH.

@@ -8,8 +8,23 @@ BASE_URL="${FALCON_BASE_URL:-https://api.crowdstrike.com}"
 CLIENT_ID="${FALCON_CLIENT_ID:-}"
 CLIENT_SECRET="${FALCON_CLIENT_SECRET:-}"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh --client-id=<id> --client-secret=<secret> [--base-url=<url>] [-h|--help]
+
+Verify CrowdStrike Falcon API credentials and write crowdstrike-inspector configuration.
+
+Options:
+  --client-id=<id>          Falcon API client ID (or set FALCON_CLIENT_ID)
+  --client-secret=<secret>  Falcon API client secret (or set FALCON_CLIENT_SECRET)
+  --base-url=<url>          Falcon API base URL (default: https://api.crowdstrike.com)
+  -h, --help                Show this help message and exit
+EOF
+}
+
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)        usage; exit 0 ;;
     --base-url=*) BASE_URL="${arg#*=}" ;;
     --client-id=*) CLIENT_ID="${arg#*=}" ;;
     --client-secret=*) CLIENT_SECRET="${arg#*=}" ;;

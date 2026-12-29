@@ -18,6 +18,10 @@ const EXIT = { OK: 0, USAGE: 2, AUTH: 2, NOT_CONFIGURED: 5 };
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
   let config;
   try {
@@ -134,9 +138,22 @@ async function main(argv) {
   else if (args.output !== 'silent') process.stdout.write(summary + '\n');
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Collect Datadog organization compliance posture and emit v1 findings.
+
+Options:
+  --output=<fmt>  summary (default) | json | silent
+  --quiet         Suppress stderr progress logs
+  -h, --help      Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const out = { output: 'summary', quiet: false };
+  const out = { output: 'summary', quiet: false, help: false };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     if (k === 'quiet') out.quiet = true;

@@ -397,12 +397,13 @@ async function fetchOrLoad(relativePath, { baseUrl, cacheDir, offline, version }
 
 const invokedFromCLI = import.meta.url === (() => { try { return pathToFileURL(realpathSync(process.argv[1])).href; } catch { return null; } })();
 if (invokedFromCLI) {
-  const [, , cmd, ...args] = process.argv;
+  const argv = process.argv.slice(2);
   const usage = 'Usage: scf-client.js <version|summary|control|frameworks|crosswalk|resolve|expand> [args...]';
-  if (cmd === '--help' || cmd === '-h') {
+  if (argv.includes('--help') || argv.includes('-h')) {
     console.log(usage);
     process.exit(0);
   }
+  const [cmd, ...args] = argv;
   if (!['version', 'summary', 'control', 'frameworks', 'crosswalk', 'resolve', 'expand'].includes(cmd)) {
     console.error(usage);
     process.exit(2);
