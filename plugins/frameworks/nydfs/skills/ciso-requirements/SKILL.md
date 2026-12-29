@@ -1,560 +1,106 @@
 ---
 name: ciso-requirements
-description: NYDFS CISO role, qualifications, and responsibilities
+description: What 23 NYCRR 500.4 and related sections require of the CISO and the senior governing body, including outsourced CISOs and written approvals
 ---
 
 # NYDFS CISO Requirements
 
-Comprehensive guidance on Chief Information Security Officer (CISO) requirements under 23 NYCRR 500.04.
+Explains the CISO's role under 23 NYCRR 500.4 and lists every task that other sections give the CISO.
+
+## Usage
+
+```bash
+/nydfs:ciso-requirements [employee|affiliate|third-party] [qualifications|responsibilities|reporting]
+```
 
 ## Arguments
 
-- Argument 1 - CISO type (optional: employee, affiliate, third-party)
-- Argument 2 - Focus area (optional: qualifications, responsibilities, reporting, compensation)
+- **Employment** (optional, first argument): who employs the CISO.
+- **Focus** (optional, second argument): one topic. Defaults to all.
 
-## Regulatory Requirement
+## Who needs a CISO
 
-**Section 500.04**: Chief Information Security Officer
+Every covered entity that has no exemption from 500.4. Entities with a limited exemption under 500.19(a), (c) or (d) are exempt from it. They still file every year. If such an entity has a CISO anyway, the CISO signs with the highest-ranking executive; if not, the senior officer responsible for the cybersecurity program does (500.17(b)(2)).
 
-"Each Covered Entity shall designate a qualified individual responsible for overseeing and implementing the Covered Entity's cybersecurity program and enforcing its cybersecurity policy."
+## Qualifications
 
-**Key Points**:
+The regulation asks for "a qualified individual" who oversees and implements the program and enforces the policy (500.1(c)). It names **no** degree, certification, number of years or job title. DFS confirms that a person who does this work signs as CISO, whatever the title says.
 
-- CISO designation is **mandatory** (unless exemption claimed)
-- Must report to Board of Directors or Senior Officer
-- Oversees entire cybersecurity program
-- Responsible for annual reporting
-- Change notification required (15 days advance)
+Keep evidence of why the person is qualified for this entity: experience, training, and enough authority and time. Certifications such as CISSP or CISM can support that but are not required.
 
-## CISO Designation Options
+## Employee, affiliate or third party
 
-### 1. Employee CISO
+All three are allowed (500.4(a)). If the CISO works for an affiliate or a vendor, the covered entity must:
 
-**Full-Time Internal CISO**:
+1. stay responsible for compliance;
+2. designate a **senior member of its own personnel** to direct and oversee the provider;
+3. require the provider to maintain a cybersecurity program that protects the covered entity as the regulation requires.
 
-- Dedicated employee of covered entity
-- Direct employment relationship
-- On-site presence
-- Full organizational knowledge
-- Immediate availability
+For a third-party CISO also check:
 
-**Advantages**:
+- the contract states time, authority, access to the senior governing body, and who prepares the annual filing;
+- the provider goes through the third-party process (500.11);
+- the person can see enough to sign the annual filing.
 
-- Deep organizational understanding
-- Cultural alignment
-- Direct access to systems
-- Team building capability
-- Long-term continuity
+## Reporting
 
-**Challenges**:
+| Duty | Frequency | Source |
+|---|---|---|
+| **Written** report to the senior governing body | At least annually | 500.4(b) |
+| Report on material issues, such as significant events or changes to the program, to the senior governing body or senior officers | In good time, when they occur | 500.4(c) |
 
-- Higher cost (salary + benefits)
-- Recruitment competition
-- Retention difficulty
-- Single point of knowledge
-- Limited external perspective
+The written report covers, as applicable: confidentiality of nonpublic information and integrity and security of systems; policies and procedures; material cybersecurity risks; how effective the program is; material events in the period; and plans to fix material inadequacies.
 
-**Best For**:
+The **senior governing body** is the board, a board committee or an equivalent body. If neither exists, it is the senior officers responsible for the program (500.1(q)). A report to an authorized board committee meets the requirement.
 
-- Large financial institutions
-- Complex IT environments
-- High-risk data profiles
-- Significant security budgets
-- Organizations >500 employees
+The regulation sets no reporting line, such as to the CIO or CEO, and no quarterly rhythm. These are choices for the entity. Independence from the function under review is a good reason to look at the reporting line.
 
-### 2. Affiliate CISO
+## What the senior governing body must do
 
-**Shared Services Model**:
+500.4(d) gives it its own duties:
 
-- CISO from parent company or affiliate
-- Serves multiple related entities
-- Shared resources across organization
-- Maintains independence
+- understand cybersecurity well enough to exercise oversight; advisors are allowed
+- require management to develop, implement and maintain the program
+- receive and review management reports regularly
+- confirm that management has allocated sufficient resources
 
-**Advantages**:
+Evidence: minutes that show questions and decisions, not only that a report was received.
 
-- Cost efficiency for smaller entities
-- Enterprise-wide consistency
-- Leverage parent resources
-- Proven expertise
+## Tasks other sections give the CISO
 
-**Challenges**:
+| Task | Frequency | Source |
+|---|---|---|
+| Approve in writing compensating controls that are reasonably equivalent to MFA or more secure | Review at least annually | 500.12(b) |
+| Approve in writing effective compensating controls where encryption **at rest** is infeasible | Review the feasibility of encryption **and** the effectiveness of the controls at least annually | 500.15(b) |
+| Class A: approve in writing that blocking common passwords is infeasible, and reasonably equivalent or more secure controls instead | At least annually | 500.7(c)(2) |
+| Class A: approve in writing reasonably equivalent or more secure controls instead of endpoint detection or centralized logging | No frequency stated; review annually with the others | 500.14(b) |
+| Review, assess and update application security procedures (or a qualified designee) | At least annually | 500.8(b) |
+| Sign the annual filing with the highest-ranking executive | By April 15 | 500.17(b)(2) |
 
-- Time allocation across entities
-- Potential conflicts of interest
-- NYDFS notification for each entity
-- Divided attention
+There is no CISO approval for sending nonpublic information unencrypted over external networks. 500.15(b) covers data at rest only.
 
-**Best For**:
+## When the CISO changes
 
-- Subsidiaries of larger companies
-- Related entities under common control
-- Entities with shared IT infrastructure
-- Small to medium organizations
+The regulation has **no** requirement to notify DFS of a new CISO, and no notice period. Earlier versions of this plugin described one; it does not exist. Do this instead:
 
-### 3. Third-Party CISO (vCISO)
+- designate the successor or an interim CISO without a gap, in writing
+- report the change to the senior governing body if it is material (500.4(c))
+- have the new CISO review open compensating controls and approvals
+- collect the outgoing CISO's evidence for the year, because the successor signs the filing
+- check whether a license condition or an agreement with DFS requires a notice
 
-**Outsourced/Virtual CISO**:
+## Output
 
-- External consultant or firm
-- Contractual relationship
-- Part-time or fractional engagement
-- Specialized expertise
-
-**Advantages**:
-
-- Cost-effective for small entities
-- Access to senior expertise
-- Flexible engagement model
-- Multiple industry perspective
-- Scalable as needs grow
-
-**Challenges**:
-
-- Limited organizational integration
-- Potential conflicts with other clients
-- On-demand availability
-- Knowledge transfer gaps
-- Vendor management overhead
-
-**Best For**:
-
-- Small covered entities (<50 employees)
-- Limited security budgets
-- Less complex environments
-- Qualifying for exemptions
-- Interim CISO situations
-
-## CISO Qualifications
-
-### Required Competencies
-
-**Technical Knowledge**:
-
-- Information security principles
-- Cybersecurity frameworks (NIST CSF, ISO 27001)
-- Network and system architecture
-- Encryption technologies
-- Threat landscape and attack vectors
-- Security tools and technologies
-- Cloud security
-- Application security
-
-**Regulatory Expertise**:
-
-- 23 NYCRR 500 comprehensive understanding
-- Financial services regulations
-- Data privacy laws (GLBA, CCPA, GDPR)
-- Incident notification requirements
-- Examination and audit processes
-
-**Risk Management**:
-
-- Risk assessment methodologies
-- Control design and implementation
-- Third-party risk management
-- Business continuity planning
-- Incident response
-- Vendor management
-
-**Leadership Skills**:
-
-- Program management
-- Cross-functional collaboration
-- Board and executive communication
-- Budget management
-- Team development
-- Stakeholder engagement
-
-### Education and Experience
-
-**Typical Background**:
-
-- Bachelor's degree in computer science, cybersecurity, or related field
-- 7-10+ years information security experience
-- 3-5+ years in leadership roles
-- Financial services experience (preferred)
-- Regulatory compliance background
-
-**Certifications (Recommended)**:
-
-- **CISSP** (Certified Information Systems Security Professional)
-- **CISM** (Certified Information Security Manager)
-- **CRISC** (Certified in Risk and Information Systems Control)
-- **CISA** (Certified Information Systems Auditor)
-- **CEH** (Certified Ethical Hacker)
-- **GIAC** certifications (various)
-
-**Industry Knowledge**:
-
-- Banking/insurance operations
-- Payment systems
-- Financial data protection
-- Regulatory examination processes
-- Financial services threat landscape
-
-## CISO Responsibilities
-
-### 1. Cybersecurity Program Oversight
-
-**Design and Implementation**:
-
-- Develop risk-based cybersecurity program
-- Align with 23 NYCRR 500 requirements
-- Implement technical and administrative controls
-- Ensure continuous improvement
-- Integrate with business operations
-
-**Policy Development**:
-
-- Create cybersecurity policy (500.03)
-- Develop supporting procedures
-- Obtain Board approval
-- Communicate policies enterprise-wide
-- Update based on emerging threats
-
-**Resource Management**:
-
-- Budget planning and justification
-- Staffing and team building
-- Technology selection
-- Training program development
-- Vendor selection and management
-
-### 2. Risk Assessment and Management
-
-**Annual Risk Assessment (500.09)**:
-
-- Conduct comprehensive risk assessment
-- Document methodology and findings
-- Identify threats and vulnerabilities
-- Assess likelihood and impact
-- Prioritize remediation efforts
-- Present to Board/senior leadership
-
-**Ongoing Risk Monitoring**:
-
-- Continuous threat monitoring
-- Vulnerability management
-- Risk treatment tracking
-- Key risk indicators (KRIs)
-- Risk register maintenance
-
-### 3. Compliance Management
-
-**23 NYCRR 500 Compliance**:
-
-- Ensure all 23 sections addressed
-- Manage exemption documentation
-- Coordinate annual certification
-- Prepare for examinations
-- Respond to NYDFS inquiries
-
-**Testing and Validation**:
-
-- Annual penetration testing (500.05)
-- Bi-annual vulnerability assessments
-- Security control testing
-- Audit log reviews
-- Third-party assessments
-
-### 4. Board and Executive Reporting
-
-**Board of Directors**:
-
-- Regular cybersecurity updates (quarterly minimum)
-- Annual comprehensive report
-- Incident notifications
-- Risk assessment presentation
-- Budget requests
-- Strategic recommendations
-- Annual certification support
-
-**Senior Leadership**:
-
-- Program status updates
-- Risk and compliance issues
-- Resource needs
-- Technology initiatives
-- Incident escalations
-- Policy approvals
-
-**Report Content Should Include**:
-
-- Current threat landscape
-- Security posture assessment
-- Compliance status
-- Key metrics and KPIs
-- Incidents and responses
-- Third-party risks
-- Upcoming initiatives
-- Budget and resources
-
-### 5. Incident Response Leadership
-
-**Incident Management (500.16)**:
-
-- Lead incident response plan development
-- Direct response to cybersecurity events
-- Coordinate internal and external stakeholders
-- Notify NYDFS within 72 hours (500.17)
-- Conduct post-incident reviews
-- Implement lessons learned
-
-**Crisis Management**:
-
-- Activate incident response team
-- Communicate with executives
-- Engage external resources (forensics, legal)
-- Coordinate with law enforcement
-- Manage public disclosure
-- Document incident handling
-
-### 6. Third-Party Risk Oversight
-
-**Vendor Management (500.11)**:
-
-- Develop third-party security policy
-- Assess vendor risks
-- Review contracts for security requirements
-- Monitor vendor compliance
-- Conduct vendor audits
-- Manage vendor incidents
-
-### 7. Training and Awareness
-
-**Personnel Training (500.14)**:
-
-- Design security awareness program
-- Conduct regular training
-- Role-based training
-- Phishing simulations
-- Track completion and effectiveness
-- Update content based on threats
-
-## Reporting Structure
-
-### Board Reporting
-
-**Frequency**:
-
-- Quarterly at minimum
-- Ad hoc for material events
-- Annual comprehensive review
-- Certification support (April)
-
-**Reporting Lines**:
-
-- Direct to Board of Directors, OR
-- To CEO/COO/Senior Officer who reports to Board
-- Audit Committee (common practice)
-- Risk Committee
-
-**Independence**:
-
-- CISO should have independent access to Board
-- Not filtered through IT leadership only
-- Direct escalation path for critical issues
-
-### Day-to-Day Reporting
-
-**Common Structures**:
-
-- **Option 1**: Report to CIO/CTO
-  - Pros: IT alignment, operational efficiency
-  - Cons: Potential independence concerns
-
-- **Option 2**: Report to CEO/COO
-  - Pros: Enterprise view, independence from IT
-  - Cons: May lack technical context
-
-- **Option 3**: Report to CFO/Chief Risk Officer
-  - Pros: Risk management alignment
-  - Cons: Resource competition
-
-- **Option 4**: Report directly to Board
-  - Pros: Maximum independence
-  - Cons: Administrative burden on Board
-
-**Best Practice**: Dual reporting (operationally to CXO, functionally to Board)
-
-## Compensation and Budget Authority
-
-### CISO Compensation Ranges
-
-**Financial Services Industry** (NY Metro):
-
-- **Small Institution** (<\$100M assets): \$120K-\$180K
-- **Mid-Size** (\$100M-\$1B): \$150K-\$250K
-- **Large** (\$1B-\$10B): \$200K-\$350K
-- **Major Institution** (>\$10B): \$300K-\$600K+
-
-**vCISO/Fractional** (outsourced):
-
-- Part-time engagement: \$50K-\$150K annually
-- Retainer model: \$5K-\$15K per month
-- Project-based: \$150-\$400 per hour
-
-### Budget Authority
-
-**CISO Should Control**:
-
-- Security tool selection and procurement
-- External assessment budgets
-- Training and awareness programs
-- Incident response resources
-- Consulting and professional services
-
-**Shared with IT**:
-
-- Infrastructure security components
-- Cloud security features
-- Endpoint protection
-- Network security devices
-
-## Change Notification Requirements
-
-**Section 500.18**: Material Changes
-
-**15-Day Advance Notice Required** for:
-
-- CISO designation change
-- New CISO appointment
-- CISO role elimination
-- CISO reporting structure change
-
-**Notification Process**:
-
-1. Submit to NYDFS via online portal
-2. Provide effective date
-3. Include new CISO information
-4. Explain reason for change
-5. Transition plan if applicable
-
-**Failure to Notify**:
-
-- Regulatory violation
-- Potential enforcement action
-- Indicates poor governance
-
-## Exemption Considerations
-
-**Small Entity Exemption** (500.19):
-
-- Entities may claim exemption from CISO requirement
-- Must have <10 employees
-- <\$5M gross annual revenue (3 years)
-- <\$10M total assets
-
-**If Exempted**:
-
-- Still need cybersecurity responsibility assigned
-- Document exemption in annual certification
-- Maintain alternative oversight structure
-- File exemption notice with NYDFS
-
-## CISO Success Factors
-
-### Key Success Indicators
-
-**Program Metrics**:
-
-- Compliance rate with 23 NYCRR 500
-- Risk reduction over time
-- Incident response times
-- Vulnerability remediation speed
-- Training completion rates
-- Third-party risk scores
-
-**Organizational Indicators**:
-
-- Board engagement level
-- Security culture maturity
-- Resource allocation
-- Executive support
-- Cross-functional collaboration
-
-### Common CISO Challenges
-
-1. **Resource Constraints**:
-   - Limited budget
-   - Staffing shortages
-   - Competing priorities
-   - Technology limitations
-
-2. **Organizational Resistance**:
-   - Security vs. business tension
-   - Change management
-   - Policy enforcement
-   - Cultural barriers
-
-3. **Regulatory Pressure**:
-   - Examination findings
-   - Evolving requirements
-   - Compliance deadlines
-   - Multiple frameworks
-
-4. **Threat Landscape**:
-   - Sophisticated attacks
-   - Insider threats
-   - Third-party risks
-   - Zero-day vulnerabilities
-
-## Best Practices
-
-### CISO Effectiveness
-
-**Do**:
-
-- Communicate in business terms
-- Build cross-functional relationships
-- Focus on material risks
-- Demonstrate ROI
-- Engage Board regularly
-- Maintain independence
-- Stay current on threats
-- Document decisions
-
-**Don't**:
-
-- Lead with fear, uncertainty, doubt
-- Operate in silo
-- Say "no" without alternatives
-- Focus only on compliance
-- Surprise the Board
-- Compromise independence
-- Fall behind on skills
-- Fail to document
-
-### Professional Development
-
-**Continuous Learning**:
-
-- Industry conferences (RSA, Black Hat)
-- Peer networking (FS-ISAC)
-- Certification maintenance
-- Threat intelligence feeds
-- Regulatory updates
-- Technology trends
+1. **Designation**: who, employed by whom, and since when
+2. **Evidence of qualification** and authority
+3. **Duties** from the tables above, each with the last date done and the next date due
+4. **Gaps**, with the section
+5. For affiliate and third-party CISOs: the overseeing senior member and the contract terms
 
 ## Examples
 
 ```bash
-# Evaluate employee CISO requirements
-/nydfs:ciso-requirements employee qualifications
-
-# Third-party CISO model assessment
-/nydfs:ciso-requirements third-party compensation
-
-# CISO reporting structure guidance
+/nydfs:ciso-requirements
+/nydfs:ciso-requirements third-party
 /nydfs:ciso-requirements employee reporting
 ```
-
-## Resources
-
-- **23 NYCRR 500.04**: CISO regulation text
-- **NYDFS Industry Letters**: CISO expectations
-- **FS-ISAC**: Financial Services Information Sharing and Analysis Center
-- **NIST CSF**: Framework for CISO program structure
-- **CISO Job Descriptions**: Industry samples
-- **Compensation Surveys**: Robert Half, Mondo, Dice
