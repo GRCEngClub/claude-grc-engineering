@@ -88,9 +88,9 @@ This connector maps findings to NIST 800-53 Rev 5 controls via keyword matching 
 
 ## Failure Modes
 
-- **Missing openpyxl**: Install with `pip install openpyxl`
-- **CISA KEV unavailable**: Offline fallback uses severity-based LEV classification
-- **EPSS unavailable**: Offline fallback uses severity-based LEV classification
+- **Missing openpyxl or requests**: Run `setup.sh` again. It installs both into the tool's virtualenv
+- **CISA KEV unavailable** (no network, or the `requests` package is missing): the tool falls back to severity-based LEV classification and reports every CVE as not in KEV. `collect.sh` warns and marks the findings `CISA KEV: not checked`
+- **EPSS unavailable** (same causes): the tool falls back to severity-based LEV classification
 - **Findings workbook open in Excel**: Close the file before running any write command
 - **Duplicate findings**: Automatically skipped on import, matched on the same title + asset identifier
 

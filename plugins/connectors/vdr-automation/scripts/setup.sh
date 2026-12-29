@@ -58,15 +58,16 @@ if [[ ! -f "${TOOL_PATH}" ]]; then
 fi
 echo "  grc_tool.py: ${TOOL_PATH}"
 
-# Install openpyxl into a dedicated venv to stay PEP 668 compatible.
+# Install into a dedicated venv to stay PEP 668 compatible. The upstream tool needs requests for
+# CISA KEV and EPSS, and without it reports every CVE as not known exploited.
 VENV_DIR="${TOOL_DIR}/.venv"
 if [[ ! -d "${VENV_DIR}" ]]; then
   echo "  creating venv: ${VENV_DIR}"
   python3 -m venv "${VENV_DIR}"
 fi
 "${VENV_DIR}/bin/python" -m pip install --quiet --upgrade pip
-"${VENV_DIR}/bin/python" -m pip install --quiet openpyxl
-echo "  openpyxl: installed in venv"
+"${VENV_DIR}/bin/python" -m pip install --quiet openpyxl requests
+echo "  openpyxl, requests: installed in venv"
 
 mkdir -p "${CONFIG_DIR}"
 cat > "${CONFIG_FILE}" <<YAML

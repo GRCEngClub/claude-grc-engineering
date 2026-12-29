@@ -19,14 +19,22 @@ if [[ ! -f "${TOOL_PATH}" ]]; then
 fi
 echo "  tool:     ${TOOL_PATH}"
 
-BASELINE=$(grep 'default_baseline:' "${CONFIG_FILE}" | awk '{print $2}')
-echo "  baseline: ${BASELINE}"
+BASELINE=$(grep '^default_baseline:' "${CONFIG_FILE}" | awk '{print $2}' | tr -d '"' || true)
+echo "  baseline: ${BASELINE:-moderate}"
 
-if python3 -c "import openpyxl" &>/dev/null; then
+# setup.sh installs the packages in the tool's own virtualenv, not for the system python3.
+TOOL_PYTHON=$(grep '^python:' "${CONFIG_FILE}" | sed 's/python: *"//' | sed 's/"//' || true)
+TOOL_PYTHON="${TOOL_PYTHON:-python3}"
+if "${TOOL_PYTHON}" -c "import openpyxl" &>/dev/null; then
   echo "  openpyxl: ok"
 else
-  echo "  openpyxl: MISSING (run: pip install openpyxl)" >&2
+  echo "  openpyxl: MISSING (run setup.sh)" >&2
   exit 2
+fi
+if "${TOOL_PYTHON}" -c "import requests" &>/dev/null; then
+  echo "  requests: ok"
+else
+  echo "  requests: MISSING, so CISA KEV and EPSS are not checked (run setup.sh)" >&2
 fi
 
 if [[ ! -d "${CACHE_DIR}" ]]; then
