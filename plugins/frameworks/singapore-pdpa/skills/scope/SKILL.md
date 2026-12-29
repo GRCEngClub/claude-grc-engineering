@@ -53,11 +53,11 @@ Decide this per activity, not per company. A hosting provider is a data intermed
 
 | | Organization | Data intermediary |
 |---|---|---|
-| Test | Decides what the data is used for | Processes for another organization's purposes, under a contract that is evidenced or made in writing |
-| Obligations | All of them | Protection (s 24), Retention Limitation (s 25), and telling the organization about a breach without undue delay (s 26C(3)(a)) |
+| Test | Decides what the data is used for | Processes personal data on behalf of another organization, and is not its employee |
+| Obligations | All of them | Under a contract that is evidenced or made in writing: Protection (s 24), Retention Limitation (s 25), and telling the organization about a breach without undue delay (s 26C(3)(a)). Without one: all of them |
 | Responsibility | Also liable for what its intermediaries do, as if it had processed the data itself (s 4(3)) | For its own direct obligations |
 
-Without a written contract, the reduced set of obligations is not available. Finding out that a contract is missing is itself a scoping result.
+A written contract does not decide who is an intermediary, only whether the reduced set of obligations applies. Finding out that a contract is missing is itself a scoping result.
 
 ## Step 4: do other parts apply?
 

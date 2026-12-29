@@ -36,7 +36,7 @@ There is no ITAR certification. DDTC registers companies and issues licenses; it
 
 ### ITAR-2: Data-Residency Posture (US-Located by Default)
 
-**Posture summary**: ITAR technical data is stored in US-located systems by default. 22 CFR 120.54(a)(5) says that sending or storing unclassified technical data is not an export when it is end-to-end encrypted, no third party holds the means of decryption, and it does not go to or come from a 22 CFR 126.1 country. Ordinary encryption at rest and in transit is not enough, because the provider can decrypt. Default to US-located regions; raise the carve-out question with counsel before relying on it.
+**Posture summary**: ITAR technical data is stored in US-located systems by default. 22 CFR 120.54(a)(5) says that sending or storing unclassified technical data is not an export when it is end-to-end encrypted, no third party holds the means of decryption, it does not go to or come from a 22 CFR 126.1 country, and the intended recipient is the originator, a US person in the United States, or someone otherwise authorized, for example by a license (120.54(b)(2)). Ordinary encryption at rest and in transit is not enough, because the provider can decrypt. Default to US-located regions; raise the carve-out question with counsel before relying on it.
 
 **Assessment Questions**:
 
@@ -58,8 +58,8 @@ There is no ITAR certification. DDTC registers companies and issues licenses; it
 **Assessment Questions**:
 
 - Is all data encrypted at rest and in transit?
-- Are the cryptographic modules validated today? FIPS 140-2 certificates moved to the historical list on September 22, 2026, so look for FIPS 140-3.
-- Does the design rely on the carve-out? If so, can anyone but the sender and the recipient decrypt?
+- Which certificate does each cryptographic module have? FIPS 140-2 certificates moved to the historical list on September 22, 2026. NIST supports them in **existing** systems until a FIPS 140-3 module can replace them, but not in new ones.
+- Does the design rely on the carve-out? If so, can anyone but the sender and the recipient decrypt, is every recipient authorized, and do key management and other procedures follow NIST guidance?
 - Are customer-managed encryption keys (CMEK) configured?
 
 **Verification**:

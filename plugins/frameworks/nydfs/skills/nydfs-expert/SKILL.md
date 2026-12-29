@@ -63,7 +63,7 @@ Three groups matter:
 | 500.3 Cybersecurity policy | Written, covers 15 areas as applicable, approved at least annually by a senior officer or the senior governing body, with procedures (LE) |
 | 500.4 Cybersecurity governance | CISO, written report at least annually, prompt reports on material issues, oversight by the senior governing body |
 | 500.5 Vulnerability management | Penetration tests from inside and outside at least annually; automated scans at a risk-based frequency and after material changes; manual review of the rest; awareness of new vulnerabilities; fixes by risk |
-| 500.6 Audit trail | Reconstruct material financial transactions; audit trails to detect and respond to events; records kept five years |
+| 500.6 Audit trail | Reconstruct material financial transactions; audit trails to detect and respond to events. Transaction records are kept five years, audit trails three |
 | 500.7 Access privileges and management | Least privilege, limits on privileged accounts, review at least annually, remote-control protocols, prompt termination, password policy (LE). Privileged access management, monitoring of privileged activity, automated blocking of common passwords (A) |
 | 500.8 Application security | Secure development procedures, evaluation of external applications, review at least annually by the CISO or a qualified designee |
 | 500.9 Risk assessment | Written criteria, documented, updated at least annually and on a material change in cyber risk (LE) |
@@ -72,7 +72,7 @@ Three groups matter:
 | 500.12 Multi-factor authentication | For any individual accessing any information system. LE: remote access, third-party applications with nonpublic information, and privileged accounts except service accounts without interactive login. The CISO may approve equivalent or more secure controls in writing, reviewed at least annually |
 | 500.13 Asset management and data retention | Complete inventory with owner, location, classification or sensitivity, support expiration date and recovery time objective; secure periodic disposal of personal and health information that is no longer needed (LE) |
 | 500.14 Monitoring and training | Monitoring of user activity; malicious code controls, including web and email filtering. Training at least annually, including social engineering (LE). Endpoint detection and response, and centralized logging with alerts (A) |
-| 500.15 Encryption of nonpublic information | Written policy that meets industry standards, in transit over external networks and at rest. Compensating controls **at rest only**, approved in writing by the CISO and reviewed at least annually |
+| 500.15 Encryption of nonpublic information | Written policy that meets industry standards, in transit over external networks and at rest. Compensating controls **at rest only**, approved in writing by the CISO, who reviews the feasibility of encryption and the effectiveness of the controls at least annually |
 | 500.16 Incident response and business continuity management | Incident response plan; business continuity and disaster recovery plan; distribution and training; tests at least annually, including restore from backup; protected backups |
 | 500.17 Notices to superintendent | Incident notice, annual filing, extortion payment notice (LE) |
 | 500.18 Confidentiality | Information given to DFS can be exempt from public disclosure under other laws |
@@ -112,7 +112,7 @@ Points that are often missed:
 
 ## Annual filing
 
-One of two documents by April 15, about the previous calendar year: a **Certification of Material Compliance** or an **Acknowledgment of Noncompliance**. Signed by the highest-ranking executive **and** the CISO (or the senior officer responsible for cybersecurity). The board does not sign. Supporting records are kept for five years. See `/nydfs:certification`.
+One of two documents by April 15, about the previous calendar year: a **Certification of Material Compliance** or an **Acknowledgment of Noncompliance**. Signed by the highest-ranking executive **and** the CISO. Only an entity without a CISO has the senior officer responsible for the cybersecurity program sign instead. The board does not sign. Supporting records are kept for five years. See `/nydfs:certification`.
 
 ## Enforcement
 
@@ -130,7 +130,7 @@ One of two documents by April 15, about the previous calendar year: a **Certific
 | "The board certifies compliance" | The highest-ranking executive and the CISO sign |
 | "The board must approve the policy" | A senior officer or the senior governing body, at least annually |
 | "DFS must be told 15 days before the CISO changes" | No such rule |
-| "Keep evidence for six or seven years" | Five years for audit trail records and support for the annual filing |
+| "Keep evidence for six or seven years" | Five years for transaction records and support for the annual filing, three years for audit trails |
 | "Class A and Class B entities" | Class A companies, standard covered entities and exempt entities |
 | "Every event must be reported within 72 hours" | Only cybersecurity **incidents** as defined |
 | "The CISO can waive encryption" | Only at rest, only if infeasible, with written approval and compensating controls |

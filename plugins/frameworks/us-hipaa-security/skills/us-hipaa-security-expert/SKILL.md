@@ -140,8 +140,7 @@ HIPAA Security Rule implementation specifications are categorized as either **Re
 - Must implement **UNLESS**:
   1. The specification is not reasonable and appropriate for your organization, AND
   2. You document why it is not reasonable and appropriate, AND
-  3. You implement an equivalent alternative measure, OR
-  4. Document why nothing is appropriate and implement nothing
+  3. You implement an equivalent alternative measure, if one is reasonable and appropriate. If none is, document that too (§164.306(d)(3))
 
 **Important**: "Addressable" does NOT mean "optional." It means you must assess whether it applies and justify your decision.
 

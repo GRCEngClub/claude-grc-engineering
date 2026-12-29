@@ -39,28 +39,40 @@ A region in Canada does not mean that every service in it keeps data there. Chec
 
 ## Check: AWS
 
-Most AWS commands show one region at a time, so loop over all of them. An empty result for `ca-central-1` alone proves nothing.
+Most AWS commands show one region at a time, so loop over all of them. An empty result for `ca-central-1` alone proves nothing, and neither does an empty result of a command that failed. The script prints `INCOMPLETE` for everything it could not read.
 
 ```bash
 # Buckets. AWS reports "None" for us-east-1.
-aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | while read -r bucket; do
-  location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) \
-    || location="COULD NOT READ"
-  case "$location" in
-    ca-central-1|ca-west-1) echo "OK    $bucket $location" ;;
-    None)                   echo "CHECK $bucket us-east-1" ;;
-    *)                      echo "CHECK $bucket $location" ;;
-  esac
-done
+if buckets=$(aws s3api list-buckets --query 'Buckets[].Name' --output text); then
+  for bucket in $(echo "$buckets"); do
+    location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) \
+      || { echo "INCOMPLETE location of $bucket"; continue; }
+    case "$location" in
+      ca-central-1|ca-west-1) echo "OK         $bucket $location" ;;
+      None)                   echo "CHECK      $bucket us-east-1" ;;
+      *)                      echo "CHECK      $bucket $location" ;;
+    esac
+  done
+else
+  echo "INCOMPLETE list of buckets"
+fi
 
 # Instances, databases and snapshots outside Canada
-for region in $(aws ec2 describe-regions --query 'Regions[].RegionName' --output text); do
-  case "$region" in ca-central-1|ca-west-1) continue ;; esac
-  echo "== $region"
-  aws ec2 describe-instances --region "$region" --query 'Reservations[].Instances[].InstanceId' --output text
-  aws rds describe-db-instances --region "$region" --query 'DBInstances[].DBInstanceIdentifier' --output text
-  aws ec2 describe-snapshots --region "$region" --owner-ids self --query 'Snapshots[].SnapshotId' --output text
-done
+check() {   # check <label> <region> <command...>
+  local label="\$1" region="\$2" ids; shift 2
+  ids=$("$@" --region "$region" --output text) || { echo "INCOMPLETE $label in $region"; return; }
+  for id in $(echo "$ids"); do echo "CHECK      $label $id $region"; done
+}
+if regions=$(aws ec2 describe-regions --query 'Regions[].RegionName' --output text); then
+  for region in $(echo "$regions"); do
+    case "$region" in ca-central-1|ca-west-1) continue ;; esac
+    check instance "$region" aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId'
+    check database "$region" aws rds describe-db-instances --query 'DBInstances[].DBInstanceIdentifier'
+    check snapshot "$region" aws ec2 describe-snapshots --owner-ids self --query 'Snapshots[].SnapshotId'
+  done
+else
+  echo "INCOMPLETE list of regions: nothing outside Canada was checked"
+fi
 ```
 
 Also check S3 replication rules, AWS Backup copy rules, DynamoDB global tables and CloudFront distributions.
@@ -94,7 +106,7 @@ Repeat this for each project. `NORTHAMERICA-NORTHEAST1` and `NORTHAMERICA-NORTHE
 
 CloudFront, Azure Front Door and Google Cloud CDN **cannot be limited to edge locations in Canada**. A CloudFront price class narrows the set, but the smallest one still includes the United States and Europe. Geographic restriction controls who can read content, not where it is cached.
 
-So keep Protected B content off a global network: serve it from the Canadian region, or use the network only for public files, with caching switched off for everything else.
+So keep Protected B content off a global network. Serve it from the Canadian region, and use the network for public files only. Switching caching off is not enough: requests and responses still pass through edge locations outside Canada.
 
 ## Enforce: AWS
 
@@ -122,6 +134,8 @@ This service control policy denies regional requests outside Canada. The `NotAct
 ```
 
 AWS Control Tower has a ready-made region deny control that AWS keeps up to date. Prefer it if Control Tower is in use. A service control policy does not apply to the management account.
+
+**The policy does not cover content delivery.** `cloudfront:*` and `globalaccelerator:*` are exempt because these services are managed outside the Canadian regions. Anyone with those permissions can still put Protected B content on a global network. If the services are not in use, take them off the list. If they are, limit who can create or change a distribution, approve each one, and review the origins regularly.
 
 ## Enforce: Azure
 

@@ -25,7 +25,7 @@ A Markdown checklist grouped by part. For each item: the reference, the evidence
 
 ## Application documents
 
-- **Statement** (Form 1) with its annex: the service, its scope, and the controls that apply. Reasons for control objectives left out, and for detailed controls marked `.B` or `.PB` that were not adopted (3.1).
+- **Statement** (Form 1) with its annex: the service, its scope, and the controls that apply. A reason for every control objective left out and for **every** detailed control not selected, one by one, not per group. Controls marked `.B` or `.PB` apply in principle, so leaving one out needs the strongest reason (3.1).
 - **Management confirmation** (Form 2), signed by the responsible executive (3.1).
 - **Audit report** from a registered audit institution, dated within 3 months after the end of the audit period (3.2).
 - **Improvement plan** for every finding, and proof of correction (3.3).
@@ -84,7 +84,7 @@ Every control objective applies unless there is a reasonable explanation why it 
 ## What connectors can collect
 
 - Accounts, MFA, privileged access: `okta-inspector`, `aws-inspector`, `azure-inspector`, `gcp-inspector` (chapter 9)
-- Encryption, key rotation, logging, backups, network exposure: the cloud inspectors (chapters 10, 12 and 13)
-- Change control, code review and vulnerability alerts: `github-inspector` (chapters 12 and 14)
+- Encryption, whether logging is configured, and public access to storage: the cloud inspectors (chapters 10, 12 and 13). They do not check backups, log retention or network rules
+- Settings for required reviews, status checks, code scanning, secret scanning and vulnerability alerts: `github-inspector` (chapters 12 and 14). It shows that these are switched on. The reviews and alerts themselves come from an owner, as records for the audit period
 
 Run them regularly through the audit period, because a single run shows one moment. The rest is documentary: list it for an owner instead of marking it as failed.

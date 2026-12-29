@@ -92,7 +92,7 @@ DFS publishes step-by-step instructions on its [submissions page](https://www.df
 - [ ] Evidence for each applicable section, dated within the year
 - [ ] Lapses listed, with a written view on materiality
 - [ ] Written CISO report delivered to the senior governing body during the year, if 500.4 applies
-- [ ] Compensating controls approved in writing by the CISO and reviewed within the last 12 months
+- [ ] Compensating controls approved in writing by the CISO, and reviewed within the last 12 months where the section requires it: 500.7(c)(2), 500.12(b) and 500.15(b). 500.14(b) sets no yearly review
 - [ ] Incidents and extortion payments during the year were notified, or the reason why no notice was due is on file
 - [ ] For an acknowledgment: every section, the nature and extent, and a timeline or completion date
 - [ ] Both signatories have reviewed the evidence

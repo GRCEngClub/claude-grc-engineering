@@ -42,7 +42,7 @@ There is no exclusion for small companies, for business contacts, or for low-ris
 
 | Duty | Triggered when | Not triggered when |
 |---|---|---|
-| Record of processing (Art. 12) | Default for controllers and processors | Fewer than 250 employees on 1 January, **and** no large volume of sensitive data, **and** no high-risk profiling (DPO Art. 24) |
+| Record of processing (Art. 12) | Default for controllers and processors | A private organization with fewer than 250 employees on 1 January, or a natural person, **and** no large volume of sensitive data, **and** no high-risk profiling (DPO Art. 24). Federal bodies always keep a record |
 | Impact assessment (Art. 22) | Processing is likely to result in a high risk, in particular large-scale processing of sensitive data or large-scale systematic monitoring of public areas | The processing is required by law, or a certified system or a qualifying code of conduct is used (Art. 22 paras. 4 and 5) |
 | Consulting the FDPIC (Art. 23) | The impact assessment still shows a high risk after the planned measures | A data protection officer who meets Art. 10 para. 3 was consulted |
 | Logging (DPO Art. 4) | Large volume of sensitive data processed by automated means, or high-risk profiling, where preventive measures cannot guarantee data protection | Neither applies |
@@ -50,7 +50,7 @@ There is no exclusion for small companies, for business contacts, or for low-ris
 | Representative in Switzerland (Art. 14) | Private controller abroad, and **all four**: offering goods or services to, or monitoring, people in Switzerland; on a large scale; regularly; with a high risk | Any one of the four is missing |
 | Automated decision notice (Art. 21) | A decision based exclusively on automated processing has a legal consequence or a considerable adverse effect | It relates directly to a contract and the request is granted, or the person explicitly consented |
 | Explicit consent (Art. 6 para. 7) | Consent is needed **and** it covers sensitive data or high-risk profiling | Consent is not what justifies the processing |
-| Transfer mechanism (Arts. 16 and 17) | Data goes to a country that is not listed in DPO Annex 1 | The country is listed |
+| Transfer mechanism (Arts. 16 and 17) | The country is not listed in DPO Annex 1, or the listing does not cover the recipient. The United States is listed for certified organizations only | The listing covers the country **and** the recipient |
 
 ## Questions to ask
 

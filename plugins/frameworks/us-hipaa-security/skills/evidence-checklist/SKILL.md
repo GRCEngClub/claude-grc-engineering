@@ -139,7 +139,7 @@ Simplified checklist format:
 - [ ] Access controls implemented (unique IDs, least privilege)
 - [ ] Audit logging enabled and reviewed regularly
 - [ ] Contingency plan tested in last 12 months
-- [ ] Encryption in place, or the reason and the alternative documented
+- [ ] Encryption in place, or the reason why it is not reasonable and appropriate documented, with an equivalent alternative if one is
 - [ ] Policies reviewed and updated
 - [ ] Incident response procedures documented
 - [ ] Physical security controls in place
@@ -155,13 +155,18 @@ The examples write to `evidence/`. Create it first with `mkdir -p evidence`.
 # Record the default encryption of each S3 bucket. New buckets are encrypted with
 # SSE-S3 (AES256) by default, so the algorithm and the key matter more than yes or no.
 out="evidence/hipaa-s3-encryption-$(date +%Y%m%d).csv"
-echo "bucket,algorithm" > "$out"
-aws s3api list-buckets --query 'Buckets[].Name' --output text | tr '\t' '\n' | while read -r bucket; do
-  algorithm=$(aws s3api get-bucket-encryption --bucket "$bucket" --output text \
-    --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' \
-    2>/dev/null) || algorithm="COULD NOT READ"
-  echo "$bucket,$algorithm" >> "$out"
-done
+if buckets=$(aws s3api list-buckets --query 'Buckets[].Name' --output text); then
+  echo "bucket,algorithm" > "$out"
+  printf '%s\n' "$buckets" | tr '\t' '\n' | while read -r bucket; do
+    [ -n "$bucket" ] || continue
+    algorithm=$(aws s3api get-bucket-encryption --bucket "$bucket" --output text \
+      --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' \
+      2>/dev/null) || algorithm="COULD NOT READ"
+    echo "$bucket,$algorithm" >> "$out"
+  done
+else
+  echo "Could not list the buckets, so there is no new evidence." >&2
+fi
 ```
 
 **AWS - RDS Encryption Check**:

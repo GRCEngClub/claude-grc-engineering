@@ -18,7 +18,7 @@ Verifies data residency posture for ITAR (US-located by default) and EAR (BIS-dr
 
 ### Posture: US-Located Storage by Default
 
-ITAR-controlled technical data is stored in US-located systems by default. [22 CFR 120.54(a)(5)](https://www.ecfr.gov/current/title-22/section-120.54) says that sending or storing unclassified, end-to-end-encrypted technical data is not an export, so storage abroad can be defensible. This is not a free pass: the encryption has to be end-to-end with FIPS-compliant modules (or at least AES-128 strength), no third party may hold the means of decryption, the data may not be sent to, stored in or sent from a [22 CFR 126.1](https://www.ecfr.gov/current/title-22/section-126.1) country, and the recipient must be the sender, a US person in the US, or someone authorized. Get counsel to confirm the posture in writing. When in doubt, default to US-located regions.
+ITAR-controlled technical data is stored in US-located systems by default. [22 CFR 120.54(a)(5)](https://www.ecfr.gov/current/title-22/section-120.54) says that sending or storing unclassified, end-to-end-encrypted technical data is not an export, so storage abroad can be defensible. This is not a free pass: the encryption has to be end-to-end with FIPS-compliant modules plus implementation, key management and other controls that follow NIST guidance (or other means of at least AES-128 strength), no third party may hold the means of decryption, the data may not be sent to, stored in or sent from a [22 CFR 126.1](https://www.ecfr.gov/current/title-22/section-126.1) country, and the recipient must be the sender, a US person in the US, or someone authorized. Get counsel to confirm the posture in writing. When in doubt, default to US-located regions.
 
 ### Recommended Cloud Regions
 
@@ -110,7 +110,7 @@ gcloud assured list --location=us-central1
 
 ### BIS-Driven, Not "Any Region Worldwide"
 
-EAR doesn't impose a uniform "store data in US-only regions" rule, but it also isn't "any region worldwide minus the embargoed countries." Storing controlled technology or source code abroad can be an export. [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) takes unclassified, end-to-end-encrypted technology and software out of that definition, on nearly the same terms as the ITAR carve-out, unless it is intentionally stored in a Country Group D:5 country. The relevant access controls depend on:
+EAR doesn't impose a uniform "store data in US-only regions" rule, but it also isn't "any region worldwide minus the embargoed countries." Storing controlled technology or source code abroad can be an export. [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) takes unclassified, end-to-end-encrypted technology and software out of that definition, on nearly the same terms as the ITAR carve-out: FIPS-compliant modules plus implementation, key management and other controls that follow NIST guidance, or equally effective means, and no intentional storage in a Country Group D:5 country. The relevant access controls depend on:
 
 - **Your item's ECCN** (or EAR99 status), per the Commerce Control List
 - **Whether a license exception applies** under [15 CFR 740](https://www.ecfr.gov/current/title-15/part-740) (ENC, TSU, etc.)
@@ -253,7 +253,7 @@ Item-controlled access → Russia, Belarus  ❌ for items under 15 CFR 746.8
 | **GCP Assured Workloads** | ✅ Recommended | ✅ Yes | With ITAR configuration |
 | **GCP Commercial** | ⚠️ Limited (US regions) | ✅ Yes | Requires configuration |
 
-All of them offer FIPS-validated key management. FIPS 140-2 certificates moved to the historical list on September 22, 2026, so look up the current FIPS 140-3 certificate of the service you use in the [NIST CMVP search](https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search).
+All of them offer FIPS-validated key management. FIPS 140-2 certificates moved to the historical list on September 22, 2026. NIST supports them in **existing** systems until a FIPS 140-3 module can replace them, but not in new ones. Look up the certificate of the service you use in the [NIST CMVP search](https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search).
 
 ## Verification Commands
 
@@ -388,5 +388,6 @@ WAF rules allow all countries  ← no control in place, although the EAR does no
 ⚠ **Party not screened**
 
 ```
-Entity List company, or its 50 percent owned affiliate, granted access  ← high risk
+Entity List company granted access  ← high risk
+Company owned by an Entity List company granted access  ← red flag, resolve first
 ```

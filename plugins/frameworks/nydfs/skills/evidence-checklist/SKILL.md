@@ -27,10 +27,13 @@ One row per item: section, evidence, period it must cover, owner, where it is st
 
 ## Retention
 
-Two rules, both **five years**:
+| Records | Keep for | Source |
+|---|---|---|
+| Records that reconstruct material financial transactions | **5 years** | 500.6(a)(1) and (b) |
+| Audit trails that detect and respond to cybersecurity events | **3 years** | 500.6(a)(2) and (b) |
+| Everything that supports the annual certification or acknowledgment | **5 years** | 500.17(b)(3) |
 
-- records under the audit trail section (500.6(b))
-- everything that supports the annual certification or acknowledgment (500.17(b)(3))
+An audit trail that also supports the annual filing falls under the longer period.
 
 The regulation sets no other retention period for evidence. 500.13(b) works the other way: it requires disposal of personal and health information that is no longer needed. Do not keep customer data as "evidence" longer than necessary.
 
@@ -70,7 +73,7 @@ The regulation sets no other retention period for evidence. 500.13(b) works the 
 
 - Proof that material financial transactions can be reconstructed
 - Log sources used to detect and respond to events
-- Retention settings that show five years
+- Retention settings: five years for the transaction records, three for the audit trails
 
 ### 500.7: access
 
@@ -108,7 +111,7 @@ The regulation sets no other retention period for evidence. 500.13(b) works the 
 
 - MFA coverage: every individual, every information system. For LE: remote access, third-party applications with nonpublic information, and privileged accounts
 - Service accounts, with proof that interactive login is not possible (LE)
-- Compensating controls: written CISO approval, and review within the last 12 months
+- Compensating controls: written CISO approval that they are reasonably equivalent to MFA or more secure, and review within the last 12 months
 - Methods in use. See the notes under the commands below
 
 ### 500.13: assets and data
@@ -126,7 +129,7 @@ The regulation sets no other retention period for evidence. 500.13(b) works the 
 
 - Encryption policy that meets industry standards
 - Coverage at rest, and in transit over external networks
-- Compensating controls at rest: why encryption is infeasible, written CISO approval, annual review
+- Compensating controls at rest: why encryption is infeasible, written CISO approval, and the annual review of both the feasibility of encryption and the effectiveness of the controls
 
 ### 500.16: incident response and continuity
 
@@ -147,7 +150,7 @@ The regulation sets no other retention period for evidence. 500.13(b) works the 
 ## What connectors can collect
 
 - `okta-inspector`: MFA policy, administrators, inactive accounts
-- `aws-inspector`, `azure-inspector`, `gcp-inspector`: account and access settings, encryption, logging, network exposure
+- `aws-inspector`, `azure-inspector`, `gcp-inspector`: account and access settings, encryption, logging, public access to storage
 - `tenable-inspector`, `wiz-inspector`: vulnerabilities and scan coverage
 - `crowdstrike-inspector`: endpoint detection and response
 - `testssl-inspector`: encryption in transit
@@ -163,7 +166,7 @@ Everything else is documentary. List it for an owner instead of marking it as fa
 
 ## Worked example: 500.12 evidence
 
-Run these with read-only credentials.
+Run these with read-only credentials. An empty file must mean "nothing found", never "the command failed", so failures go to `INCOMPLETE.txt`. If that file has any lines afterwards, fix the cause and run the step again.
 
 ### AWS
 
@@ -171,25 +174,46 @@ Run these with read-only credentials.
 umask 077
 OUT="evidence/nydfs-500.12/$(date +%Y-%m-%d)"
 mkdir -p "$OUT"
+: > "$OUT/INCOMPLETE.txt"
+incomplete() { echo "INCOMPLETE: $*" | tee -a "$OUT/INCOMPLETE.txt" >&2; }
 
-# IAM users. The report is generated in the background, so wait for it.
-until [ "$(aws iam generate-credential-report --query State --output text)" = COMPLETE ]; do sleep 2; done
-aws iam get-credential-report --query Content --output text | base64 -d > "$OUT/iam-credential-report.csv"
-
-# Users with a console password and no MFA device
-awk -F, 'NR > 1 && \$4 == "true" && \$8 == "false" {print \$1}' "$OUT/iam-credential-report.csv" > "$OUT/iam-users-without-mfa.txt"
+# IAM users. The report is generated in the background, so wait up to a minute.
+state=
+for attempt in $(seq 30); do
+  state=$(aws iam generate-credential-report --query State --output text) || break
+  [ "$state" = COMPLETE ] && break
+  sleep 2
+done
+if [ "$state" = COMPLETE ] && report=$(aws iam get-credential-report --query Content --output text); then
+  printf '%s' "$report" | base64 -d > "$OUT/iam-credential-report.csv"
+  # Users with a console password and no MFA device
+  awk -F, 'NR > 1 && \$4 == "true" && \$8 == "false" {print \$1}' \
+    "$OUT/iam-credential-report.csv" > "$OUT/iam-users-without-mfa.txt"
+else
+  incomplete "IAM credential report"
+fi
 
 # Root user: 1 means that MFA is on
-aws iam get-account-summary --query SummaryMap.AccountMFAEnabled --output text > "$OUT/root-mfa.txt"
+if root=$(aws iam get-account-summary --query SummaryMap.AccountMFAEnabled --output text); then
+  echo "$root" > "$OUT/root-mfa.txt"
+else
+  incomplete "root user MFA"
+fi
 
-# IAM users who signed in to the console without MFA in the last 90 days.
-# Repeat for each region where people sign in.
-aws cloudtrail lookup-events --region us-east-1 \
-  --lookup-attributes AttributeKey=EventName,AttributeValue=ConsoleLogin --output json |
-  jq -c '.Events[].CloudTrailEvent | fromjson
-    | select(.userIdentity.type == "IAMUser")
-    | select(.responseElements.ConsoleLogin == "Success" and .additionalEventData.MFAUsed == "No")
-    | {time: .eventTime, user: .userIdentity.arn, ip: .sourceIPAddress}' > "$OUT/console-logins-without-mfa.jsonl"
+# IAM users who signed in to the console without MFA in the last 90 days, one file per region.
+# List every region where people sign in.
+for region in us-east-1 us-east-2; do
+  if events=$(aws cloudtrail lookup-events --region "$region" \
+    --lookup-attributes AttributeKey=EventName,AttributeValue=ConsoleLogin --output json); then
+    printf '%s' "$events" | jq -c '.Events[].CloudTrailEvent | fromjson
+      | select(.userIdentity.type == "IAMUser")
+      | select(.responseElements.ConsoleLogin == "Success" and .additionalEventData.MFAUsed == "No")
+      | {time: .eventTime, user: .userIdentity.arn, ip: .sourceIPAddress}' \
+      > "$OUT/console-logins-without-mfa-$region.jsonl" || incomplete "console sign-ins in $region"
+  else
+    incomplete "console sign-ins in $region"
+  fi
+done
 ```
 
 - The credential report covers IAM users only. People who sign in through an identity provider need evidence from that provider: CloudTrail does not see its MFA.
@@ -203,9 +227,12 @@ OUT="evidence/nydfs-500.12/$(date +%Y-%m-%d)"
 mkdir -p "$OUT"
 
 # Registered methods per user. Needs a role that can read reports, and a Premium license.
-az rest --method get \
-  --url 'https://graph.microsoft.com/v1.0/reports/authenticationMethods/userRegistrationDetails' \
-  > "$OUT/entra-mfa-registration.json"
+if details=$(az rest --method get \
+  --url 'https://graph.microsoft.com/v1.0/reports/authenticationMethods/userRegistrationDetails'); then
+  printf '%s\n' "$details" > "$OUT/entra-mfa-registration.json"
+else
+  echo "INCOMPLETE: Entra registration details" | tee -a "$OUT/INCOMPLETE.txt" >&2
+fi
 ```
 
 - Large tenants return pages: repeat with the `@odata.nextLink` address until there is none.

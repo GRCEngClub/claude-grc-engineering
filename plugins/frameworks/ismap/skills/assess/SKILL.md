@@ -25,7 +25,7 @@ Delegates the control part to:
   - `full` (default): criteria, application documents and data location
   - `iso-mapping`: only what an existing ISO/IEC 27001 or 27017 implementation already covers, using `/ismap:iso-mapping`
   - `readiness`: only the application documents and the timeline, using `/ismap:registration`
-- `--sources=<connector-list>` (optional): connector plugins to pull evidence from. Defaults to configured connectors with recent runs.
+- `--sources=<connector-list>` (optional): uses the cached findings of these connectors only. Defaults to all connectors with cached findings. It does not collect anything, so run `/<connector>:collect` first when current evidence is needed.
 
 ## What is assessed
 
@@ -49,7 +49,7 @@ The control criteria follow the 2013 structure of ISO/IEC 27001 Annex A. A revis
 ## How to rank the gaps
 
 1. Governance and management criteria: a finding here blocks registration.
-2. Control objectives with no control at all, and `.B` and `.PB` controls without a reason.
+2. Control objectives with no control at all, and detailed controls left out without a reason, those marked `.B` or `.PB` first.
 3. Controls that exist but have no evidence for the whole audit period.
 4. Missing application documents.
 

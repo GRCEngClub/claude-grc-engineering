@@ -46,7 +46,7 @@ Lawfulness, good faith, proportionality, a purpose the person can recognize, del
 | Processors | 9 | Contract or law, no conflicting duty of confidentiality, security check, prior approval of sub-processors |
 | Data protection officer | 10 | Voluntary for private controllers, mandatory for federal bodies (DPO Art. 25) |
 | Record of processing | 12, DPO 24 | Exempt below 250 employees on 1 January, unless there is a large volume of sensitive data or high-risk profiling |
-| Information | 19 to 21 | Has to name the recipient countries; one month for data obtained indirectly |
+| Information | 19 to 21 | Has to name the recipient countries; for data obtained indirectly within one month, or at the first disclosure if that is earlier |
 | Impact assessment | 22, DPO 14 | Needed when a high risk is likely; keep for two years after the processing ends |
 | Consulting the FDPIC | 23 | When a high risk remains; the FDPIC has two months, plus one if complex |
 | Breach reports | 24, DPO 15 | To the FDPIC as quickly as possible when a high risk is likely |
@@ -113,7 +113,7 @@ Record of processing (unless exempt), privacy notices, processor contracts, tran
 - `/ch-fadp:evidence-checklist`: what to collect, by area
 - `/ch-fadp:assess`: gap assessment through the SCF crosswalk, reported by article
 
-For organizations that also fall under the GDPR, use `/gdpr:scope` and `/gdpr:assess` for the EU side.
+For organizations that also fall under the GDPR, use `/gdpr:assess` for the EU side. It starts with the question whether the GDPR applies.
 
 ## Leveling up to Full
 

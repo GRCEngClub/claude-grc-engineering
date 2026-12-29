@@ -26,7 +26,7 @@ Delegates the control part to:
   - `full` (default): scope, every applicable section, and the filing
   - `gap-analysis`: only what is missing, by section
   - `annual-certification`: whether the evidence supports a certification for the calendar year, see `/nydfs:certification`
-- `--sources=<connector-list>` (optional): connector plugins to pull evidence from.
+- `--sources=<connector-list>` (optional): uses the cached findings of these connectors only. Defaults to all connectors with cached findings. It does not collect anything, so run `/<connector>:collect` first when current evidence is needed.
 
 ## Step 1: is it a covered entity?
 
@@ -42,8 +42,8 @@ A vendor to a covered entity is not covered for that reason alone. The covered e
 |---|---|---|---|---|
 | 500.19(a) | **Any one** of: fewer than 20 employees and independent contractors, counting affiliates everywhere; less than \$7.5 million gross annual revenue in each of the last three fiscal years (all of the entity's own business plus the New York business of its affiliates); less than \$15 million year-end total assets, counting affiliates | Limited | Yes | Yes |
 | 500.19(b) | Employee, agent, representative, designee or wholly owned subsidiary that is fully covered by another covered entity's program | Full | Yes | No |
-| 500.19(c) | No information systems and no nonpublic information | Limited | Yes | Yes |
-| 500.19(d) | Captive insurer holding no nonpublic information except about its parent or affiliates | Limited | Yes | Yes |
+| 500.19(c) | Does not, directly or indirectly, operate, maintain, use or control any information systems, **and** does not, and is not required to, directly or indirectly control, own, access, generate, receive or possess nonpublic information | Limited | Yes | Yes |
+| 500.19(d) | Captive insurer under article 70 of the Insurance Law that does not, and is not required to, directly or indirectly control, own, access, generate, receive or possess nonpublic information, except about its corporate parent or affiliates | Limited | Yes | Yes |
 | 500.19(e) | Individual insurance broker who qualifies under (c) and has done no brokerage for at least a year | Full | Yes | No |
 | 500.19(g) | Listed license types, such as inactive individual insurance agents and certain reinsurers | Full | No | No |
 
@@ -88,16 +88,16 @@ Class A companies have extra duties: independent audits (500.2(c)), privileged a
 | 500.3 Policy | Covers the 15 listed areas as applicable; approved **at least annually** by a senior officer or the senior governing body; procedures exist and are used |
 | 500.4 Governance | CISO designated; written report to the senior governing body at least annually; material issues reported promptly; the governing body exercises oversight |
 | 500.5 Vulnerability management | Penetration tests from inside and outside at least annually; automated scans at a frequency set by the risk assessment and promptly after material changes; manual review of what scans miss; fixes by risk |
-| 500.6 Audit trail | Material financial transactions can be reconstructed; logs support detection and response; records kept five years |
+| 500.6 Audit trail | Material financial transactions can be reconstructed; logs support detection and response; transaction records kept five years, audit trails three |
 | 500.7 Access | Least privilege; few privileged accounts, used only when needed; review at least annually; access ended promptly on departure; remote-control protocols disabled or secured; password policy |
 | 500.8 Application security | Secure development procedures; evaluation of external applications; reviewed at least annually |
 | 500.9 Risk assessment | Documented; follows written criteria; updated at least annually and on material change |
 | 500.10 Personnel | Qualified staff, trained and kept current |
 | 500.11 Third parties | Written policy; due diligence, contract terms, periodic assessment |
-| 500.12 MFA | **Every individual accessing any information system**, unless the CISO approved compensating controls in writing within the last year |
+| 500.12 MFA | **Every individual accessing any information system**, unless the CISO approved reasonably equivalent or more secure compensating controls in writing and they were **reviewed** within the last year |
 | 500.13 Assets and data | Complete inventory with owner, location, classification, support expiry and recovery time objective; periodic secure disposal of personal and health information that is no longer needed |
 | 500.14 Monitoring and training | User activity monitored; web and email filtering; training at least annually, including social engineering |
-| 500.15 Encryption | Written policy; in transit over external networks and at rest. The CISO can approve compensating controls **only for data at rest**, reviewed at least annually |
+| 500.15 Encryption | Written policy; in transit over external networks and at rest. The CISO can approve compensating controls **only for data at rest**, and reviews the feasibility of encryption and the effectiveness of the controls at least annually |
 | 500.16 Incident response and continuity | Incident response plan **and** business continuity and disaster recovery plan; both tested at least annually; restore from backups tested at least annually; backups protected |
 | 500.17 Notices | 72-hour incident notice, 24-hour extortion payment notice, annual filing by April 15 |
 

@@ -28,7 +28,7 @@ ISO certification is **not** a step in this process. An ISO/IEC 27001 certificat
 
 ## Steps
 
-1. **Choose the track.** ISMAP covers IaaS, PaaS and SaaS. ISMAP-LIU is a separate track for SaaS used for low-risk work, and starts with a check of whether the service qualifies.
+1. **Choose the track.** ISMAP covers IaaS, PaaS and SaaS. ISMAP-LIU is a separate track for SaaS used for low-risk work. If it fits, read "The ISMAP-LIU track" below first: steps 2 to 9 describe standard ISMAP.
 2. **Set the scope.** Name the service, its components, locations and any cloud service it is built on.
 3. **Write the statement and the management confirmation** (Form 1 and Form 2, section 3.1). The statement lists the controls that apply, and gives reasons for control objectives that do not.
 4. **Operate the controls for the audit period**, then have a registered audit institution audit them. The audit report must be dated within 3 months after the end of the audit period (3.2).
@@ -37,6 +37,18 @@ ISO certification is **not** a step in this process. An ISO/IEC 27001 certificat
 7. **Apply** with Form 3 and its attachments within 1 month of the audit report (4.1, 4.2). Documents are in Japanese; the annex to the statement may be in English (3.9).
 8. **Answer questions.** The intake check takes about 2 weeks. The decision comes in principle within 6 months after the application is accepted.
 9. **Listing.** The service appears on the public list.
+
+### The ISMAP-LIU track
+
+ISMAP-LIU has its own registration rules, and differs in these points:
+
+1. **Impact assessment and prior application come first.** Assess the work and the information the service will be used for with the program's impact assessment guidance, and apply through the operations support body. Start the audits after the service was accepted as low risk.
+2. **The internal audit is reported.** Its report is part of the application. Internal audits have to cover every control objective of the control criteria at least once in three years.
+3. **The external audit is smaller.** All governance and management criteria are audited every year. Of the control criteria, mainly the important controls are, spread over several years.
+
+Do not use the section numbers, forms and time limits on this page for ISMAP-LIU. Take them from the ISMAP-LIU Cloud Service Registration Rules and the application guide on the portal. The [Digital Agency](https://www.digital.go.jp/policies/security/ismap-liu) has an overview in Japanese.
+
+### Time to plan
 
 Plan for more than a year from a standing start: gap assessment and remediation, the audit period, the audit and the review.
 

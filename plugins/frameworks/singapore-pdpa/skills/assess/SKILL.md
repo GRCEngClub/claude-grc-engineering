@@ -7,7 +7,7 @@ description: Singapore PDPA gap assessment via the SCF crosswalk, reported by th
 
 Runs a gap assessment against Singapore's **Personal Data Protection Act 2012 (PDPA)** by delegating to `/engineer:gap-assessment` with the framework's SCF identifier, then reports the results by PDPA obligation.
 
-Run `/singapore-pdpa:scope` first, so that each activity has a role. A data intermediary is assessed against three obligations, not ten.
+Run `/singapore-pdpa:scope` first, so that each activity has a role. A data intermediary with a written contract is assessed against three obligations, not ten.
 
 ## Usage
 
@@ -24,7 +24,7 @@ Delegates to:
 ## Arguments
 
 - `--obligation=<name>` (optional): limit the report to `consent` (ss 13 to 17), `purpose` (s 18), `notification` (s 20), `access` (ss 21, 22 and 22A), `accuracy` (s 23), `protection` (s 24), `retention` (s 25), `transfer` (s 26), `breach` (ss 26A to 26E) or `accountability` (ss 11 and 12).
-- `--sources=<connector-list>` (optional): connector plugins to pull evidence from. Defaults to configured connectors with recent runs.
+- `--sources=<connector-list>` (optional): uses the cached findings of these connectors only. Defaults to all connectors with cached findings. It does not collect anything, so run `/<connector>:collect` first when current evidence is needed.
 
 ## Output
 

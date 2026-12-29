@@ -70,8 +70,9 @@ aws iam list-users --query 'Users[*].UserName'
 
 - Unclassified
 - End-to-end encrypted, with the means of decryption not provided to any third party (a cloud provider that holds the keys is a third party)
-- Protected by FIPS 140-2 compliant modules or their successors, or by other means at least as strong as AES-128
+- Protected by FIPS 140-2 compliant modules or their successors, together with software implementation, key management and other controls that follow current NIST guidance, or by other means at least as strong as AES-128
 - Not intentionally sent to, stored in, or sent from a country in [22 CFR 126.1](https://www.ecfr.gov/current/title-22/section-126.1)
+- Meant for a recipient who is the originator, a US person in the United States, or someone otherwise authorized to receive it, for example by a license (120.54(b)(2))
 
 Defaulting to US-located regions is the simplest posture; confirm with counsel before relying on the carve-out or any cloud-provider attestation.
 
@@ -107,7 +108,7 @@ done
 
 **Engineering default**:
 
-- FIPS 140-3 validated modules. FIPS 140-2 certificates moved to the historical list on September 22, 2026, so check each module in the [NIST CMVP search](https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search).
+- FIPS 140-3 validated modules for new systems. FIPS 140-2 certificates moved to the historical list on September 22, 2026. NIST supports them in **existing** systems until a FIPS 140-3 module can replace them, but not in new ones. Check each module in the [NIST CMVP search](https://csrc.nist.gov/projects/cryptographic-module-validation-program/validated-modules/search).
 - Customer-managed keys. For the carve-out, keys the provider cannot use: client-side encryption or an external key store.
 - Classified data is outside the carve-out and needs an authorized classified system, not a stronger FIPS level.
 
@@ -252,7 +253,11 @@ Markings on technical documents come from the contract. Defense Department contr
 | **Military End-User (MEU) List** | BIS | License required for listed items. The rule covers military end uses and users in Burma, Cambodia, China, Nicaragua and Venezuela, and in Belarus and Russia for all items. The list is not complete, so an unlisted party still needs a check |
 | **Specially Designated Nationals (SDN)** | Treasury OFAC | Property blocked, dealings prohibited |
 
-**Ownership counts.** Entity List and Military End-User List restrictions also reach foreign affiliates owned 50 percent or more, directly or indirectly, by listed entities ([15 CFR 744.11(a)(1)](https://www.ecfr.gov/current/title-15/section-744.11), 744.21(a)(3)). A name match alone misses them.
+**Check ownership too.** A name match alone misses companies that a listed party owns.
+
+- BIS has a rule that extends Entity List and Military End-User List restrictions to foreign affiliates owned 50 percent or more, directly or indirectly, by listed parties (15 CFR 744.11(a)(1) and 744.21(a)(3)). It is **suspended through January 10, 2027** ([rule 2026-22793](https://www.federalregister.gov/d/2026-22793)), although the text can still show up in the regulation. Unless BIS extends the suspension, it applies again after that date, so check the Federal Register.
+- While it is suspended, ownership by a listed party is a red flag to resolve before you go on, not an automatic license requirement.
+- The 50 percent rule of Treasury's OFAC for blocked persons is separate and not suspended.
 
 The [Consolidated Screening List](https://www.trade.gov/consolidated-screening-list) combines the Commerce, State and Treasury lists, with a search page, downloads and an API.
 
@@ -278,14 +283,15 @@ The [Consolidated Screening List](https://www.trade.gov/consolidated-screening-l
 | Item, under License Exception ENC ([15 CFR 740.17](https://www.ecfr.gov/current/title-15/section-740.17)) | Before export | Reports |
 |---|---|---|
 | Most items, 740.17(b)(1) | Self-classify; may ship at once | Self-classification report by February 1 for the previous year, for the items listed in 740.17(e)(3) |
-| Network infrastructure, non-public source code, cryptanalytic and similar items, (b)(2) | Classification request, then 30 days | Twice a year, by August 1 and February 1 |
-| Chips, libraries, toolkits, non-standard cryptography, forensics, (b)(3) | Classification request, then 30 days | Twice a year for (b)(3)(iii) only |
+| Network infrastructure, non-public source code, cryptanalytic and similar items, (b)(2) | Classification request, then 30 days (see below) | Twice a year, by August 1 and February 1 |
+| Chips, libraries, toolkits, non-standard cryptography, forensics, (b)(3) | Classification request, then 30 days (see below) | Twice a year for (b)(3)(iii) only |
 
+- The 30 days start when a complete request is registered in SNAP-R. Time that BIS holds the request without action does not count. If BIS says within the period that the item is not authorized for ENC, it may not be used (740.17(d)(2)).
 - The former encryption registration no longer exists. Do not ask for a registration number.
 - ENC is not available for Country Groups E:1 and E:2.
-- Publicly available encryption source code is not subject to the EAR. Notify BIS and the ENC Encryption Request Coordinator only if it uses non-standard cryptography ([15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15)).
+- Publicly available encryption source code is not subject to the EAR. Notify BIS and the ENC Encryption Request Coordinator only if it uses non-standard cryptography ([15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15)). Published object code leaves the EAR only if its source code meets that rule (15 CFR 734.7(b)).
 
-**2. You store or send controlled technology or software.** [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) has the same kind of carve-out as the ITAR: sending or storing it is not an export when it is unclassified, end-to-end encrypted with no third party holding the means of decryption, protected by FIPS 140-2 compliant modules or their successors (or equally effective cryptography), and not intentionally stored in a Country Group D:5 country.
+**2. You store or send controlled technology or software.** [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) has the same kind of carve-out as the ITAR: sending or storing it is not an export when it is unclassified, end-to-end encrypted with no third party holding the means of decryption, protected by FIPS 140-2 compliant modules or their successors plus implementation, key management and other controls that follow NIST guidance (or by equally or more effective means), and not intentionally stored in a Country Group D:5 country.
 
 #### EAR-4: Geographic Access Controls
 
@@ -339,7 +345,7 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 
 **Requirement**: Control export of technical data and source code
 
-**What is controlled**: the EAR controls "technology", defined in [15 CFR 772.1](https://www.ecfr.gov/current/title-15/section-772.1) as the information needed to develop, produce, use, operate, install, maintain, repair, overhaul or refurbish an item. Blueprints, plans, models, formulae, design files, manuals and what can be seen in a visual inspection all count. ("Technical data" is the ITAR term.) Published information is not subject to the EAR ([15 CFR 734.7](https://www.ecfr.gov/current/title-15/section-734.7)).
+**What is controlled**: the EAR controls "technology", defined in [15 CFR 772.1](https://www.ecfr.gov/current/title-15/section-772.1) as the information needed to develop, produce, use, operate, install, maintain, repair, overhaul or refurbish an item. Blueprints, plans, models, formulae, design files, manuals and what can be seen in a visual inspection all count. ("Technical data" is the ITAR term.) Published information is not subject to the EAR ([15 CFR 734.7](https://www.ecfr.gov/current/title-15/section-734.7)), with exceptions for encryption software under ECCN 5D002 and for certain firearm production files.
 
 **Deemed Exports** ([15 CFR 734.13](https://www.ecfr.gov/current/title-15/section-734.13)):
 
@@ -370,7 +376,7 @@ All three offer FIPS-validated key management. Look up the current certificate r
 
 **Required Attestations**:
 
-- FIPS 140-3 validation certificates (140-2 certificates are historical since September 22, 2026)
+- FIPS 140-3 validation certificates. For a system already in use, a historical FIPS 140-2 certificate with a plan to replace the module
 - Customer-managed encryption keys available
 - No CSP access to customer data without permission
 - Data residency controls and documentation
@@ -394,7 +400,7 @@ All three offer FIPS-validated key management. Look up the current certificate r
 - Bug fixes sent to the same consignee
 - Mass-market software under the General Software Note, but not encryption software
 
-**Published information needs no exception.** Publicly available technology and software is not subject to the EAR at all (15 CFR 734.7). For open source encryption see EAR-3.
+**Published information needs no exception.** Publicly available technology and software is not subject to the EAR (15 CFR 734.7). The exceptions are published encryption software that does not meet 15 CFR 742.15(b), see EAR-3, and files ready to produce certain firearms, frames or receivers (734.7(c)).
 
 **License Exception BAG (Baggage)**:
 

@@ -203,7 +203,7 @@ Style issues (markdown lint, heading hierarchy) are enforced by CI. Substantive 
 
 - **Stub**: run `node tools/scaffold-framework.js <scf-framework-id>` and read what it writes. The marketplace has no Stub to point to at the moment, because each one has been brought up to Reference.
 - **Reference**: [`plugins/frameworks/singapore-pdpa/`](../plugins/frameworks/singapore-pdpa/), which started as a scaffolded Stub, and [`plugins/frameworks/nist-ai-rmf/`](../plugins/frameworks/nist-ai-rmf/). Both have scope determination, evidence grouped the way the framework is organized, and an assessment that reports in the framework's own terms.
-- **Full**: [`plugins/frameworks/fedramp-20x/`](../plugins/frameworks/fedramp-20x/), whose commands write and check the artifacts FedRAMP asks for, such as Security Decision Record entries and vulnerability reports.
+- **Full**: [`plugins/frameworks/fedramp-20x/`](../plugins/frameworks/fedramp-20x/), whose commands write and check the artifacts FedRAMP asks for, such as Security Decision Record entries and vulnerability reports. It differs from the checklist above in two ways: it has no README, and `/fedramp-20x:sdr` takes the place of an `evidence-checklist` skill, because it lists the evidence for each rule and indicator. Do not copy these two exceptions into a new plugin.
 
 ## Getting started
 

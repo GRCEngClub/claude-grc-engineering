@@ -45,7 +45,8 @@ Integrity and availability are rated separately, as low, medium or high. **PBMM 
 |---|---|
 | Up to Protected B, medium integrity, medium availability, in a public cloud | CCCS Medium Cloud Control Profile (ITSP.50.103, Annex B) |
 | The same, outside the cloud or for the department's own tailoring | Medium impact profile (ITSP.10.033-01) |
-| Protected A or unclassified, low integrity and availability | CCCS Low Cloud Control Profile |
+| Protected A or unclassified, low integrity and availability, as **SaaS** | CCCS Low Cloud Control Profile. The Cyber Centre intends it for SaaS providers only ([ITSP.10.038](https://www.cyber.gc.ca/en/guidance/cyber-security-privacy-risk-management/security-privacy-controls-assessor-body-knowledge-itsp10038), section 6.3.1) |
+| The same on IaaS or PaaS | Not the Low profile. Agree on the profile with the department; the CCCS Medium Cloud Control Profile has no such limit |
 | High integrity, high availability, a high-value Protected B asset, or Protected C | Needs more than PBMM. Agree on the profile with the department and the Cyber Centre |
 
 ## Notes

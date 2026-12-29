@@ -28,7 +28,7 @@ SCF publishes no crosswalk for the Canadian profiles, so NIST SP 800-53 is used 
   - `readiness` (default): the ten topics below
   - `gap-analysis`: every control in the profile, by family
   - `provider`: only what a cloud provider needs before a Cyber Centre assessment, see `/pbmm:cccs-guidance`
-- `--sources=<connector-list>` (optional): connector plugins to pull evidence from.
+- `--sources=<connector-list>` (optional): uses the cached findings of these connectors only. Defaults to all connectors with cached findings. It does not collect anything, so run `/<connector>:collect` first when current evidence is needed.
 
 ## Which profile
 

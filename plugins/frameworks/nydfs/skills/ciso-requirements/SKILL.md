@@ -20,7 +20,7 @@ Explains the CISO's role under 23 NYCRR 500.4 and lists every task that other se
 
 ## Who needs a CISO
 
-Every covered entity that has no exemption from 500.4. Entities with a limited exemption under 500.19(a), (c) or (d) are exempt from it. They still file every year, signed by the highest-ranking executive and the senior officer responsible for cybersecurity.
+Every covered entity that has no exemption from 500.4. Entities with a limited exemption under 500.19(a), (c) or (d) are exempt from it. They still file every year. If such an entity has a CISO anyway, the CISO signs with the highest-ranking executive; if not, the senior officer responsible for the cybersecurity program does (500.17(b)(2)).
 
 ## Qualifications
 
@@ -70,10 +70,10 @@ Evidence: minutes that show questions and decisions, not only that a report was 
 
 | Task | Frequency | Source |
 |---|---|---|
-| Approve in writing compensating controls instead of MFA | Review at least annually | 500.12(b) |
-| Approve in writing compensating controls where encryption **at rest** is infeasible | Review at least annually | 500.15(b) |
-| Class A: approve in writing that blocking common passwords is infeasible, and what replaces it | At least annually | 500.7(c)(2) |
-| Class A: approve in writing an alternative to endpoint detection or centralized logging | No frequency stated; review annually with the others | 500.14(b) |
+| Approve in writing compensating controls that are reasonably equivalent to MFA or more secure | Review at least annually | 500.12(b) |
+| Approve in writing effective compensating controls where encryption **at rest** is infeasible | Review the feasibility of encryption **and** the effectiveness of the controls at least annually | 500.15(b) |
+| Class A: approve in writing that blocking common passwords is infeasible, and reasonably equivalent or more secure controls instead | At least annually | 500.7(c)(2) |
+| Class A: approve in writing reasonably equivalent or more secure controls instead of endpoint detection or centralized logging | No frequency stated; review annually with the others | 500.14(b) |
 | Review, assess and update application security procedures (or a qualified designee) | At least annually | 500.8(b) |
 | Sign the annual filing with the highest-ranking executive | By April 15 | 500.17(b)(2) |
 

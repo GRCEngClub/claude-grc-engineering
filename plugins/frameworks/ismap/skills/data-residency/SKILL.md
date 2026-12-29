@@ -39,7 +39,16 @@ Check more than the primary region:
 - the places from which administrators and support staff connect
 - subprocessors, and the cloud service this service is built on
 
-`/aws-inspector:collect`, `/azure-inspector:collect` and `/gcp-inspector:collect` list resources by region. `/engineer:scan-iac` finds regions in infrastructure code.
+The connectors give partial evidence only. `/azure-inspector:collect` and `/gcp-inspector:collect` report the location of the storage accounts, key vaults, buckets and keys they check. `/aws-inspector:collect` looks at the regions you name with `--regions`, and does not report where a bucket is. For a full list use the provider's inventory: AWS Resource Explorer, Azure Resource Graph or Google Cloud Asset Inventory.
+
+To find the regions named in infrastructure code:
+
+```bash
+grep -rnEi '"?(region|location|availability_?zone)"?[[:space:]]*[=:]' \
+  --include='*.tf' --include='*.tfvars' --include='*.yaml' --include='*.yml' --include='*.json' .
+```
+
+A region can also come from a variable, an environment variable or the deployment pipeline, so compare the result with what is deployed.
 
 ## Step 3: prepare the disclosures
 

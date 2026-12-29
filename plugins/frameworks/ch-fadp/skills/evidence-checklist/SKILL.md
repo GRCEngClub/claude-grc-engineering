@@ -64,21 +64,23 @@ The ordinance sets minimum requirements, and willfully failing to meet them is a
 
 ## Transfers
 
+Only the register applies to every transfer. Of the rest, collect what the mechanism of each transfer needs. The other items are not applicable, not missing.
+
 - **Transfer register**: recipient, country, data categories, and the mechanism used (Arts. 16 and 17).
-- **Adequacy check** against DPO Annex 1, with the date of the version checked. The Federal Council decides on adequacy. For US recipients, keep proof of an active Swiss-US Data Privacy Framework certification.
-- **Standard clauses** that the FDPIC has approved, issued or recognized (Art. 16 para. 2 let. d). The FDPIC recognizes the EU standard contractual clauses (Decision 2021/914) **with the adaptations needed for Swiss law**, so keep the signed Swiss addendum together with the clauses.
-- **Own contractual clauses**: proof that the FDPIC was notified beforehand (Art. 16 para. 2 let. b), and that they cover the minimum content of DPO Art. 9.
-- **Binding corporate rules**: the approval by the FDPIC or by the authority of an adequate country (Art. 16 para. 2 let. e).
-- **Assessment of the recipient country's law**, and the measures that make sure the recipient complies (DPO Arts. 9 para. 2 and 10 para. 1).
-- **Exceptions used** under Art. 17, with the facts for each disclosure.
+- **Adequacy check**, *if the transfer relies on adequacy*: DPO Annex 1, with the date of the version checked. The Federal Council decides on adequacy. For US recipients, keep proof of an active Swiss-US Data Privacy Framework certification.
+- **Standard clauses**, *if used*, that the FDPIC has approved, issued or recognized (Art. 16 para. 2 let. d). The FDPIC recognizes the EU standard contractual clauses (Decision 2021/914) **with the adaptations needed for Swiss law**, so keep the signed Swiss addendum together with the clauses.
+- **Own contractual clauses**, *if used*: proof that the FDPIC was notified beforehand (Art. 16 para. 2 let. b), and that they cover the minimum content of DPO Art. 9.
+- **Binding corporate rules**, *if used*: the approval by the FDPIC or by the authority of an adequate country (Art. 16 para. 2 let. e).
+- **Assessment of the recipient country's law**, *for clauses and corporate rules*, and the measures that make sure the recipient complies (DPO Arts. 9 para. 2 and 10 para. 1).
+- **Exceptions** under Art. 17, *if used*, with the facts for each disclosure.
 
 ## Breach
 
-- **Breach procedure** with the high-risk test, the people who decide, and the reporting route to the FDPIC (Art. 24 para. 1).
-- **Breach register**: circumstances, effects and measures for each incident. Keep the documentation of a reported breach for at least two years from the report (DPO Art. 15 para. 4).
-- **FDPIC reports**: nature, time and duration, categories and approximate amounts of data and people, consequences, measures, and a contact person (DPO Art. 15 para. 1).
-- **Decision on informing data subjects**, with the reason (Art. 24 paras. 4 and 5).
-- **Processor notices** to the controller, and the time each was sent (Art. 24 para. 3).
+- **Breach procedure**: for a controller, the high-risk test, the people who decide, and the reporting route to the FDPIC (Art. 24 para. 1). For a processor, how each breach reaches the controller as quickly as possible (Art. 24 para. 3).
+- **Breach register**, *controller*: circumstances, effects and measures for each incident. Keep the documentation of a reported breach for at least two years from the report (DPO Art. 15 para. 4).
+- **FDPIC reports**, *controller*: nature, time and duration, categories and approximate amounts of data and people, consequences, measures, and a contact person (DPO Art. 15 para. 1).
+- **Decision on informing data subjects**, *controller*, with the reason (Art. 24 paras. 4 and 5).
+- **Processor notices** to the controller, *processor*, and the time each was sent (Art. 24 para. 3).
 
 ## Rights
 
@@ -91,8 +93,9 @@ The ordinance sets minimum requirements, and willfully failing to meet them is a
 ## What connectors can collect
 
 - Access rights, MFA and administrators: `okta-inspector`, `aws-inspector`, `gcp-inspector`, `azure-inspector`.
-- Encryption, backups, log configuration and log retention: the cloud inspectors.
-- Regions and replication, as input for the transfer register: the cloud inspectors.
-- Change control and vulnerability alerts: `github-inspector`.
+- Encryption, public access to storage, and whether logging is configured: the cloud inspectors.
+- Change control settings, and whether vulnerability alerts are switched on: `github-inspector`.
+
+The cloud inspectors do **not** check backups, log retention or replication. They name a region for some resources only, for example never for S3 buckets, so they cannot fill the transfer register. Ask an owner for these.
 
 The record of processing, notices, contracts, transfer mechanisms, impact assessments and breach decisions are documents. List them for an owner instead of marking them as failed.

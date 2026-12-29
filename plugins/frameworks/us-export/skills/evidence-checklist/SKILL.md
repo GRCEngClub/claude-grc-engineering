@@ -46,7 +46,7 @@ Do not copy technical data, controlled technology or identity documents into the
 **EAR, for products with encryption** (15 CFR 740.17)
 
 - Which License Exception ENC paragraph applies to each product, and why
-- Classification requests, with the date filed and the date of first export
+- Classification requests: date registered, any time on hold, BIS's answer, and the date of first export
 - Self-classification reports, due February 1
 - Semiannual reports, due August 1 and February 1, where required
 - Notifications for published source code with non-standard cryptography (15 CFR 742.15(b))
@@ -67,7 +67,9 @@ Do not copy technical data, controlled technology or identity documents into the
 - **Encryption design**, if you rely on 22 CFR 120.54(a)(5) or 15 CFR 734.18(a)(5):
   - Proof that the data is unclassified and encrypted from sender to recipient
   - Who holds the keys, and proof that no third party can decrypt, the cloud provider included
-  - Validation certificate of each cryptographic module, with its status on the day you checked
+  - Validation certificate of each cryptographic module, with its status on the day you checked, if you rely on FIPS. Otherwise proof that the means used are at least as strong as AES-128 (ITAR) or equally or more effective (EAR)
+  - Key management and implementation procedures, and the NIST guidance they follow
+  - ITAR: that each intended recipient is the originator, a US person in the United States or otherwise authorized (22 CFR 120.54(b)(2))
   - Proof that storage locations are outside the countries in 22 CFR 126.1 (ITAR) or Country Group D:5 (EAR)
   - Counsel's written confirmation
 - **Provider terms**: support access, staff screening, and subcontractors
@@ -79,7 +81,7 @@ Do not copy technical data, controlled technology or identity documents into the
 
 - **Screening records** for customers, consignees, end users, suppliers and visitors: name, date, list version, result and reviewer
 - **Cleared matches**, with the reason
-- **Ownership check** for the 50 percent rule on the Entity List and the Military End-User List (15 CFR 744.11 and 744.21)
+- **Ownership check**: who owns the party, how a listed owner was resolved, and the status of the BIS 50 percent rule on that day. It is suspended through January 10, 2027 ([2026-22793](https://www.federalregister.gov/d/2026-22793))
 - **Re-screening** when lists change
 - **End-use statements** and Unverified List statements (15 CFR 744.15)
 - **Destination controls**: how orders, downloads and logins from sanctioned destinations are stopped
@@ -119,7 +121,7 @@ Not every log is an export record. Keep the ones that show an export, a release 
 
 ## What connectors can collect
 
-- `aws-inspector`, `azure-inspector`, `gcp-inspector`: regions, encryption, key management, logging, public access
+- `aws-inspector`, `azure-inspector`, `gcp-inspector`: encryption, whether logging is configured, public access to storage. They name a region for some resources only, so use `/us-export:data-residency` for location
 - `okta-inspector`: MFA, administrators, inactive accounts
 - `github-inspector`: repository visibility, branch protection, access settings
 

@@ -43,7 +43,7 @@ A data portability obligation has been enacted but is not in force at the time o
 
 The act applies to any organization, wherever it was formed, for what it does with personal data in Singapore. Personal and domestic use, employees acting for their employer, and public agencies are excluded. Business contact information falls outside the data protection provisions.
 
-**Data intermediaries** process for another organization under a written contract. They have only the Protection and Retention Limitation Obligations, and have to report breaches to that organization without undue delay. The organization stays responsible for what they do (s 4(3)).
+**Data intermediaries** process personal data on behalf of another organization. If a contract that is evidenced or made in writing covers the processing, they have only the Protection and Retention Limitation Obligations, and have to report breaches to that organization without undue delay. Without such a contract, all the data protection provisions apply to them. The organization stays responsible for what they do (s 4(3)).
 
 `/singapore-pdpa:scope` works through this.
 
@@ -64,11 +64,11 @@ The act applies to any organization, wherever it was formed, for what it does wi
 3. **Notify the Commission** as soon as practicable and no later than **3 calendar days** after that decision. The first day is the day after the decision.
 4. **Notify affected people** when significant harm is likely, at the same time as the Commission or afterwards. Exceptions cover effective remedial action and technological protection such as strong encryption. The Commission still has to be told.
 
-A breach that stays inside the organization is not notifiable.
+A breach that stays inside the organization is not notifiable if it is only about unauthorized access, collection, use, disclosure, copying or modification. Unauthorized disposal, and the loss of a device or other storage medium, still have to be assessed.
 
 ## Transfers
 
-Either the recipient is bound by legally enforceable obligations (a law, a contract, binding corporate rules or another binding instrument) or it holds a recognized certification (Global CBPR or APEC CBPR; for intermediaries also Global PRP or APEC PRP). Consent and a few other circumstances also work, but the Commission recommends them only where the first two are not possible. There is no list of adequate countries.
+Either the recipient is bound by legally enforceable obligations (a law, a contract, binding corporate rules or another binding instrument) that protect the data to a standard comparable to the PDPA, or it holds a certification that is granted or recognized under the law of its country (Global CBPR or APEC CBPR; for intermediaries also Global PRP or APEC PRP). Consent and a few other circumstances also work, but the Commission recommends them only where the first two are not possible. There is no list of adequate countries.
 
 ## Cadence and time limits
 

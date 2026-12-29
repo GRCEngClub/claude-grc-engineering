@@ -37,7 +37,7 @@ Evaluates readiness for US export controls compliance across both ITAR (defense 
 **EAR Assessment** (7 controls):
 
 1. **Export Control Classification** - ECCN or EAR99 determination
-2. **End-User Screening** - Entity List, DPL, UVL, MEU and SDN, including 50 percent ownership
+2. **End-User Screening** - Entity List, DPL, UVL, MEU and SDN, and who owns the party
 3. **Encryption Items** - Classification, License Exception ENC conditions and reports; the 15 CFR 734.18 carve-out for stored technology
 4. **Geographic Access Controls** - Embargo country blocking (Cuba, Iran, North Korea)
 5. **Technology Transfer Controls** - Source code and technical data access controls

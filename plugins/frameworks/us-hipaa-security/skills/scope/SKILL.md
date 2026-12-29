@@ -68,6 +68,7 @@ Business associates are **directly** liable under the Security Rule, whether or 
 | Paper records and spoken information | Outside the Security Rule. The Privacy Rule still applies. |
 | Paper fax and voice calls that were not in electronic form just before being sent | Not an electronic transmission |
 | Data de-identified under §164.514 | Not PHI |
+| Information about a person who died more than 50 years ago | Not PHI |
 | Employment records held as an employer, and student records covered by FERPA | Not PHI |
 | Health data collected by a consumer app that does not act for a covered entity | Outside HIPAA. FTC rules and state laws may apply. |
 
@@ -84,7 +85,7 @@ Then list every system that creates, receives, maintains or transmits ePHI. Incl
 
 ## After scoping
 
-A missing risk analysis or business associate agreement is a finding on its own. Record it and go on.
+For a covered entity or a business associate, a missing risk analysis is a finding on its own (§164.308(a)(1)(ii)(A)). So is a missing agreement, but only where Step 2 shows that one is required. Outside HIPAA, neither is a finding. Record it and go on.
 
 HHS proposed a substantial revision of the Security Rule on 6 January 2025 (90 FR 898). It would remove the difference between required and addressable specifications, among other changes. We found no final rule at the time of writing (December 2026), so the current text applies. Check the Federal Register before planning around either version.
 

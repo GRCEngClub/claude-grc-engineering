@@ -72,7 +72,7 @@ A Markdown checklist grouped by obligation. For each item: the section, the evid
 
 - **Transfer register**: recipient, country, data, and whether the recipient acts as an intermediary.
 - **Mechanism for each transfer**: a law, a contract with comparable protection that names the countries, binding corporate rules, or another binding instrument.
-- **Certification of the recipient**, if that is the mechanism: Global CBPR or APEC CBPR, and for data intermediaries also Global PRP or APEC PRP. Keep proof that it is current.
+- **Certification of the recipient**, if that is the mechanism: Global CBPR or APEC CBPR, and for data intermediaries also Global PRP or APEC PRP. The certification has to be granted or recognized under the law of the destination country. Keep proof of that, and that it is current.
 - **Contract terms** by type of recipient. An intermediary needs at least protection, retention and breach notification terms. Another organization also needs purpose, accuracy, policies, access and correction. The ASEAN Model Contractual Clauses are an accepted starting point.
 - **Consent to transfer**, if that is used: the written summary of how the data will be protected abroad.
 
@@ -80,8 +80,8 @@ A Markdown checklist grouped by obligation. For each item: the section, the evid
 
 - **Breach plan** with roles, assessment steps and contacts.
 - **Assessment record** for every suspected breach, with all the steps taken. The Commission expects the assessment to take no more than 30 calendar days in general.
-- **Decision against both tests**: likely significant harm (the prescribed kinds of data), or 500 or more people.
-- **Notification to the Commission** no later than 3 calendar days after deciding that the breach is notifiable, with reasons and evidence if it was late.
+- **Decision against both tests**: likely significant harm, either because prescribed data is involved or because the assessment shows it; or 500 or more people.
+- **Notification to the Commission** as soon as practicable, and no later than 3 calendar days after deciding that the breach is notifiable, with reasons and evidence if it was late.
 - **Notification to affected people**, where required, at the same time as the Commission or afterwards; or the exception relied on (remedial action, technological protection, or an instruction or waiver).
 - **Intermediary notices**: when the intermediary learned of the breach, and when it told the organization.
 
@@ -92,10 +92,10 @@ A Markdown checklist grouped by obligation. For each item: the section, the evid
 
 ## What connectors can collect
 
-Connectors in this repo cover the Protection Obligation, and some of Retention and Transfer:
+Connectors in this repo cover part of the Protection Obligation:
 
 - Access rights, MFA and administrators: `okta-inspector`, `aws-inspector`, `azure-inspector`, `gcp-inspector`.
-- Encryption, public exposure, logging, backups, lifecycle rules and regions: the cloud inspectors.
-- Change control and vulnerability alerts: `github-inspector`.
+- Encryption, public access to storage, and whether logging is configured: the cloud inspectors.
+- Change control settings, and whether vulnerability alerts are switched on: `github-inspector`.
 
-Everything else is documentary. List it for an owner instead of marking it as failed.
+They do not check backups or lifecycle rules, and they name a region for some resources only. Everything else is documentary. List it for an owner instead of marking it as failed.

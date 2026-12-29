@@ -48,7 +48,11 @@ Deep dive assessment for Export Administration Regulations (EAR) compliance. Foc
 
 The [Consolidated Screening List](https://www.trade.gov/consolidated-screening-list) combines them.
 
-**Ownership counts.** Entity List and Military End-User List restrictions also reach foreign affiliates owned 50 percent or more, directly or indirectly, by listed entities ([15 CFR 744.11(a)(1)](https://www.ecfr.gov/current/title-15/section-744.11), 744.21(a)(3)). A name match alone misses them.
+**Check ownership too.** A name match alone misses companies that a listed party owns.
+
+- BIS has a rule that extends Entity List and Military End-User List restrictions to foreign affiliates owned 50 percent or more, directly or indirectly, by listed parties (15 CFR 744.11(a)(1) and 744.21(a)(3)). It is **suspended through January 10, 2027** ([rule 2026-22793](https://www.federalregister.gov/d/2026-22793)), although the text can still show up in the regulation. Unless BIS extends the suspension, it applies again after that date, so check the Federal Register.
+- While it is suspended, ownership by a listed party is a red flag to resolve before you go on, not an automatic license requirement.
+- The 50 percent rule of Treasury's OFAC for blocked persons is separate and not suspended.
 
 **Screening Frequency** (practice, not regulation):
 
@@ -61,7 +65,7 @@ The [Consolidated Screening List](https://www.trade.gov/consolidated-screening-l
 - Is screening performed for all new customers?
 - Is screening documentation maintained?
 - Is a possible match held for review, and a true match stopped and escalated?
-- Is ownership of 50 percent or more by listed entities checked?
+- Is ownership by listed parties checked, and is the current status of the BIS 50 percent rule known?
 
 ### EAR-3: Encryption Items and FIPS
 
@@ -71,11 +75,11 @@ The [Consolidated Screening List](https://www.trade.gov/consolidated-screening-l
 
 - Is each product with encryption classified (5A002, 5D002, 5E002, or 5A992/5D992 for mass-market items)?
 - Which ENC paragraph applies: (b)(1), (b)(2) or (b)(3)?
-- Was a classification request filed 30 days before exporting (b)(2) or (b)(3) items?
+- For (b)(2) and (b)(3) items: was a complete classification request registered, did 30 days pass **without counting time on hold**, and did BIS not answer that the item is not authorized for ENC (740.17(d)(2))?
 - Are the reports filed on time? See "BIS Reporting Requirements" below.
 - Is published source code with non-standard cryptography notified under [15 CFR 742.15(b)](https://www.ecfr.gov/current/title-15/section-742.15)?
 
-**Storage of controlled technology**: [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) says that sending or storing unclassified technology or software is not an export when it is end-to-end encrypted, no third party holds the means of decryption, the modules comply with FIPS 140-2 or its successors (or are equally effective), and it is not intentionally stored in a Country Group D:5 country. Does the design rely on this? If so, who can decrypt?
+**Storage of controlled technology**: [15 CFR 734.18(a)(5)](https://www.ecfr.gov/current/title-15/section-734.18) says that sending or storing unclassified technology or software is not an export when it is end-to-end encrypted, no third party holds the means of decryption, it is secured as described below, and it is not intentionally stored in a Country Group D:5 country. Secured means modules that comply with FIPS 140-2 or its successors, **together with** software implementation, key management and other controls that follow current NIST guidance, or other means that are equally or more effective. Does the design rely on this? If so, who can decrypt, and which NIST guidance do the key procedures follow?
 
 ### EAR-4: Geographic Access Controls
 
@@ -105,7 +109,7 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 
 **Requirement**: Control export of technical data and source code.
 
-**Technology** ([15 CFR 772.1](https://www.ecfr.gov/current/title-15/section-772.1)): the information needed to develop, produce, use, operate, install, maintain, repair, overhaul or refurbish an item. Drawings, models, formulae, design files, manuals and source code can all count. Published information is not subject to the EAR (15 CFR 734.7).
+**Technology** ([15 CFR 772.1](https://www.ecfr.gov/current/title-15/section-772.1)): the information needed to develop, produce, use, operate, install, maintain, repair, overhaul or refurbish an item. Drawings, models, formulae, design files, manuals and source code can all count. Published information is not subject to the EAR, with exceptions for encryption software and for certain firearm files (15 CFR 734.7(b) and (c)). See EAR-7.
 
 **Assessment Questions**:
 
@@ -148,7 +152,10 @@ Syria is no longer on this list. BIS moved it from Country Group E:1 to B and re
 - Sales technology for a quotation or bid
 - Bug fixes, and mass-market software other than encryption
 
-Publicly available technology and software needs no exception, because it is not subject to the EAR.
+Publicly available technology and software needs no exception, because it is not subject to the EAR (15 CFR 734.7). Two things stay subject to it although they are published:
+
+- encryption software under ECCN 5D002. Source code leaves the EAR once it is publicly available and any notice for non-standard cryptography was sent (15 CFR 742.15(b)). Object code leaves it only if its source code meets that rule
+- files that are ready to produce certain firearms, frames or receivers on a machine (15 CFR 734.7(c))
 
 **BAG (Baggage)**:
 

@@ -24,7 +24,7 @@ Delegates to:
 ## Arguments
 
 - `--area=<area>` (optional): limit the report to `governance` (Arts. 6, 7, 10, 12, 14, 22, 23), `transparency` (Arts. 19 to 21), `security` (Art. 8, DPO Arts. 1 to 6), `processors` (Art. 9), `transfers` (Arts. 16 to 18), `breach` (Art. 24) or `rights` (Arts. 25 to 29 and 32).
-- `--sources=<connector-list>` (optional): connector plugins to pull evidence from, for example `aws-inspector,github-inspector,okta-inspector`. Defaults to configured connectors with recent runs.
+- `--sources=<connector-list>` (optional), for example `aws-inspector,github-inspector,okta-inspector`: uses the cached findings of these connectors only. Defaults to all connectors with cached findings. It does not collect anything, so run `/<connector>:collect` first when current evidence is needed.
 
 ## Output
 

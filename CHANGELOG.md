@@ -21,22 +21,23 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **`us-export` stated export rules that do not exist or are out of date**, here and in the `engineer` ITAR and EAR mappings. Corrected against the current regulations:
   - the EAR requires five years of records too (15 CFR 762.6), and has its own encryption carve-out (15 CFR 734.18);
   - neither rule requires FIPS-validated encryption in general, the `EAR-3` checks ask for it only where a design relies on the carve-out, and the BIS encryption registration is gone;
-  - Entity List restrictions reach affiliates owned 50 percent or more;
+  - the BIS rule on affiliates owned 50 percent or more by listed parties is explained, with its suspension through January 10, 2027;
+  - published encryption software can stay subject to the EAR, and the 30-day wait for License Exception ENC excludes time on hold;
   - jurisdiction follows the item, not its use;
   - DDTC registration fees have three tiers, and the penalty amounts are current.
 - **`engineer` rejected `ear` as an export control framework** although its mapping ships with the plugin. It now loads.
 - **`us-hipaa-security` penalties, citations and safeguard labels.** Required and Addressable marks, the breach notice duty of business associates and the example SCF control IDs now match the rule and the crosswalk (#314).
 - **`nydfs` gave wrong advice on 23 NYCRR Part 500.** All six skills are rewritten against the regulation as amended in 2023 and current DFS pages, and the plugin gains a README. The main corrections:
   - small entities are **not** exempt from multi-factor authentication, and the exemption limits are 20 people, \$7.5 million revenue or \$15 million assets, any one of which is enough;
-  - the annual filing is a certification **or** an acknowledgment of noncompliance, signed by the highest-ranking executive and the CISO, not by the board;
+  - the annual filing is a certification **or** an acknowledgment of noncompliance, signed by the highest-ranking executive and the CISO (without a CISO, the senior officer responsible for the program), not by the board;
   - vulnerability scans follow the risk assessment instead of a fixed twice-a-year rule, and penetration tests cover both inside and outside;
-  - records are kept five years, not six or seven;
+  - transaction records and support for the filing are kept five years and audit trails three, not six or seven;
   - the 24-hour extortion payment notice is included;
   - rules that do not exist are gone: a 15-day notice before a CISO change, a section on wireless access, "Class B" entities, and quotations that were not in the regulation;
   - cost and salary figures without a source are gone, and evidence commands that could not run are replaced.
 
   `--entity-type=class-b` is no longer accepted by `/nydfs:evidence-checklist`; use `standard`.
-- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction.
+- **`ismap` and `pbmm` described requirements the programs do not have**, such as fixed log retention, patch deadlines and FIPS levels. Both now follow the published rules, including ITSP.10.033 for PBMM (#314). The `engineer` PBMM mapping no longer fails every resource outside Canada: it lists them, in all AWS regions instead of one, for comparison with the department's residency direction, and prints `INCOMPLETE` for what it could not read. The ISMAP mapping no longer asks for regions in Japan, which the program does not require.
 
 ## [0.2.0] — 2026-11-27
 

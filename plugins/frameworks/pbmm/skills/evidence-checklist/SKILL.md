@@ -84,9 +84,9 @@ The Cyber Centre's IT security assessment of a provider leaves out physical secu
 
 ## What connectors can collect
 
-- `aws-inspector`, `azure-inspector`, `gcp-inspector`: regions, encryption, logging, retention settings, network exposure, backups
+- `aws-inspector`, `azure-inspector`, `gcp-inspector`: encryption, whether logging is configured, public access to storage. They do not check backups, log retention or network rules, and they name a region for some resources only. For location use `/pbmm:data-residency`
 - `okta-inspector`: MFA, administrators, inactive accounts
-- `github-inspector`: change control and vulnerability alerts
+- `github-inspector`: change control settings, and whether vulnerability alerts are switched on
 - `tenable-inspector`: scan coverage and age of findings
 
 Everything else is documentary. List it for an owner instead of marking it as failed.
