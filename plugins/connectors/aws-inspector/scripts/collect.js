@@ -18,6 +18,8 @@ const RUNS_LOG = path.join(os.homedir(), '.cache', 'claude-grc', 'runs.log');
 const SOURCE = 'aws-inspector';
 const SOURCE_VERSION = '0.1.0';
 
+const SERVICES = ['iam', 's3', 'cloudtrail', 'ebs'];
+
 const EXIT = { OK: 0, USAGE: 2, AUTH: 2, RATE_LIMITED: 3, PARTIAL: 4, NOT_CONFIGURED: 5 };
 
 async function main(argv) {
@@ -30,12 +32,17 @@ async function main(argv) {
 
   const profile = args.profile || config.profile || process.env.AWS_PROFILE || '';
   const regions = args.regions?.length ? args.regions : (config.defaults?.regions || [config.default_region || 'us-east-1']);
-  const services = args.services?.length ? args.services : (config.defaults?.services || ['iam', 's3', 'cloudtrail', 'ebs']);
-  const accountId = config.account_id;
-  if (!accountId) fail(EXIT.NOT_CONFIGURED, 'account_id missing from config. Re-run /aws-inspector:setup.');
+  const services = args.services?.length ? args.services : (config.defaults?.services || SERVICES);
+  const unknown = services.filter(s => !SERVICES.includes(s));
+  if (unknown.length) fail(EXIT.USAGE, `Unknown service: ${unknown.join(', ')}. Choose from ${SERVICES.join(', ')}.`);
 
   const env = { ...process.env };
   if (profile) env.AWS_PROFILE = profile;
+
+  // Asked on every run: it proves the credentials work, and --profile may point at another account than the config.
+  let accountId;
+  try { accountId = JSON.parse((await aws(env, ['sts', 'get-caller-identity', '--region', regions[0], '--output', 'json'])).stdout).Account; }
+  catch (err) { fail(EXIT.AUTH, `AWS credentials did not resolve: ${err.message}. Refresh them (aws sso login or aws configure), or check --profile.`); }
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
   const runId = makeRunId();
@@ -45,7 +52,7 @@ async function main(argv) {
   const findings = [];
   const errors = [];
 
-  const ctx = { env, regions, runId, accountId };
+  const ctx = { env, regions, runId, accountId, errors };
 
   if (services.includes('iam')) {
     try { findings.push(...await collectIAM(ctx, log)); }
@@ -141,7 +148,10 @@ async function collectIAM(ctx, log) {
       });
     }
   } catch (err) {
-    evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: `Could not read account summary: ${err.message}` });
+    for (const control_id of ['IAC-01.1', 'IAC-15.1']) {
+      evaluations.push({ control_framework: 'SCF', control_id, status: 'inconclusive', severity: 'medium', message: `Could not read account summary: ${err.message}` });
+    }
+    ctx.errors.push({ service: 'iam', error: err.message });
   }
 
   try {
@@ -175,6 +185,7 @@ async function collectIAM(ctx, log) {
       });
     } else {
       evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'inconclusive', severity: 'high', message: `Could not read password policy: ${err.message}` });
+      ctx.errors.push({ service: 'iam', error: err.message });
     }
   }
 
@@ -207,6 +218,7 @@ async function collectEBS(ctx, region, log) {
       collected_at: new Date().toISOString(), resource, evaluations
     }];
   } catch (err) {
+    ctx.errors.push({ service: 'ebs', region, error: err.message });
     return [{
       schema_version: '1.0.0', source: SOURCE, source_version: SOURCE_VERSION, run_id: ctx.runId,
       collected_at: new Date().toISOString(),
@@ -292,9 +304,25 @@ async function collectS3(ctx, log) {
 
 async function collectCloudTrail(ctx, region, log) {
   const { stdout } = await aws(ctx.env, ['cloudtrail', 'describe-trails', '--region', region, '--output', 'json']);
-  const trails = (JSON.parse(stdout).trailList || []).filter(t => t.HomeRegion === region);
+  const visible = JSON.parse(stdout).trailList || [];
+  const trails = visible.filter(t => t.HomeRegion === region);
   log(`cloudtrail ${region}: ${trails.length} trails`);
   const findings = [];
+
+  // Trails homed elsewhere show up here as shadow trails when they are multi-region.
+  const covering = visible.find(t => t.IsMultiRegionTrail);
+  if (!trails.length && covering) {
+    findings.push({
+      schema_version: '1.0.0', source: SOURCE, source_version: SOURCE_VERSION, run_id: ctx.runId,
+      collected_at: new Date().toISOString(),
+      resource: { type: 'aws_cloudtrail_region', id: `cloudtrail-${region}`, region, account_id: ctx.accountId },
+      evaluations: [
+        { control_framework: 'SCF', control_id: 'MON-02', status: 'pass', severity: 'info', message: `Covered by multi-region trail '${covering.Name}' (home region ${covering.HomeRegion}).` },
+        await evaluateLogging(ctx, region, covering)
+      ]
+    });
+    return findings;
+  }
 
   if (!trails.length) {
     findings.push({
@@ -303,7 +331,7 @@ async function collectCloudTrail(ctx, region, log) {
       resource: { type: 'aws_cloudtrail_region', id: `cloudtrail-${region}`, region, account_id: ctx.accountId },
       evaluations: [{
         control_framework: 'SCF', control_id: 'MON-02', status: 'fail', severity: 'high',
-        message: `No CloudTrail trail with home region ${region}. Verify multi-region coverage from another trail.`,
+        message: `No CloudTrail trail covers ${region}: none has it as home region and no multi-region trail reaches it.`,
         remediation: { summary: 'Create a multi-region trail with log file validation and KMS-encrypted S3 destination.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 1, automation: 'auto_fixable' }
       }]
     });
@@ -328,17 +356,7 @@ async function collectCloudTrail(ctx, region, log) {
       remediation: { summary: 'Enable log file validation to detect tampering.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 0.1, automation: 'auto_fixable' }
     });
 
-    try {
-      const st = JSON.parse((await aws(ctx.env, ['cloudtrail', 'get-trail-status', '--name', t.Name, '--region', region, '--output', 'json'])).stdout);
-      if (st.IsLogging) evaluations.push({ control_framework: 'SCF', control_id: 'MON-02.2', status: 'pass', severity: 'info' });
-      else evaluations.push({
-        control_framework: 'SCF', control_id: 'MON-02.2', status: 'fail', severity: 'high',
-        message: `Trail '${t.Name}' is not actively logging.`,
-        remediation: { summary: 'Start logging on the trail.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 0.1, automation: 'auto_fixable' }
-      });
-    } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'MON-02.2', status: 'inconclusive', severity: 'medium', message: err.message });
-    }
+    evaluations.push(await evaluateLogging(ctx, region, t));
 
     findings.push({
       schema_version: '1.0.0', source: SOURCE, source_version: SOURCE_VERSION, run_id: ctx.runId,
@@ -348,15 +366,28 @@ async function collectCloudTrail(ctx, region, log) {
   return findings;
 }
 
+async function evaluateLogging(ctx, region, trail) {
+  try {
+    // Shadow and organization trails are only found by ARN, not by name.
+    const st = JSON.parse((await aws(ctx.env, ['cloudtrail', 'get-trail-status', '--name', trail.TrailARN || trail.Name, '--region', region, '--output', 'json'])).stdout);
+    if (st.IsLogging) return { control_framework: 'SCF', control_id: 'MON-02.2', status: 'pass', severity: 'info' };
+    return {
+      control_framework: 'SCF', control_id: 'MON-02.2', status: 'fail', severity: 'high',
+      message: `Trail '${trail.Name}' is not actively logging.`,
+      remediation: { summary: 'Start logging on the trail.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 0.1, automation: 'auto_fixable' }
+    };
+  } catch (err) {
+    return { control_framework: 'SCF', control_id: 'MON-02.2', status: 'inconclusive', severity: 'medium', message: `Could not read the status of trail '${trail.Name}': ${err.message}` };
+  }
+}
+
 async function aws(env, args) {
   try {
     return await execFileP('aws', args, { env, maxBuffer: 64 * 1024 * 1024 });
   } catch (err) {
     const stderr = String(err.stderr || '').trim();
-    if (/Unable to locate credentials|InvalidClientTokenId|ExpiredToken|AccessDenied.*sts/i.test(stderr)) {
-      const e = new Error(`AWS auth failed: ${stderr.split('\n')[0]}`);
-      e.code = 'AUTH_FAILED';
-      throw e;
+    if (/Throttling|RequestLimitExceeded|TooManyRequests|SlowDown/i.test(stderr)) {
+      fail(EXIT.RATE_LIMITED, `AWS rate limited the scan: ${stderr.split('\n')[0]} Retry later.`);
     }
     throw new Error(stderr.split('\n')[0] || err.message);
   }

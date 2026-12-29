@@ -17,7 +17,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 - `--regions=<csv>` — regions to scan (default: the config's `default_region`; IAM + S3 + CloudTrail have global/multi-region considerations)
 - `--services=<csv>` — subset of `iam,s3,cloudtrail,ebs` (default: all)
-- `--profile=<name>` — override the configured AWS profile
+- `--profile=<name>` — override the configured AWS profile. Findings carry the account that profile belongs to
 - `--output=<fmt>` — `silent` | `summary` (default) | `json`
 - `--refresh` — ignore cache; re-query AWS
 - `--quiet` — no stderr progress
@@ -29,10 +29,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 | SCF | Check | Typical severity |
 |---|---|---|
 | IAC-01.1 | Root account has MFA | critical if missing |
-| IAC-02 | Password policy meets baseline | high if missing |
-| IAC-15.1 | No IAM users with access keys older than 90d | medium |
-| IAC-15.1 | No IAM users with unused keys/passwords (>90d) | low |
-| IAC-07.2 | No inline IAM policies on users (least privilege signal) | low |
+| IAC-15.1 | Root account has no access keys | critical if present |
+| IAC-02 | Password policy meets baseline | high if missing or weak |
 
 **Storage (S3)**:
 
@@ -40,16 +38,17 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 |---|---|---|
 | CRY-05 | Bucket default encryption | high if missing |
 | DCH-01.2 | Public access block enforced | critical if missing |
-| AST-05 | Versioning enabled on production buckets | medium |
-| MON-01.2 | Server access logging enabled | medium |
+| AST-05 | Versioning enabled | medium |
 
-**Audit (CloudTrail)**:
+**Audit (CloudTrail)**, for each trail in its home region:
 
 | SCF | Check | Severity |
 |---|---|---|
-| MON-02 | At least one multi-region, multi-account trail | high if missing |
+| MON-02 | Trail is multi-region | high if not |
 | MON-02.1 | Log file validation enabled | medium |
-| MON-02.2 | Trail events delivered to a monitored S3 bucket | medium |
+| MON-02.2 | Trail is actively logging | high if stopped |
+
+A scanned region with no trail of its own passes MON-02 when a multi-region trail from another region covers it, and MON-02.2 then reports whether that trail is logging. It fails MON-02 (high) when nothing covers it.
 
 **Compute (EBS)**:
 
@@ -57,13 +56,15 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 |---|---|---|
 | CRY-05 | Default EBS encryption enabled per region | high if missing |
 
-Future: RDS (encryption, backup), VPC flow logs, Security Hub findings, Config conformance packs, Guard​Duty enablement, SSM patch compliance, KMS key rotation.
+A check that could not be read is `inconclusive`, never a pass or a fail.
+
+Future: per-user IAM (key age, unused credentials, inline policies), S3 access logging, RDS (encryption, backup), VPC flow logs, Security Hub findings, Config conformance packs, Guard​Duty enablement, SSM patch compliance, KMS key rotation.
 
 ## Output
 
 - Writes `~/.cache/claude-grc/findings/aws-inspector/<run_id>.json` — array of Findings
 - Appends a run manifest to `~/.cache/claude-grc/runs.log`
-- One-line summary unless `--quiet`:
+- One-line summary unless `--output=silent` or `--output=json`:
 
   ```
   aws-inspector: 24 resources, 87 evaluations, 9 failing (2 critical, 4 high, 3 medium).
@@ -72,9 +73,9 @@ Future: RDS (encryption, backup), VPC flow logs, Security Hub findings, Config c
 ## Exit codes
 
 - `0` success
-- `2` credentials invalid or expired
-- `3` rate-limited (AWS throttling; retry later)
-- `4` partial (some services inaccessible; report still written)
+- `2` credentials invalid or expired (checked with `aws sts get-caller-identity` before the scan), or an unknown flag or service
+- `3` rate-limited (AWS throttling; retry later). No report is written
+- `4` partial (a whole service was inaccessible; report still written). A single bucket or trail that cannot be read is only `inconclusive`
 - `5` config missing — run setup
 
 ## Permissions
@@ -89,9 +90,8 @@ Minimum IAM policy for a read-only scan:
       "Effect": "Allow",
       "Action": [
         "iam:GetAccountPasswordPolicy", "iam:GetAccountSummary",
-        "iam:ListUsers", "iam:ListAccessKeys", "iam:GetLoginProfile", "iam:GetUser", "iam:ListMFADevices", "iam:ListUserPolicies", "iam:ListAttachedUserPolicies",
-        "s3:ListAllMyBuckets", "s3:GetBucketEncryption", "s3:GetBucketPublicAccessBlock", "s3:GetBucketVersioning", "s3:GetBucketLogging", "s3:GetBucketLocation",
-        "cloudtrail:DescribeTrails", "cloudtrail:GetTrailStatus", "cloudtrail:GetEventSelectors",
+        "s3:ListAllMyBuckets", "s3:GetEncryptionConfiguration", "s3:GetBucketPublicAccessBlock", "s3:GetBucketVersioning",
+        "cloudtrail:DescribeTrails", "cloudtrail:GetTrailStatus",
         "ec2:GetEbsEncryptionByDefault"
       ],
       "Resource": "*"

@@ -29,7 +29,7 @@ You are the interpretation layer between raw AWS configuration data and complian
 | DCH-01.2 | All four public access block flags on | critical |
 | AST-05 | Versioning enabled | medium |
 
-**CloudTrail (per home region)**:
+**CloudTrail (per home region; a region with no trail of its own is judged by the multi-region trail that covers it)**:
 
 | SCF ID | Check | Severity |
 |---|---|---|
@@ -67,7 +67,7 @@ Blocks most audits but isn't a "stop everything" moment. Encryption-at-rest defa
 
 Almost always means the caller lacks the IAM permission. Common culprits:
 
-- `s3:GetBucketEncryption` denied on buckets owned by other accounts in an organization.
+- `s3:GetEncryptionConfiguration` (the permission behind `get-bucket-encryption`) denied on buckets owned by other accounts in an organization.
 - `cloudtrail:GetTrailStatus` requires `cloudtrail:GetTrailStatus`, separate from `DescribeTrails`.
 - Cross-account roles with read-only policies but missing the specific read action.
 

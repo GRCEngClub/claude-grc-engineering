@@ -34,4 +34,4 @@ aws-inspector
 - `not-configured` — setup not run
 - `credentials-expired` — STS call fails; refresh SSO or rotate keys
 - `stale` — last run > 7 days
-- `no-cache` — configured but no runs yet
+- `ready (no runs yet)` — configured, credentials work, never collected
