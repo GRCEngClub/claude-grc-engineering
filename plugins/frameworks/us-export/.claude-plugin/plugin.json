@@ -1,7 +1,7 @@
 {
   "name": "us-export",
   "description": "US export controls plugin for ITAR and EAR with jurisdiction triage, an evidence checklist, gap assessments, data residency checks and a side-by-side matrix",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
   },
