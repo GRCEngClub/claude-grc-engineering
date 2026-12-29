@@ -64,6 +64,22 @@ test('a resource failing two checks under one control counts as one failing reso
   assert.match(stdout, /\*\*CHG-02\*\* .* — 1 failing resource$/m);
 });
 
+test('scanning a second account does not hide the failures of the first', async t => {
+  const inAccount = (account_id, evaluation, day) => {
+    const doc = finding('ebs-us-east-1', [evaluation], { run: `run-${account_id}`, at: `2026-12-0${day}T00:00:00Z` });
+    return { ...doc, resource: { ...doc.resource, account_id, region: 'us-east-1' } };
+  };
+  const { cache, assess, json } = setup(t);
+  cache([inAccount('111', fail('CHG-02', 'high'), 1)], { file: 'first' });
+  cache([inAccount('222', pass('CHG-02'), 2)], { file: 'second' });
+  assert.equal((await json()).totals.tier1, 1);
+
+  cache([inAccount('222', fail('CHG-02', 'high'), 3)], { file: 'third' });
+  const { stdout } = await assess('SOC2', '--quiet');
+  assert.match(stdout, /ebs-us-east-1 \(account 111, us-east-1\)`/);
+  assert.match(stdout, /ebs-us-east-1 \(account 222, us-east-1\)`/);
+});
+
 test('coverage counts each framework control once, using its worst status', async t => {
   const { cache, json } = setup(t);
   // CC7.2 is reached through both MON-01 (pass) and CRY-05 (fail).

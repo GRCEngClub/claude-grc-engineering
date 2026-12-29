@@ -347,6 +347,23 @@ resource "aws_iam_policy" "narrow" {
   assert.deepEqual(report.violations.map(v => v.resource).sort(), ['aws_iam_policy.hcl', 'aws_iam_role_policy.json']);
 });
 
+const POLICY = (...statements) => `resource "aws_iam_policy" "p" {\n  policy = jsonencode({ Statement = [${statements.map(s => `{ ${s} }`).join(', ')}] })\n}`;
+const NARROW = 'Effect = "Allow", Action = ["s3:GetObject"], Resource = "${aws_s3_bucket.b.arn}/*"';
+
+for (const [name, resource, expected] of [
+  ['a wildcard Deny beside a narrow Allow', POLICY(NARROW, 'Effect = "Deny", Action = "*", Resource = "*"'), 100],
+  ['a wildcard Allow beside a Deny', POLICY('Effect = "Deny", Action = "iam:*", Resource = "arn:x"', 'Condition = { Bool = { "aws:x" = "true" } }, Effect = "Allow", Action = "*", Resource = "*"'), 0],
+  ['a wildcard Deny in a JSON document', 'resource "aws_iam_policy" "p" {\n  policy = <<EOP\n{ "Statement": [{ "Action": "*", "Effect": "Deny", "Resource": "*" }, { "Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:x" }] }\nEOP\n}', 100],
+  ['actions from a variable', POLICY('Effect = "Allow", Action = var.actions, Resource = "arn:x"'), null],
+  ['a wildcard whose effect is a variable', POLICY('Effect = var.effect, Action = "*", Resource = "*"'), null],
+]) {
+  test(`an IAM policy with ${name} scores ${expected}`, async t => {
+    const report = await scan(t, { 'main.tf': resource });
+    assert.equal(report.summary.compliancePercentage, expected);
+    assert.equal(report.uncheckedResources.length, expected === null ? 1 : 0);
+  });
+}
+
 test('an IAM policy defined elsewhere is unchecked, not compliant', async t => {
   const report = await scan(t, { 'main.tf': 'resource "aws_iam_policy" "p" { policy = data.aws_iam_policy_document.p.json }' });
   assert.equal(report.summary.compliancePercentage, null);
@@ -420,6 +437,15 @@ test('--exclude skips a path or a folder name, and nothing that merely starts li
   const scanned = async exclude => (await scan(t, files, { flags: [`--exclude=${exclude}`] })).violations.map(v => v.file).sort();
   assert.deepEqual(await scanned('test/'), ['iac/main.tf', 'iac/mods/x/d.tf', 'iac/testing/c.tf']);
   assert.deepEqual(await scanned('./mods/x,main.tf'), ['iac/mods/test/b.tf', 'iac/test/a.tf', 'iac/testing/c.tf']);
+});
+
+test('an excluded file is no evidence of protection, and --fix does not repeat what it defines', async t => {
+  const files = { 'main.tf': 'resource "aws_s3_bucket" "b" {\n  bucket = "b"\n}\n', 'old.tf': ACCESS_BLOCK };
+  const { sandbox, ...all } = await scan(t, files);
+  assert.ok(!checks(all).some(c => c.startsWith('public-access')), checks(all));
+  const partial = await sandbox.run(SCRIPT, ['iac', ALL, 'json', '--exclude=old.tf', '--fix']);
+  assert.equal(JSON.parse(partial.stdout).violations.length, all.violations.length + 1);
+  assert.doesNotMatch(sandbox.read('iac/main.tf'), /aws_s3_bucket_public_access_block/);
 });
 
 for (const [name, args, message] of [
