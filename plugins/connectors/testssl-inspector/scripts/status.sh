@@ -11,10 +11,10 @@ if [[ ! -f "$CONFIG_FILE" ]]; then
   exit 5
 fi
 
-VERSION=$(grep -E '^testssl_version:' "$CONFIG_FILE" 2>/dev/null | awk -F'"' '{print $2}')
+VERSION=$(awk -F'"' '/^testssl_version:/ {print $2}' "$CONFIG_FILE")
 RUNNER="native"
 if grep -qE '^use_docker:\s*true' "$CONFIG_FILE" 2>/dev/null; then RUNNER="docker"; fi
-TESTSSL_PATH=$(grep -E '^testssl_path:' "$CONFIG_FILE" 2>/dev/null | awk -F'"' '{print $2}')
+TESTSSL_PATH=$(awk -F'"' '/^testssl_path:/ {print $2}' "$CONFIG_FILE")
 
 TARGET_COUNT=0
 if grep -qE '^targets:' "$CONFIG_FILE" 2>/dev/null; then

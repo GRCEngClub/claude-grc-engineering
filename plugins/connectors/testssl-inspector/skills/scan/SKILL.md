@@ -46,13 +46,22 @@ The SCF crosswalk fan-out resolves each anchor to its equivalent controls in:
 
 If the SCF mirror is unreachable (network error, `--offline` with no cache), the script falls back to a curated hardcoded table that covers the same five frameworks at one canonical control per family. This is the v0 behavior; you'll see a `(scf expansion unavailable; framework fallback used)` note in the summary line when it kicks in.
 
-Severity translation: testssl `FATAL`/`CRITICAL` → `critical`; `HIGH` → `high`; `WARN`/`MEDIUM` → `medium`; `LOW` → `low`; `OK`/`INFO` → `info` (and `pass` for status). Anything else → `inconclusive`.
+How testssl's rating becomes a status:
+
+| testssl | Status | Severity |
+|---|---|---|
+| `OK` | `pass` | `info` |
+| `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` | `fail` | the same |
+| `WARN`, `FATAL` | `inconclusive`: the test itself could not be done | `medium` |
+| `INFO`, `DEBUG` | no evaluation: testssl reports a fact without judging it | |
+
+An endpoint that could not be scanned at all gets one `inconclusive` evaluation with testssl's reason, and counts as a scan error.
 
 ## Output
 
 - `~/.cache/claude-grc/findings/testssl-inspector/<run_id>.json`
 - One Finding doc per target with `resource.type = "tls_endpoint"`, `resource.id = "<host>:<port>"`, and `resource.uri = "https://<host>:<port>/"` for HTTPS or `resource.uri = "starttls+<proto>://<host>:<port>/"` for STARTTLS scans.
-- Critical findings and any with a CVE are also lifted into a `findings[]` narrative array for quick triage.
+- Failures that are critical or have a CVE are also lifted into a `findings[]` narrative array for quick triage.
 - Summary printed to stdout unless `--output=silent`:
 
   ```
@@ -62,10 +71,10 @@ Severity translation: testssl `FATAL`/`CRITICAL` → `critical`; `HIGH` → `hig
 ## Exit codes
 
 - `0` — clean run, no scan errors
-- `2` — usage error (missing target)
+- `2` — usage error (unknown flag, or a config without targets and no `--target`)
 - `3` — testssl.sh / docker unavailable (or every target failed)
 - `4` — partial run (some targets failed but at least one succeeded)
-- `5` — not configured (no config file and no `--target` provided)
+- `5` — not configured (no config file and no target provided)
 
 ## Examples
 

@@ -50,12 +50,13 @@ async function main(argv) {
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   let config = {};
+  let configured = true;
   try { config = parseYaml(await fs.readFile(CONFIG_FILE, 'utf8')); }
-  catch { }
+  catch { configured = false; }
 
   const targets = args.targets.length ? args.targets : (config.targets || []);
   if (!targets.length) {
-    fail(EXIT.USAGE, 'no targets. Pass --target=host[:port] (repeatable) or list them in config (run /testssl-inspector:setup).');
+    fail(configured ? EXIT.USAGE : EXIT.NOT_CONFIGURED, 'no targets. Pass --target=host[:port] (repeatable) or list them in config (run /testssl-inspector:setup).');
   }
 
   const mode = args.fast ? 'fast' : 'full';
@@ -73,6 +74,7 @@ async function main(argv) {
       expansion = null;
     }
   } else {
+    expansion = { scfVersion: null, frameworkCount: 0, lookup: new Map() };
     log('scf expansion skipped (--scf-only)');
   }
 
@@ -84,15 +86,16 @@ async function main(argv) {
 
   for (const target of targets) {
     const finalTarget = withDefaultStarttlsPort(target, args.starttls);
-    try {
-      const raw = await runTestssl(runner, finalTarget, mode, log);
-      const doc = normalizeTargetFindings(raw, finalTarget, runId, runner.version, expansion, args.starttls, target);
-      findings.push(doc);
-    } catch (err) {
-      const error = { target: finalTarget, error: err.message };
+    let raw;
+    try { raw = await runTestssl(runner, finalTarget, mode, log); }
+    catch (err) { raw = { scanResult: [{ id: 'scanProblem', severity: 'FATAL', finding: err.message }] }; }
+    findings.push(normalizeTargetFindings(raw, finalTarget, runId, runner.version, expansion, args.starttls, target));
+    const problem = scanProblem(raw);
+    if (problem) {
+      const error = { target: finalTarget, error: problem };
       if (finalTarget !== target) error.original_target = target;
       errors.push(error);
-      log(`${finalTarget} scan failed: ${err.message}`);
+      log(`${finalTarget} scan failed: ${problem}`);
     }
   }
 
@@ -112,7 +115,7 @@ async function main(argv) {
     source: SOURCE, run_id: runId, started_at: new Date(startedAt).toISOString(),
     duration_ms: Date.now() - startedAt,
     targets: targets.length, errors: errors.length,
-    scf_expansion: expansion ? { scf_version: expansion.scfVersion, frameworks: expansion.frameworkCount } : null,
+    scf_expansion: expansion?.frameworkCount ? { scf_version: expansion.scfVersion, frameworks: expansion.frameworkCount } : null,
     counters, severities: sev, failing_severities: failSev, cache_path: cachePath,
   });
 
@@ -131,7 +134,7 @@ async function main(argv) {
     );
   }
 
-  if (errors.length && findings.length === 0) process.exit(EXIT.TOOL_UNAVAILABLE);
+  if (errors.length === targets.length) process.exit(EXIT.TOOL_UNAVAILABLE);
   if (errors.length) process.exit(EXIT.PARTIAL);
   process.exit(EXIT.OK);
 }
@@ -232,7 +235,8 @@ async function dockerImageVersion() {
 }
 
 function parseTestsslVersion(text) {
-  const m = String(text).match(/testssl\.sh\s+([0-9][^\s,]+)/i);
+  // The banner reads "testssl.sh version 3.2 from ...", in bold even when piped.
+  const m = String(text).replace(/\x1b\[[0-9;]*m/g, '').match(/testssl\.sh\s+(?:version\s+)?([0-9][^\s,]*)/i);
   return m ? m[1] : 'unknown';
 }
 
@@ -272,12 +276,14 @@ async function runTestssl(runner, target, mode, log) {
   const argv = runner.argv(target, mode);
   const jsonPath = argv.__jsonPath;
   log(`scanning ${target}`);
-  await runCapture(runner.cmd, argv, { allowNonZero: true }); // testssl exits non-zero when it finds issues
-  let raw;
-  try { raw = JSON.parse(await fs.readFile(jsonPath, 'utf8')); }
-  catch (err) { throw new Error(`testssl produced no parseable JSON at ${jsonPath}: ${err.message}`); }
-  fs.rm(jsonPath, { force: true }).catch(() => {});
-  return raw;
+  try {
+    await runCapture(runner.cmd, argv, { allowNonZero: true }); // testssl exits non-zero when it finds issues
+    try { return JSON.parse(await fs.readFile(jsonPath, 'utf8')); }
+    catch (err) { throw new Error(`testssl produced no parseable JSON at ${jsonPath}: ${err.message}`); }
+  } finally {
+    // The raw report is not a Finding, so it must not stay among them.
+    await fs.rm(jsonPath, { force: true }).catch(() => {});
+  }
 }
 
 function runCapture(cmd, argv, opts = {}) {
@@ -326,6 +332,8 @@ async function loadCrosswalkExpansion(scfIds, { offline, log }) {
       }
     })
   );
+
+  if (!crosswalks.some(({ cw }) => cw)) throw new Error('no crosswalk could be loaded');
 
   const scfIdSet = new Set(scfIds);
   const lookup = new Map();
@@ -473,6 +481,7 @@ function normalizeTargetFindings(raw, target, runId, sourceVersion, expansion, s
     if (!family) continue;
 
     const status = entrySeverityToStatus(entry);
+    if (!status) continue;
     const severity = entrySeverityToOurSeverity(entry);
     const message = (status === 'fail' || status === 'inconclusive') ? formatMessage(entry, id) : undefined;
     const scfIds = FAMILY_TO_SCF[family] || [];
@@ -505,7 +514,7 @@ function normalizeTargetFindings(raw, target, runId, sourceVersion, expansion, s
       }
     }
 
-    if (entry.cve || (status === 'fail' && severity === 'critical')) {
+    if (status === 'fail' && (entry.cve || severity === 'critical')) {
       narrative.push({
         id: `${SOURCE}-${id}`,
         title: `${id} — ${truncate(entry.finding || '', 100)}`,
@@ -517,12 +526,15 @@ function normalizeTargetFindings(raw, target, runId, sourceVersion, expansion, s
   }
 
   if (evaluations.length === 0) {
+    const problem = scanProblem(raw);
     evaluations.push({
       control_framework: 'SCF',
       control_id: 'CRY-03',
       status: 'inconclusive',
-      severity: 'info',
-      message: 'testssl.sh produced no recognized TLS findings for this endpoint. Either the target is not exposing TLS, the scan was blocked, or all checked tests fell outside the mapping table.',
+      severity: problem ? 'medium' : 'info',
+      message: problem
+        ? `testssl.sh could not scan this endpoint: ${problem}`
+        : 'testssl.sh produced no recognized TLS findings for this endpoint. Either the target is not exposing TLS, the scan was blocked, or all checked tests fell outside the mapping table.',
     });
   }
 
@@ -547,7 +559,7 @@ function normalizeTargetFindings(raw, target, runId, sourceVersion, expansion, s
       host,
       port,
       starttls,
-      scf_expansion: expansion ? { scf_version: expansion.scfVersion, frameworks: expansion.frameworkCount } : null,
+      scf_expansion: expansion?.frameworkCount ? { scf_version: expansion.scfVersion, frameworks: expansion.frameworkCount } : null,
     },
   };
 }
@@ -575,6 +587,12 @@ function extractEntries(raw) {
   return [];
 }
 
+// When testssl gives up on a target it puts a FATAL entry beside the sections instead of inside one.
+function scanProblem(raw) {
+  const entries = [...(Array.isArray(raw?.scanResult) ? raw.scanResult : []), ...extractEntries(raw)];
+  return entries.find(e => e?.severity === 'FATAL')?.finding || null;
+}
+
 function parseTarget(target) {
   if (target.startsWith('[')) {
     const close = target.indexOf(']');
@@ -599,19 +617,21 @@ function endpointUri(host, port, starttls = null) {
   return `${scheme}://${hostForUri}:${port}/`;
 }
 
+// testssl rates what it judged OK or LOW to CRITICAL. INFO and DEBUG are not a judgement, so they
+// give no evaluation; WARN and FATAL mean the test itself could not be done.
 function entrySeverityToStatus(entry) {
   const s = String(entry.severity || '').toUpperCase();
-  if (s === 'OK' || s === 'INFO') return 'pass';
-  if (s === 'LOW' || s === 'MEDIUM' || s === 'HIGH' || s === 'CRITICAL' || s === 'WARN' || s === 'FATAL') return 'fail';
-  if (s === 'DEBUG') return 'pass';
+  if (s === 'OK') return 'pass';
+  if (s === 'LOW' || s === 'MEDIUM' || s === 'HIGH' || s === 'CRITICAL') return 'fail';
+  if (s === 'INFO' || s === 'DEBUG') return null;
   return 'inconclusive';
 }
 
 function entrySeverityToOurSeverity(entry) {
   const s = String(entry.severity || '').toUpperCase();
-  if (s === 'CRITICAL' || s === 'FATAL') return 'critical';
+  if (s === 'CRITICAL') return 'critical';
   if (s === 'HIGH') return 'high';
-  if (s === 'MEDIUM' || s === 'WARN') return 'medium';
+  if (s === 'MEDIUM' || s === 'WARN' || s === 'FATAL') return 'medium';
   if (s === 'LOW') return 'low';
   return 'info';
 }
