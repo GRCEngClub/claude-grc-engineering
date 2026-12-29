@@ -21,6 +21,10 @@ process.umask(0o077);
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   let config;
@@ -418,9 +422,25 @@ async function oktaList(ctx, pathAndQuery) {
   return out;
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan Okta authentication policies, MFA, sessions, users, and admin factors and emit v1 findings.
+
+Options:
+  --services=<csv>               Subset of policies,users,factors (default: all)
+  --output=<fmt>                 summary (default) | json | silent
+  --include-deactivated          Include deactivated users in scan
+  --inactive-threshold-days=<n>  Inactivity threshold in days (default: 90)
+  --quiet                        Suppress stderr progress logs
+  -h, --help                     Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const out = { services: [], output: 'summary', quiet: false, includeDeactivated: false, inactiveThresholdDays: null };
+  const out = { services: [], output: 'summary', quiet: false, includeDeactivated: false, inactiveThresholdDays: null, help: false };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     switch (k) {

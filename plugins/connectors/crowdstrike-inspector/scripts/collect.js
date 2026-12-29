@@ -21,6 +21,10 @@ process.umask(0o077);
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   let config;
   try { config = parseYaml(await fs.readFile(CONFIG_FILE, 'utf8')); }
   catch { fail(EXIT.NOT_CONFIGURED, `config missing (${CONFIG_FILE}). Run /crowdstrike-inspector:setup first.`); }
@@ -148,9 +152,23 @@ async function loadEnv() {
   } catch { return {}; }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Collect CrowdStrike Falcon endpoint posture and emit v1 findings.
+
+Options:
+  --output=<fmt>  summary (default) | json | silent
+  --limit=<n>     Host ID cap (default: 100)
+  --quiet         Suppress stderr progress logs
+  -h, --help      Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
-  const out = { output: 'summary', quiet: false, limit: 0 };
+  const out = { output: 'summary', quiet: false, limit: 0, help: false };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     const [k, v] = tok.slice(2).split('=');
     if (k === 'output' && ['summary', 'json', 'silent'].includes(v)) out.output = v;

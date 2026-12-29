@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+usage() {
+  cat <<'EOF'
+Usage: status.sh [-h|--help]
+
+Report crowdstrike-inspector configuration state, Falcon auth validity, and cache freshness.
+
+Options:
+  -h, --help  Show this help message and exit
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    *) echo "[crowdstrike-inspector:status] unknown flag: $arg" >&2; exit 2 ;;
+  esac
+done
+
 CONFIG_FILE="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors/crowdstrike-inspector.yaml"
 ENV_FILE="${CLAUDE_GRC_CONFIG_DIR:-$HOME/.config/claude-grc}/connectors/crowdstrike-inspector.env"
 CACHE_DIR="$HOME/.cache/claude-grc/findings/crowdstrike-inspector"

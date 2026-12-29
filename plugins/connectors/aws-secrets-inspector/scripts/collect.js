@@ -35,6 +35,10 @@ process.umask(0o077);
 
 async function main(argv) {
   const args = parseArgs(argv);
+  if (args.help) {
+    process.stdout.write(usage());
+    return;
+  }
   const log = args.quiet ? () => {} : (m) => process.stderr.write(`[${SOURCE}] ${m}\n`);
 
   if (args.retrieve) {
@@ -530,6 +534,26 @@ async function aws(env, args) {
   }
 }
 
+function usage() {
+  return `Usage: node collect.js [options]
+
+Scan AWS Secrets Manager compliance posture or retrieve a single secret value.
+
+Options:
+  --regions=<csv>        Comma-separated AWS regions to scan
+  --region=<region>      Single AWS region for --retrieve
+  --profile=<name>       Override configured AWS profile
+  --output=<fmt>         summary (default) | json | silent
+  --refresh              Ignore cache and re-query AWS
+  --quiet                Suppress stderr progress logs
+  --retrieve=<name>      Retrieve a single secret value instead of scanning
+  --version-stage=<stg>  Secret version stage for --retrieve (default: AWSCURRENT)
+  --version-id=<uuid>    Explicit secret version ID for --retrieve
+  --write-to=<path>      Write retrieved secret to a 0600 file under secrets dir
+  -h, --help             Show this help message and exit
+`;
+}
+
 function parseArgs(argv) {
   const out = {
     regions: [],
@@ -541,9 +565,11 @@ function parseArgs(argv) {
     retrieve: '',
     versionStage: '',
     versionId: '',
-    writeTo: ''
+    writeTo: '',
+    help: false
   };
   for (const tok of argv) {
+    if (tok === '--help' || tok === '-h') { out.help = true; return out; }
     if (!tok.startsWith('--')) continue;
     // Split on the first "=" only: secret names may contain more.
     const [, k, v] = tok.match(/^--([^=]*)(?:=(.*))?$/s);

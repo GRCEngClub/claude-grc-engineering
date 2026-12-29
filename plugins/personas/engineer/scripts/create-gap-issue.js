@@ -2,7 +2,23 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
+const USAGE = [
+  'Usage: node create-gap-issue.js PREVIEW.json OWNER/REPO INDEX [--severity-label] [--create]',
+  '',
+  'Preview or create a single GitHub issue from a gap-assessment github-issues preview file.',
+  '',
+  'Options:',
+  '  --severity-label   Apply severity:<critical|high|medium> label when preview has no warnings',
+  '  --create           Invoke gh CLI to create the issue (default prints JSON preview only)',
+  '  -h, --help         Show this help text',
+  ''
+].join('\n');
+
 function main(args) {
+  if (args.includes('--help') || args.includes('-h')) {
+    process.stdout.write(USAGE);
+    return;
+  }
   const [file, repo, indexText, ...options] = args;
   if (args.length < 3 || options.some(option => !['--create', '--severity-label'].includes(option)) || new Set(options).size !== options.length) {
     throw new Error('Usage: node create-gap-issue.js PREVIEW.json OWNER/REPO INDEX [--severity-label] [--create]');
