@@ -465,7 +465,7 @@ class IaCScanner {
       };
 
       if (issue.fix) {
-        this.pendingFixes.push({ file: filePath, resourceType, resourceName, ...issue.fix });
+        this.pendingFixes.push({ file: filePath, resourceType, resourceName, severity: issue.severity, ...issue.fix });
       }
 
       if (issue.severity === 'INFO') {
@@ -474,6 +474,10 @@ class IaCScanner {
         this.violations.push(finding);
       }
     }
+  }
+
+  isShown(severity) {
+    return SEVERITIES.indexOf(severity) >= SEVERITIES.indexOf((this.options.severity ?? 'LOW').toUpperCase());
   }
 
   generateReport() {
@@ -492,8 +496,7 @@ class IaCScanner {
     const evaluated = list => count('satisfied', list) + count('failed', list);
     const ratio = list => (evaluated(list) ? count('satisfied', list) / evaluated(list) : null);
 
-    const minimum = SEVERITIES.indexOf((this.options.severity ?? 'LOW').toUpperCase());
-    const shown = this.violations.filter(v => SEVERITIES.indexOf(v.severity) >= minimum);
+    const shown = this.violations.filter(v => this.isShown(v.severity));
     const score = ratio(pairs);
 
     return {
@@ -593,9 +596,10 @@ class IaCScanner {
     };
   }
 
+  // Repairs what the report shows. A finding hidden by --severity is not touched.
   async applyFixes() {
     const fixesByFile = new Map();
-    for (const fix of this.pendingFixes) {
+    for (const fix of this.pendingFixes.filter(f => this.isShown(f.severity))) {
       fixesByFile.set(fix.file, [...(fixesByFile.get(fix.file) ?? []), fix]);
     }
     let fixCount = 0;
@@ -924,6 +928,10 @@ if (process.argv[1] !== undefined && import.meta.url === (() => { try { return p
       }
     }
 
+    const hiddenFixes = scanner.pendingFixes.filter(fix => !scanner.isShown(fix.severity)).length;
+    if (options.fix && hiddenFixes) {
+      console.error(`\nNot fixed: ${hiddenFixes} auto-fixable ${hiddenFixes === 1 ? 'finding' : 'findings'} below the --severity level.`);
+    }
     if (options.fix && report.violations.some(v => v.autoFixable)) {
       // stderr keeps machine-readable stdout clean when --fix is combined with json/sarif.
       console.error('\nApplying auto-fixes...');

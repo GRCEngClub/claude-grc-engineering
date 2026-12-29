@@ -110,6 +110,11 @@ export function appendResource(content, block) {
   return `${content}${separator}${block}\n`;
 }
 
+// Comments become spaces, so line numbers and columns stay the same.
+export function withoutTerraformComments(content) {
+  return classify(content).withoutComments;
+}
+
 let classified = { content: null, result: null };
 
 function classify(content) {

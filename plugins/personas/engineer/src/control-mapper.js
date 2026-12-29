@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { loadFramework } from './config-loader.js';
+import { withoutTerraformComments } from './terraform-blocks.js';
 
 const LEGACY_FRAMEWORKS = {
   SOC2: {
@@ -84,7 +85,7 @@ const IAC_PATTERNS = {
   terraform: {
     encryption: [
       { pattern: /storage_encrypted\s*=\s*true/i, control: ['CC7.2', 'A.8.24', 'SC-28'] },
-      { pattern: /encrypted\s*=\s*true/i, control: ['CC7.2', 'A.8.24', 'SC-28'] },
+      { pattern: /\bencrypted\s*=\s*true/i, control: ['CC7.2', 'A.8.24', 'SC-28'] },
       { pattern: /kms_key_id/i, control: ['CC7.2', 'A.8.24', 'SC-28'] }
     ],
     access: [
@@ -134,11 +135,12 @@ export async function mapControl(iacFilePath, framework = 'SOC2') {
   const patterns = IAC_PATTERNS[iacType];
   const mappings = [];
   const lines = fileContent.split('\n');
+  const code = (iacType === 'terraform' ? withoutTerraformComments(fileContent) : fileContent.replace(/(^|\s)#.*$/gm, '$1')).split('\n');
 
   for (const [category, patternList] of Object.entries(patterns)) {
     for (const { pattern, control, negative } of patternList) {
       lines.forEach((line, index) => {
-        if (!/^\s*(#|\/\/)/.test(line) && pattern.test(line)) {
+        if (pattern.test(code[index])) {
           const lineNum = index + 1;
           const matchedControls = control.filter(c => frameworkConfig.controls[c]);
 

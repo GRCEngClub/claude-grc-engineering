@@ -13,6 +13,23 @@ const ADMIN_PORTS = [
 const unquote = value => (/^"[^"$]*"$/.test(value ?? '') ? value.slice(1, -1) : null);
 const quotedStrings = value => [...String(value ?? '').matchAll(/"([^"]*)"/g)].map(m => m[1]);
 
+// Whether a rule applies is true, false, or null when an expression decides it.
+const allOf = (...states) => (states.includes(false) ? false : states.includes(null) ? null : true);
+const anyOf = (...states) => (states.includes(true) ? true : states.includes(null) ? null : false);
+const equals = (value, expected) => (unquote(value) === null ? null : unquote(value).toLowerCase() === expected);
+
+// True when nothing but literal text is left to judge. "${var.ip}/32" counts:
+// whatever the address, the prefix keeps it from being the whole internet.
+const isLiteral = value => value === null || value === 'null'
+  || value.replace(/"(?:[^"$]*|[^"]*\/[1-9]\d*)"/g, '').replace(/[\s,[\]]/g, '') === '';
+
+const includesAny = (values, wanted) => (values.some(v => quotedStrings(v).some(s => wanted.includes(s))) ? true : values.every(isLiteral) ? false : null);
+
+function isUnset(value) {
+  if (value === null || /^(?:null|\[\s*\])$/.test(value)) return true;
+  return value.startsWith('[') ? false : null;
+}
+
 function portRange(from, to = from) {
   const number = value => (/^"?-?\d+"?$/.test(value ?? '') ? Number(String(value).replace(/"/g, '')) : null);
   const [low, high] = [number(from), number(to)];
@@ -25,54 +42,63 @@ const parsePortSpec = spec => {
   return match ? [Number(match[1]), Number(match[2] ?? match[1])] : null;
 };
 
-// rules: [{ open, carriesTcp, ranges }]; ranges is null when the ports are set
-// by an expression, and [[0, 65535]] when the rule covers every port.
+function portSpecs(...values) {
+  const ranges = values.flatMap(quotedStrings).map(parsePortSpec);
+  return ranges.length && values.every(isLiteral) ? ranges : [...ranges, null];
+}
+
+// What a rule exposes if it is open to the internet. A null in `ranges` stands
+// for ports set by an expression.
+function portIssues(ranges, what) {
+  const known = ranges.filter(r => r !== null);
+  if (known.some(([low, high]) => low <= 0 && high >= 65535)) {
+    return [{
+      check: 'open-all-ports',
+      severity: 'CRITICAL',
+      issue: `${what} allows all ports from the internet`,
+      remediation: 'Apply least privilege: open only the ports the service needs',
+      autoFixable: false,
+    }];
+  }
+  const issues = ADMIN_PORTS.filter(({ port }) => known.some(([low, high]) => low <= port && port <= high)).map(({ port, check, label }) => ({
+    check,
+    severity: 'CRITICAL',
+    issue: `${what} allows unrestricted ${label} access (0.0.0.0/0:${port})`,
+    remediation: `Restrict ${label} to specific IP ranges or remove rule entirely`,
+    autoFixable: false,
+  }));
+  if (issues.length || known.length === ranges.length) return issues;
+  return [{
+    check: 'open-ingress-unresolved',
+    severity: 'MEDIUM',
+    issue: `${what} allows traffic from the internet on ports this scanner cannot resolve`,
+    remediation: 'Confirm the ports do not include SSH, RDP or other administrative services',
+    autoFixable: false,
+  }];
+}
+
+// rules: [{ open, carriesTcp, ranges }]. `open` is null when an expression decides
+// whether the rule lets the internet in. Such a rule is harmless if its ports are;
+// otherwise the resource could not be checked, unless another rule already fails it.
 function exposureIssues(rules, what) {
   const issues = new Map();
-  const add = issue => issues.set(issue.check, issue);
+  let unresolved = false;
   for (const { open, carriesTcp, ranges } of rules) {
-    if (!open || !carriesTcp) continue;
-    if (ranges === null || ranges.some(r => r === null)) {
-      add({
-        check: 'open-ingress-unresolved',
-        severity: 'MEDIUM',
-        issue: `${what} allows traffic from the internet on ports this scanner cannot resolve`,
-        remediation: 'Confirm the ports do not include SSH, RDP or other administrative services',
-        autoFixable: false,
-      });
-      continue;
-    }
-    if (ranges.some(([low, high]) => low <= 0 && high >= 65535)) {
-      add({
-        check: 'open-all-ports',
-        severity: 'CRITICAL',
-        issue: `${what} allows all ports from the internet`,
-        remediation: 'Apply least privilege: open only the ports the service needs',
-        autoFixable: false,
-      });
-      continue;
-    }
-    for (const { port, check, label } of ADMIN_PORTS) {
-      if (!ranges.some(([low, high]) => low <= port && port <= high)) continue;
-      add({
-        check,
-        severity: 'CRITICAL',
-        issue: `${what} allows unrestricted ${label} access (0.0.0.0/0:${port})`,
-        remediation: `Restrict ${label} to specific IP ranges or remove rule entirely`,
-        autoFixable: false,
-      });
-    }
+    if (open === false || !carriesTcp) continue;
+    const found = portIssues(ranges, what);
+    if (open === null) unresolved ||= found.length > 0;
+    else for (const issue of found) issues.set(issue.check, issue);
   }
   // The all-ports finding already covers SSH and RDP.
   if (issues.has('open-all-ports')) for (const { check } of ADMIN_PORTS) issues.delete(check);
-  return [...issues.values()];
+  return issues.size === 0 && unresolved ? null : [...issues.values()];
 }
 
-function awsRule({ cidrs, protocol, from, to }) {
+function awsRule({ cidrs, protocol, from, to, inbound = true }) {
   const name = unquote(protocol);
   const all = name === '-1' || name === 'all' || protocol === '-1';
   return {
-    open: quotedStrings(cidrs).some(c => ANYWHERE.includes(c)),
+    open: allOf(inbound, includesAny(cidrs, ANYWHERE)),
     carriesTcp: all || name === null || name === 'tcp' || name === '6',
     ranges: all ? [[0, 65535]] : [portRange(from, to)],
   };
@@ -83,19 +109,19 @@ export const NETWORK_RESOURCES = {
     // `ingress = [...]` is the attribute form; its objects are not parsed here.
     if (own.attribute('ingress') !== null && !own.hasBlock('ingress')) return null;
     return exposureIssues(own.blocks('ingress').map(b => awsRule({
-      cidrs: `${b.cidr_blocks ?? ''} ${b.ipv6_cidr_blocks ?? ''}`, protocol: b.protocol, from: b.from_port, to: b.to_port,
+      cidrs: [b.cidr_blocks ?? null, b.ipv6_cidr_blocks ?? null], protocol: b.protocol, from: b.from_port, to: b.to_port,
     })), 'Security group');
   },
   aws_security_group_rule(own) {
-    if (unquote(own.attribute('type')) !== 'ingress') return [];
     return exposureIssues([awsRule({
-      cidrs: `${own.attribute('cidr_blocks') ?? ''} ${own.attribute('ipv6_cidr_blocks') ?? ''}`,
+      inbound: equals(own.attribute('type'), 'ingress'),
+      cidrs: [own.attribute('cidr_blocks'), own.attribute('ipv6_cidr_blocks')],
       protocol: own.attribute('protocol'), from: own.attribute('from_port'), to: own.attribute('to_port'),
     })], 'Security group rule');
   },
   aws_vpc_security_group_ingress_rule(own) {
     return exposureIssues([awsRule({
-      cidrs: `${own.attribute('cidr_ipv4') ?? ''} ${own.attribute('cidr_ipv6') ?? ''}`,
+      cidrs: [own.attribute('cidr_ipv4'), own.attribute('cidr_ipv6')],
       protocol: own.attribute('ip_protocol'), from: own.attribute('from_port'), to: own.attribute('to_port'),
     })], 'Security group rule');
   },
@@ -106,31 +132,35 @@ export const NETWORK_RESOURCES = {
     return exposureIssues([azureRule(own.attribute)], 'Network security rule');
   },
   google_compute_firewall(own) {
-    if (unquote(own.attribute('direction')) === 'EGRESS' || own.attribute('disabled') === 'true') return [];
-    const open = quotedStrings(own.attribute('source_ranges')).some(c => ANYWHERE.includes(c));
+    const [direction, disabled, ranges, tags, accounts] = ['direction', 'disabled', 'source_ranges', 'source_tags', 'source_service_accounts'].map(own.attribute);
+    const open = allOf(
+      direction === null || equals(direction, 'ingress'),
+      disabled === null || disabled === 'false' ? true : disabled === 'true' ? false : null,
+      // Google applies an ingress rule that names no source to every IPv4 address.
+      anyOf(includesAny([ranges], ANYWHERE), allOf(isUnset(ranges), isUnset(tags), isUnset(accounts))),
+    );
     return exposureIssues(own.blocks('allow').map(b => {
       const protocol = unquote(b.protocol);
-      const ports = b.ports === undefined ? null : quotedStrings(b.ports);
       return {
         open,
         carriesTcp: protocol === null || ['tcp', 'all', '6'].includes(protocol),
         // No `ports` means every port of the protocol.
-        ranges: ports === null ? [[0, 65535]] : ports.length ? ports.map(parsePortSpec) : null,
+        ranges: isUnset(b.ports ?? null) ? [[0, 65535]] : portSpecs(b.ports),
       };
     }), 'Firewall rule');
   },
 };
 
 function azureRule(attribute) {
-  const sources = quotedStrings(`${attribute('source_address_prefix') ?? ''} ${attribute('source_address_prefixes') ?? ''}`);
-  const portText = `${attribute('destination_port_range') ?? ''} ${attribute('destination_port_ranges') ?? ''}`;
-  const ports = quotedStrings(portText);
-  const inboundAllow = unquote(attribute('direction')) !== 'Outbound' && unquote(attribute('access')) !== 'Deny';
   const protocol = unquote(attribute('protocol'));
   return {
-    open: inboundAllow && sources.some(s => [...ANYWHERE, '*', 'Internet', 'Any'].includes(s)),
+    open: allOf(
+      equals(attribute('direction'), 'inbound'),
+      equals(attribute('access'), 'allow'),
+      includesAny([attribute('source_address_prefix'), attribute('source_address_prefixes')], [...ANYWHERE, '*', 'Internet', 'Any']),
+    ),
     carriesTcp: protocol === null || ['tcp', '*'].includes(protocol.toLowerCase()),
-    ranges: ports.length ? ports.map(parsePortSpec) : null,
+    ranges: portSpecs(attribute('destination_port_range'), attribute('destination_port_ranges')),
   };
 }
 

@@ -276,6 +276,57 @@ resource "google_compute_firewall" "ping" {
   });
 });
 
+// Each rule would expose SSH if it let the internet in.
+const AWS_RULE = lines => `resource "aws_security_group_rule" "r" {\n  from_port = 22\n  to_port = 22\n  protocol = "tcp"\n${lines}\n}`;
+const AZURE_RULE = lines => `resource "azurerm_network_security_rule" "r" {\n  protocol = "Tcp"\n  destination_port_range = "22"\n${lines}\n}`;
+const GOOGLE_RULE = lines => `resource "google_compute_firewall" "r" {\n  allow {\n    protocol = "tcp"\n    ports = ["22"]\n  }\n${lines}\n}`;
+const [OPEN, CLOSED, UNCHECKED] = ['open', 'closed', 'unchecked'];
+
+for (const [name, resource, expected] of [
+  ['an AWS rule whose type is a variable', AWS_RULE('type = var.type\ncidr_blocks = ["0.0.0.0/0"]'), UNCHECKED],
+  ['an AWS rule whose type is a variable and whose source is private', AWS_RULE('type = var.type\ncidr_blocks = ["10.0.0.0/8"]'), CLOSED],
+  ['an AWS rule whose source is a variable', AWS_RULE('type = "ingress"\ncidr_blocks = var.cidrs'), UNCHECKED],
+  ['an AWS rule with a variable next to an open source', AWS_RULE('type = "ingress"\ncidr_blocks = [var.office, "0.0.0.0/0"]'), OPEN],
+  ['an AWS rule for one address from a variable', AWS_RULE('type = "ingress"\ncidr_blocks = ["${var.office_ip}/32"]'), CLOSED],
+  ['an AWS rule whose prefix length is a variable', AWS_RULE('type = "ingress"\ncidr_blocks = ["0.0.0.0/${var.bits}"]'), UNCHECKED],
+  ['an AWS rule for another security group', AWS_RULE('type = "ingress"\nsource_security_group_id = aws_security_group.lb.id'), CLOSED],
+  ['an Azure rule whose direction is a variable', AZURE_RULE('direction = var.direction\naccess = "Allow"\nsource_address_prefix = "*"'), UNCHECKED],
+  ['an Azure rule whose source is a variable', AZURE_RULE('direction = "Inbound"\naccess = "Allow"\nsource_address_prefix = var.source'), UNCHECKED],
+  ['a Google rule without any source', GOOGLE_RULE(''), OPEN],
+  ['a Google rule with empty sources', GOOGLE_RULE('source_ranges = []\nsource_tags = []'), OPEN],
+  ['a Google rule limited to a tag', GOOGLE_RULE('source_tags = ["bastion"]'), CLOSED],
+  ['a Google rule limited to a service account', GOOGLE_RULE('source_service_accounts = [google_service_account.ci.email]'), CLOSED],
+  ['a Google rule whose tags are a variable', GOOGLE_RULE('source_tags = var.tags'), UNCHECKED],
+  ['a Google rule with a tag and an open range', GOOGLE_RULE('source_ranges = ["0.0.0.0/0"]\nsource_tags = ["bastion"]'), OPEN],
+  ['a Google rule whose ranges are a variable', GOOGLE_RULE('source_ranges = var.ranges'), UNCHECKED],
+  ['a Google egress rule', GOOGLE_RULE('direction = "EGRESS"'), CLOSED],
+  ['a disabled Google rule', GOOGLE_RULE('disabled = true'), CLOSED],
+]) {
+  test(`${name} is ${expected}`, async t => {
+    const report = await scan(t, { 'main.tf': resource });
+    assert.deepEqual(checks(report), expected === OPEN ? ['open-ssh'] : []);
+    assert.equal(report.uncheckedResources.length, expected === UNCHECKED ? 1 : 0);
+    assert.equal(report.summary.compliancePercentage, { [OPEN]: 0, [CLOSED]: 100, [UNCHECKED]: null }[expected]);
+  });
+}
+
+test('an unresolved source only matters for ports that would be a finding', async t => {
+  const report = await scan(t, { 'main.tf': group(['0.0.0.0/0', 443]).replace('["0.0.0.0/0"]', 'var.cidrs') });
+  assert.equal(report.summary.compliancePercentage, 100);
+});
+
+test('a rule that cannot be resolved does not hide an open one beside it', async t => {
+  const report = await scan(t, { 'main.tf': group(['10.0.0.0/8', 22], ['0.0.0.0/0', 3389]).replace('["10.0.0.0/8"]', 'var.cidrs') });
+  assert.deepEqual(checks(report), ['open-rdp']);
+});
+
+test('a port from a variable beside a literal one is not overlooked', async t => {
+  const ports = list => scan(t, { 'main.tf': `resource "google_compute_firewall" "r" {\n  source_ranges = ["0.0.0.0/0"]\n  allow {\n    protocol = "tcp"\n    ports = ${list}\n  }\n}` });
+  assert.deepEqual(checks(await ports('["443", var.port]')), ['open-ingress-unresolved']);
+  assert.deepEqual(checks(await ports('["22", var.port]')), ['open-ssh']);
+  assert.deepEqual(checks(await ports('[]')), ['open-all-ports']);
+});
+
 // ── Terraform: IAM and logging ──────────────────────────────────────────────
 
 test('a wildcard IAM policy is found in both HCL and JSON form', async t => {
@@ -438,6 +489,23 @@ test('--fix repairs what it can, keeps a backup, and the result passes a new sca
   await sandbox.run(SCRIPT, ['iac', 'SOC2,PCI-DSS,NIST', '--fix']);
   assert.equal(sandbox.read('iac/main.tf'), fixed, 'a second run changes nothing');
   assert.equal(sandbox.read('iac/main.tf.backup'), original);
+});
+
+test('--fix leaves findings below --severity alone and says so', async t => {
+  const original = 'resource "aws_s3_bucket" "b" {\n  bucket = "b"\n}\n';
+  const { sandbox, violations } = await scan(t, { 'main.tf': original });
+  const fixable = violations.filter(v => v.autoFixable).map(v => v.severity);
+  const fix = async severity => sandbox.run(SCRIPT, ['iac', ALL, '--fix', `--severity=${severity}`]);
+
+  const critical = await fix('critical');
+  assert.equal(sandbox.read('iac/main.tf'), original);
+  assert.match(critical.stderr, new RegExp(`Not fixed: ${fixable.length} auto-fixable findings`));
+
+  const high = await fix('high');
+  assert.match(high.stderr, new RegExp(`Applied ${fixable.filter(s => s === 'HIGH').length} fixes`));
+  assert.match(high.stderr, /Not fixed: 1 auto-fixable finding below/);
+  assert.match(sandbox.read('iac/main.tf'), /server_side_encryption_configuration/);
+  assert.doesNotMatch(sandbox.read('iac/main.tf'), /versioning/);
 });
 
 test('generated S3 resources follow the bucket for_each and count', async t => {
