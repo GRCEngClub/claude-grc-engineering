@@ -91,6 +91,8 @@ for (const [name, change, message] of [
   ['an unknown KSI force', d => { d.KSI.IAM.indicators['KSI-IAM-AAA'].force = 'SHOULD'; }, /KSI-IAM-AAA has force "SHOULD"/],
   ['a Class A count that does not add up', d => { d.KSI.IAM.indicators['KSI-IAM-BBB'] = ksi('Second', 'MUST'); }, /does not match the 2 KSIs marked MUST/],
   ['a deadline that starts to vary by class', d => { const r = d.FRR.VER.data.all.TFR['VER-TFR-MAV']; delete r.timeframe_num; r.varies_by_class = { b: { timeframe_num: 192 } }; }, /no longer has one timeframe/],
+  ['one class with its own deadline', d => { d.FRR.VER.data.all.TFR['VER-TFR-MAV'].varies_by_class = { d: { timeframe_num: 90 } }; }, /VER-TFR-MAV no longer has one timeframe/],
+  ['one class with its own unit', d => { d.FRR.VER.data.all.TFR['VER-TFR-MHR'].varies_by_class.a.timeframe_type = 'weeks'; }, /VER-TFR-MHR no longer has one timeframe/],
 ]) {
   test(`the builder stops at ${name}`, () => assert.throws(() => buildIndex(changed(change)), message));
 }

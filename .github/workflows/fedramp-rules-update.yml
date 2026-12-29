@@ -37,6 +37,7 @@ jobs:
 
             Before merging:
 
+            - Choose **Approve workflows to run**. GitHub holds the checks of a pull request that a workflow opened or updated until someone approves them.
             - Read [FedRAMP's changelog](https://www.fedramp.gov/2026/changelog/) and check the `fedramp-20x` skills against it.
             - Run `npm run test:unit`. It fails when a skill states a count or release that no longer matches the data.
             - Add a `CHANGELOG.md` entry.

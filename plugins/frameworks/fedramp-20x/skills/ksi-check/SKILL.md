@@ -70,7 +70,11 @@ To keep the result in the form FedRAMP's schema expects, put it in a Security De
 /fedramp-20x:sdr init C
 ```
 
-For Class A, name the chosen KSIs: `sdr.js init --class=A --ksis=KSI-IAM-APM,KSI-IAM-JIT,...`
+For Class A, name the 5 chosen KSIs when starting the file, for example:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/sdr.js" init --class=A --ksis=KSI-IAM-APM,KSI-IAM-JIT,KSI-MLA-OSM,KSI-RPL-ABO,KSI-INR-RIR --out=sdr-working.json
+```
 
 Each KSI entry there has `ksiImplementation`, `ksiValidation`, `ksiAssessment`, `ksiTests` and `ksiEvidence`. Leave `ksiAssessment` for the independent assessor; Class A has none.
 

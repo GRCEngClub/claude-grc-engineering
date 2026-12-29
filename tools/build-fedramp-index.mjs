@@ -98,9 +98,11 @@ export function buildIndex(dataset) {
   const perClass = (id, pick) => Object.fromEntries(Object.entries(find(id).byClass).map(([c, entry]) => [c, pick(entry)]).filter(([, value]) => value));
   const timeframes = id => perClass(id, entry => (timeframe(entry) ? { force: entry.force, ...timeframe(entry) } : null));
   const single = id => {
-    const value = timeframe(find(id).common);
-    if (!value) throw new Error(`Rule ${id} no longer has one timeframe for every class; the index builder needs updating.`);
-    return { rule: id, ...value, classes: Object.keys(find(id).byClass) };
+    const { common, byClass } = find(id);
+    const value = timeframe(common);
+    const shared = entry => entry.timeframe_num === value.num && entry.timeframe_type === value.type;
+    if (!value || !Object.values(byClass).every(shared)) throw new Error(`Rule ${id} no longer has one timeframe for every class; the index builder needs updating.`);
+    return { rule: id, ...value, classes: Object.keys(byClass) };
   };
 
   const themes = Object.entries(KSI).map(([key, theme]) => ({
