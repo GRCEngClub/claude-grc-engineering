@@ -8,8 +8,22 @@ SOURCE_VERSION="0.1.0"
 DRATA_CMD="${DRATA_CMD:-drata}"
 REGION="${DRATA_REGION:-us}"
 
+usage() {
+  cat <<'EOF'
+Usage: setup.sh [--command=<cmd>] [--region=<region>] [-h|--help]
+
+Verify drata-cli availability and auth, and write drata-inspector configuration.
+
+Options:
+  --command=<cmd>    Path or name of drata CLI (default: drata or DRATA_CMD)
+  --region=<region>  Drata region (default: us or DRATA_REGION)
+  -h, --help         Show this help message and exit
+EOF
+}
+
 for arg in "$@"; do
   case "$arg" in
+    -h|--help)   usage; exit 0 ;;
     --command=*) DRATA_CMD="${arg#*=}" ;;
     --region=*)  REGION="${arg#*=}" ;;
     *) echo "[$SOURCE:setup] unknown flag: $arg" >&2; exit 2 ;;

@@ -1,24 +1,39 @@
+#!/usr/bin/env node
+
 import { generateEvidenceScript, getAvailableProviders } from '../src/evidence-collector.js';
 import fs from 'fs/promises';
 
+function usageText(providersText = 'aws, azure, gcp, kubernetes') {
+  return [
+    'Usage: node scripts/collect-evidence.js "<control>" [provider] [format]',
+    '',
+    'Examples:',
+    '  node scripts/collect-evidence.js "MFA for all root users" aws python',
+    '  node scripts/collect-evidence.js "All S3 buckets encrypted" aws bash',
+    '  node scripts/collect-evidence.js "Storage accounts encrypted" azure bash',
+    '  node scripts/collect-evidence.js "2-step verification" gcp python',
+    '  node scripts/collect-evidence.js "RBAC roles configured" kubernetes bash',
+    '',
+    `Supported providers: ${providersText}`,
+    'Supported formats: python, bash',
+    '',
+    'Options:',
+    '  -h, --help   Show this help text'
+  ].join('\n');
+}
+
 async function main() {
-  const control = process.argv[2];
-  const provider = process.argv[3] || 'aws';
-  const format = process.argv[4] || 'python';
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(usageText());
+    return;
+  }
+
+  const [control, provider = 'aws', format = 'python'] = args;
 
   if (!control) {
     const providers = await getAvailableProviders();
-    console.error('Usage: node scripts/collect-evidence.js "<control>" [provider] [format]');
-    console.error('');
-    console.error('Examples:');
-    console.error('  node scripts/collect-evidence.js "MFA for all root users" aws python');
-    console.error('  node scripts/collect-evidence.js "All S3 buckets encrypted" aws bash');
-    console.error('  node scripts/collect-evidence.js "Storage accounts encrypted" azure bash');
-    console.error('  node scripts/collect-evidence.js "2-step verification" gcp python');
-    console.error('  node scripts/collect-evidence.js "RBAC roles configured" kubernetes bash');
-    console.error('');
-    console.error(`Supported providers: ${providers.join(', ')}`);
-    console.error('Supported formats: python, bash');
+    console.error(usageText(providers.join(', ')));
     process.exit(1);
   }
 

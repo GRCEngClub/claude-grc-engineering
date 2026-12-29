@@ -1,18 +1,32 @@
+#!/usr/bin/env node
+
 import { transformRisk } from '../src/risk-transformer.js';
 import fs from 'fs/promises';
 
+const USAGE = [
+  'Usage: node scripts/transform-risk.js "<risk-description>" [project-key]',
+  '',
+  'Examples:',
+  '  node scripts/transform-risk.js "SQL injection found. High likelihood, critical impact. Mitigation: Use parameterized queries." SEC',
+  '  node scripts/transform-risk.js "Missing encryption on backups. Medium likelihood, high impact. Mitigation: Enable encryption." INFRA',
+  '',
+  'Configure custom field IDs via environment variables or config/jira/fields.yaml',
+  '',
+  'Options:',
+  '  -h, --help   Show this help text'
+].join('\n');
+
 async function main() {
-  const riskDescription = process.argv[2];
-  const projectKey = process.argv[3];
+  const args = process.argv.slice(2);
+  if (args.includes('--help') || args.includes('-h')) {
+    console.log(USAGE);
+    return;
+  }
+
+  const [riskDescription, projectKey] = args;
 
   if (!riskDescription) {
-    console.error('Usage: node scripts/transform-risk.js "<risk-description>" [project-key]');
-    console.error('');
-    console.error('Examples:');
-    console.error('  node scripts/transform-risk.js "SQL injection found. High likelihood, critical impact. Mitigation: Use parameterized queries." SEC');
-    console.error('  node scripts/transform-risk.js "Missing encryption on backups. Medium likelihood, high impact. Mitigation: Enable encryption." INFRA');
-    console.error('');
-    console.error('Configure custom field IDs via environment variables or config/jira/fields.yaml');
+    console.error(USAGE);
     process.exit(1);
   }
 

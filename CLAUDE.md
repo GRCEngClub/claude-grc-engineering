@@ -29,13 +29,13 @@ plugins/<category>/<plugin>/
   scripts/, src/, config/         # script-backed plugins only
 tools/                            # repo maintenance: scaffold-framework, generate-coverage, bump-version, build-fedramp-index, readme-video
 schemas/                          # Finding, plugin, marketplace and grc-data schemas
-tests/                            # schema and plugin validators, and the contract fixtures they check
+tests/                            # unit tests, schema and plugin validators, and contract fixtures
 docs/                             # architecture, contributing, guides
 ```
 
 ## How plugins reach users, and the rules that follow
 
-Claude Code installs a plugin by copying its folder, alone, into `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`. Nothing outside the folder comes along: no repo-root `node_modules`, no sibling plugins, no `schemas/`. Code that works in a clone can still be broken for every installed user. CI checks manifests with `claude plugin validate --strict` and the repo schemas. The other rules below are not checked automatically while the unit tests are being rewritten, so check them by hand; [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#plugin-rules) explains them.
+Claude Code installs a plugin by copying its folder, alone, into `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`. Nothing outside the folder comes along: no repo-root `node_modules`, no sibling plugins, no `schemas/`. Code that works in a clone can still be broken for every installed user. CI enforces these rules with `npm run test:unit`, `npm run test:plugin-manifests` and `claude plugin validate --strict`; [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#plugin-rules) explains them.
 
 - A plugin is self-contained. Scripts import only Node built-ins and files inside their own plugin. `engineer` vendors `js-yaml` in `vendor/`.
 - Skills and hooks call scripts as `node "${CLAUDE_PLUGIN_ROOT}/scripts/x.js"`, never `node plugins/.../scripts/x.js`. CI examples that check out this repo are the exception.
@@ -60,6 +60,7 @@ Run what CI runs before pushing:
 
 ```bash
 npm ci
+npm run test:unit              # plugin-rule and unit tests
 npm run test:contract          # fixtures against every schema
 npm run test:plugin-manifests  # repo schemas for plugin.json and marketplace.json
 npm run test:claude-validate   # claude plugin validate --strict, marketplace and every plugin

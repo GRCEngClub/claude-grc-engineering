@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 
-const args = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const sepIndex = rawArgs.indexOf('--');
+const beforeSep = sepIndex === -1 ? rawArgs : rawArgs.slice(0, sepIndex);
+if (beforeSep.includes('--help') || beforeSep.includes('-h')) {
+  console.log('Usage: node run.js -- <trusted-command> [args...]\n\nRuns a trusted local command via `op run` with op:// references from allowed environment variables and suppressed output.');
+  process.exit(0);
+}
+const args = rawArgs;
 if (args[0] !== '--' || !args[1] || args[1].startsWith('-')) {
   console.error('Usage: node run.js -- <trusted-command> [args...]');
   process.exit(2);

@@ -8,6 +8,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 
 - **README video source.** `tools/readme-video/` holds the README video as a web page, a render script and a synthesized soundtrack, so it can be re-rendered when it goes stale. It shows no plugin counts or version numbers, and the plugin output on screen is real output of `scan-iac.js` and `gap-assessment.js`. The rendered MP4 is not committed; GitHub plays a README video only from an uploaded attachment.
 - **Script tests.** `npm run test:unit` runs the plugin scripts as real processes in a sandbox with stubbed CLIs and network, and CI runs it on every pull request. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#writing-tests) shows how to add one (#313).
+- **`npm run test:unit` plugin-rule checks.** `tests/plugin-rules.test.mjs` walks `plugins/` in CI and checks self-contained imports, `${CLAUDE_PLUGIN_ROOT}` script paths, `--help` exit codes and side effects, `SKILL.md` frontmatter and escaped dollar-digits, version sync with `marketplace.json`, absence of `commands/` folders, and plugin output paths (#313).
 - **FedRAMP rule updates arrive as pull requests.** A weekly workflow runs `tools/build-fedramp-index.mjs`, which now also refreshes the FedRAMP fields in the `engineer` plugin, and opens a PR when FedRAMP has published a release. Each release gets its own branch, so a later run never overwrites what a reviewer changed. The tool stops, instead of writing a wrong index, when the dataset has a shape it does not know.
 
 ### Changed
@@ -31,6 +32,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **Connector summaries counted passing checks as failing severities.** The one-line summary of six connectors now breaks down failing evaluations only (#327).
 - **`tools/scaffold-framework.js` rewrote all of `marketplace.json`.** Adding a plugin turned the escapes in every other entry into literal characters. It now only adds the new entry's lines (#323).
 - **`github-inspector` reported secret scanning as unknown** for `--scope=@me` and organisation scopes, because GitHub's list endpoints leave the setting out. It now reads each repository (#326).
+- **`--help` across plugin scripts.** `engineer`, connector, framework, reporting and workflow CLI scripts now handle `--help` and `-h` by printing usage to standard output and exiting 0 without writing files, checking credentials or using the network (#319).
 
 ## [0.2.0] — 2026-11-27
 
