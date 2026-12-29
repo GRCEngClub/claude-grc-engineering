@@ -88,6 +88,15 @@ test('a workflow the key may not run is inconclusive; the others still count', a
   assert.equal(sandbox.lastRun().errors, 1);
 });
 
+test('when the control list fails or is cut short, every control it can fail is inconclusive', async t => {
+  for (const controls of [error('api_request_failed', 'Drata API request failed (500)', 500), { json: items('controls', [], 30) }]) {
+    const { sandbox, collect } = setup(t, { controls });
+    await collect('--quiet');
+    const findings = sandbox.findings(SOURCE);
+    for (const id of ['GOV-01', 'GOV-03', 'CPL-02']) assert.equal(evaluation(findings, TENANT, id, /controls_failing/).status, 'inconclusive');
+  }
+});
+
 test('an unreadable summary leaves its controls inconclusive', async t => {
   const { sandbox, collect } = setup(t, { summary: { stdout: 'Update available!' } });
   assert.equal((await collect('--quiet')).code, 4);

@@ -54,7 +54,7 @@ All notable changes follow the format from [Keep a Changelog](https://keepachang
 - **`snowflake-inspector`**: a timing line in the `snowsql` output broke every check, and only the first 500 users were read.
 - **`crowdstrike-inspector`, `datadog-inspector`, `drata-inspector`, `rippling-inspector`, `slack-inspector`, `splunk-inspector`, `tenable-inspector`, `wiz-inspector`**: lists cut short by a limit, empty tenants and failed requests are reported instead of passing. `rippling-inspector` also reports terminated workers for whom Rippling lists no app accounts. `tenable-inspector` counts a vulnerability's age from when it was first found.
 - **`testssl-inspector`**: only results that testssl.sh judged are pass or fail, an unreachable endpoint is `inconclusive`, and setup works with current versions and with Docker.
-- **`vdr-automation`** never checked the KEV catalog or EPSS, because setup left out a Python package the upstream tool needs. Run `/vdr-automation:setup` again to install it.
+- **`vdr-automation`** never checked the KEV catalog or EPSS, because setup left out a Python package the upstream tool needs. Run `/vdr-automation:setup` again to install it. Reports that earlier versions left among the findings are moved to the evidence folder.
 
 ## [0.2.0] — 2026-11-27
 

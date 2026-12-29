@@ -123,12 +123,13 @@ test('the findings cache holds only findings; the upstream report is kept as evi
   const { sandbox, collect } = setup(t);
   // Left behind by earlier versions of this connector.
   sandbox.write(`${CACHE}/vdr_run.json`, { active_vulnerabilities: [] });
-  sandbox.write(`${CACHE}/vdr_run.xlsx`, '');
+  sandbox.write(`${CACHE}/vdr_run.xlsx`, 'old workbook');
   assert.equal((await collect()).code, 0);
   const [file, ...others] = sandbox.files(CACHE);
   assert.match(file, /^vdr-automation-\d+\.json$/);
   assert.deepEqual(others, []);
-  assert.deepEqual(sandbox.files(EVIDENCE), [file, file.replace('.json', '.xlsx')]);
+  assert.deepEqual(sandbox.files(EVIDENCE), [`before-${file}`, `before-${file.replace('.json', '.xlsx')}`, file, file.replace('.json', '.xlsx')]);
+  assert.equal(sandbox.read(`${EVIDENCE}/before-${file.replace('.json', '.xlsx')}`), 'old workbook');
   assert.deepEqual(sandbox.files(), ['findings.xlsx']);
 });
 

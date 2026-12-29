@@ -75,7 +75,9 @@ mkdir -p "${CACHE_DIR}" "${REPORT_DIR}"
 chmod 700 "${HOME}/.cache/claude-grc"
 
 # Earlier versions left the upstream report among the findings, where it is not a Finding.
-rm -f "${CACHE_DIR}/vdr_run.xlsx" "${CACHE_DIR}/vdr_run.json"
+for ext in xlsx json; do
+  [[ ! -f "${CACHE_DIR}/vdr_run.${ext}" ]] || mv "${CACHE_DIR}/vdr_run.${ext}" "${REPORT_DIR}/before-${RUN_ID}.${ext}"
+done
 
 VDR_OUTPUT="${REPORT_DIR}/${RUN_ID}.xlsx"
 VDR_JSON="${REPORT_DIR}/${RUN_ID}.json"

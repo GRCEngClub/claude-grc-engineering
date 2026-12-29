@@ -104,7 +104,7 @@ async function main(argv) {
 // The controls each workflow speaks to, for when it says nothing.
 const WORKFLOW_CONTROLS = {
   summary: ['GOV-03', 'MON-01.2', 'CPL-02'],
-  controls_failing: ['GOV-03'],
+  controls_failing: ['GOV-01', 'GOV-03', 'CPL-02'],
   monitors_failing: ['MON-01.2'],
   connections: ['CPL-02'],
   personnel: ['END-02'],
