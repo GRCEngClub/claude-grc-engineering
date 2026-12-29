@@ -39,21 +39,21 @@ test('a well configured account passes what a query can prove, and nothing else'
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, ACCOUNT), {
-    'IAC-02': 'pass', 'NET-06': 'pass', 'DCH-09': 'pass',
-    'DCH-06': 'inconclusive', 'DCH-07': 'inconclusive', 'IAC-04': 'inconclusive',
+    'IAC-06': 'pass', 'NET-04': 'pass', 'BCD-11': 'pass',
+    'DCH-03.2': 'inconclusive', 'IAC-20.1': 'inconclusive', 'IAC-25': 'inconclusive',
   });
-  assert.match(evaluation(findings, ACCOUNT, 'DCH-06').message, /has 4 masking policies\. Check that they cover/);
+  assert.match(evaluation(findings, ACCOUNT, 'DCH-03.2').message, /has 4 masking policies\. Check that they cover/);
   assert.match(sandbox.calls('snowsql')[0].line, /-a ACME-1 -u AUDITOR -r AUDIT -w WH -q select/);
 });
 
 for (const [name, answers, control, status, message] of [
-  ['an active user without MFA', { users: { json: [user('1'), user('2', { HAS_MFA: false })] } }, 'IAC-02', 'fail', /^1 active Snowflake user/],
-  ['a legacy service user, who can sign in with a password', { users: { json: [user('1', { TYPE: 'LEGACY_SERVICE', HAS_MFA: false })] } }, 'IAC-02', 'fail', /^1 active/],
-  ['no users', { users: { json: [] } }, 'IAC-02', 'inconclusive', /no active users/],
-  ['a network policy that is not active', { network: { json: [{ key: 'NETWORK_POLICY', value: '' }] } }, 'NET-06', 'inconclusive', /No network policy is active/],
-  ['no masking policies', { masking: count(0) }, 'DCH-06', 'inconclusive', /No Snowflake masking policies/],
-  ['a database without Time Travel', { databases: { json: [database('SALES', 7), database('HR', 0)] } }, 'DCH-09', 'fail', /^1 of 2 Snowflake database\(s\) .* less than 1 day\(s\): HR\./],
-  ['only shared databases', { databases: { json: [database('SHARED', 1, { kind: 'IMPORTED DATABASE', origin: 'X.Y' })] } }, 'DCH-09', 'inconclusive', /sees no databases/],
+  ['an active user without MFA', { users: { json: [user('1'), user('2', { HAS_MFA: false })] } }, 'IAC-06', 'fail', /^1 active Snowflake user/],
+  ['a legacy service user, who can sign in with a password', { users: { json: [user('1', { TYPE: 'LEGACY_SERVICE', HAS_MFA: false })] } }, 'IAC-06', 'fail', /^1 active/],
+  ['no users', { users: { json: [] } }, 'IAC-06', 'inconclusive', /no active users/],
+  ['a network policy that is not active', { network: { json: [{ key: 'NETWORK_POLICY', value: '' }] } }, 'NET-04', 'inconclusive', /No network policy is active/],
+  ['no masking policies', { masking: count(0) }, 'DCH-03.2', 'inconclusive', /No Snowflake masking policies/],
+  ['a database without Time Travel', { databases: { json: [database('SALES', 7), database('HR', 0)] } }, 'BCD-11', 'fail', /^1 of 2 Snowflake database\(s\) .* less than 1 day\(s\): HR\./],
+  ['only shared databases', { databases: { json: [database('SHARED', 1, { kind: 'IMPORTED DATABASE', origin: 'X.Y' })] } }, 'BCD-11', 'inconclusive', /sees no databases/],
 ]) {
   test(`${name}: ${control} is ${status}`, async t => {
     const { sandbox, collect } = setup(t, answers);
@@ -71,11 +71,11 @@ test('a query the role may not run is inconclusive, with the reason Snowflake ga
   const { sandbox, collect } = setup(t, { users: { code: 5, stderr: `${denied}\n` }, network: { stdout: `${denied}\n` } });
   assert.equal((await collect()).code, 4);
   const findings = sandbox.findings(SOURCE);
-  for (const control of ['IAC-02', 'NET-06']) {
+  for (const control of ['IAC-06', 'NET-04']) {
     assert.equal(evaluation(findings, ACCOUNT, control).status, 'inconclusive');
     assert.match(evaluation(findings, ACCOUNT, control).message, /not authorized/);
   }
-  assert.equal(statuses(findings, ACCOUNT)['DCH-09'], 'pass');
+  assert.equal(statuses(findings, ACCOUNT)['BCD-11'], 'pass');
   assert.equal(sandbox.lastRun().errors, 2);
 });
 

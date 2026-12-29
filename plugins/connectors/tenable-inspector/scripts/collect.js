@@ -33,9 +33,9 @@ async function main(argv) {
   if (scans.status === 401) fail(EXIT.AUTH, `Tenable rejected the API keys: ${scans.error}`);
   if (scans.ok) {
     const list = scans.raw?.scans || [];
-    if (list.length === 0) findings.push(tenant(ctx, [failHigh('VPM-02', 'No Tenable scans were returned for the inspected account.', 'Create recurring vulnerability scans for in-scope assets.')], { scans: list }));
+    if (list.length === 0) findings.push(tenant(ctx, [failHigh('VPM-06', 'No Tenable scans were returned for the inspected account.', 'Create recurring vulnerability scans for in-scope assets.')], { scans: list }));
     for (const scan of list) findings.push(scanFinding(scan, ctx));
-  } else { errors.push({ endpoint: 'scans', error: scans.error }); findings.push(tenant(ctx, [inconclusive('VPM-02', `Tenable scan inventory could not be evaluated: ${scans.error}`)], { scans: scans.raw })); }
+  } else { errors.push({ endpoint: 'scans', error: scans.error }); findings.push(tenant(ctx, [inconclusive('VPM-06', `Tenable scan inventory could not be evaluated: ${scans.error}`)], { scans: scans.raw })); }
   const vulns = await probe(baseUrl, `/workbenches/vulnerabilities?limit=${limit}`, access, secret);
   if (vulns.ok) {
     const rows = vulns.raw?.vulnerabilities || [];
@@ -69,10 +69,10 @@ function scanFinding(scan, ctx) {
   const gap = !rrules ? 'has no recurring schedule' : !enabled ? 'has its schedule switched off' : status !== 'completed' ? `last ended as '${status || 'unknown'}'` : null;
   const evals = [
     gap
-      ? inconclusive('VPM-02', `${label} ${gap}. Check that a recurring scan covers its targets.`)
-      : pass('VPM-02', `${label} runs on a schedule and its last run completed.`),
+      ? inconclusive('VPM-06', `${label} ${gap}. Check that a recurring scan covers its targets.`)
+      : pass('VPM-06', `${label} runs on a schedule and its last run completed.`),
     // The scan list does not say whether a scan signs in to its targets, and a name proves nothing.
-    inconclusive('VPM-03', `${label} did not expose credentialed scan evidence. Check in its settings that credentials are set, and in its results that they worked.`)
+    inconclusive('VPM-06.3', `${label} did not expose credentialed scan evidence. Check in its settings that credentials are set, and in its results that they worked.`)
   ];
   // The full record holds the owner's email address.
   return doc(ctx, 'tenable_scan', id || uuid || name, evals, { scan: { id, uuid, name, status, enabled, rrules, creation_date, last_modification_date } }, { name: name || null, status: status || null });

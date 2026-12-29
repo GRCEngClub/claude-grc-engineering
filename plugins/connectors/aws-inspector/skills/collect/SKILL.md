@@ -28,27 +28,27 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Typical severity |
 |---|---|---|
-| IAC-01.1 | Root account has MFA | critical if missing |
-| IAC-15.1 | Root account has no access keys | critical if present |
-| IAC-02 | Password policy meets baseline | high if missing or weak |
+| IAC-06 | Root account has MFA | critical if missing |
+| IAC-16 | Root account has no access keys | critical if present |
+| IAC-10.1 | Password policy meets baseline | high if missing or weak |
 
 **Storage (S3)**:
 
 | SCF | Check | Severity |
 |---|---|---|
 | CRY-05 | Bucket default encryption | high if missing |
-| DCH-01.2 | Public access block enforced | critical if missing |
-| AST-05 | Versioning enabled | medium |
+| IAC-20 | Public access block enforced | critical if missing |
+| BCD-11 | Versioning enabled | medium |
 
 **Audit (CloudTrail)**, for each trail in its home region:
 
 | SCF | Check | Severity |
 |---|---|---|
 | MON-02 | Trail is multi-region | high if not |
-| MON-02.1 | Log file validation enabled | medium |
-| MON-02.2 | Trail is actively logging | high if stopped |
+| MON-08 | Log file validation enabled | medium |
+| MON-03 | Trail is actively logging | high if stopped |
 
-A scanned region with no trail of its own passes MON-02 when a multi-region trail from another region covers it, and MON-02.2 then reports whether that trail is logging. It fails MON-02 (high) when nothing covers it.
+A scanned region with no trail of its own passes MON-02 when a multi-region trail from another region covers it, and MON-03 then reports whether that trail is logging. It fails MON-02 (high) when nothing covers it.
 
 **Compute (EBS)**:
 

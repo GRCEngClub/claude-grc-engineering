@@ -24,10 +24,10 @@ Resource types:
 
 ## Control Focus
 
-- `LOG-05`: log retention
-- `LOG-08`: audit event coverage
-- `IAC-07`: role and saved-search access control
-- `IAC-04`: SSO / authentication method visibility
+- `MON-10`: log retention
+- `MON-03`: audit event coverage
+- `IAC-21`: role and saved-search access control
+- `IAC-02`: SSO / authentication method visibility
 
 ## Review Guidance
 

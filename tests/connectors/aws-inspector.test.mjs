@@ -50,29 +50,29 @@ test('a well configured account passes every check', async t => {
   assert.equal(code, 0);
   assert.equal(stdout, 'aws-inspector: 4 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium), 0 inconclusive.\n');
   const findings = sandbox.findings('aws-inspector');
-  assert.deepEqual(statuses(findings, ACCOUNT), { 'IAC-01.1': 'pass', 'IAC-15.1': 'pass', 'IAC-02': 'pass' });
-  assert.deepEqual(statuses(findings, 'logs'), { 'CRY-05': 'pass', 'DCH-01.2': 'pass', 'AST-05': 'pass' });
-  assert.deepEqual(statuses(findings, 'org-trail'), { 'MON-02': 'pass', 'MON-02.1': 'pass', 'MON-02.2': 'pass' });
+  assert.deepEqual(statuses(findings, ACCOUNT), { 'IAC-06': 'pass', 'IAC-16': 'pass', 'IAC-10.1': 'pass' });
+  assert.deepEqual(statuses(findings, 'logs'), { 'CRY-05': 'pass', 'IAC-20': 'pass', 'BCD-11': 'pass' });
+  assert.deepEqual(statuses(findings, 'org-trail'), { 'MON-02': 'pass', 'MON-08': 'pass', 'MON-03': 'pass' });
   assert.deepEqual(statuses(findings, 'ebs-us-east-1'), { 'CRY-05': 'pass' });
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
 
 const notFound = (args, code) => ({ args, code: 254, stderr: `An error occurred (${code}) when calling the operation: not found` });
 for (const [name, override, resource, control, severity, message] of [
-  ['root without MFA', { args: ['iam', 'get-account-summary'], json: { SummaryMap: { AccountMFAEnabled: 0, AccountAccessKeysPresent: 0 } } }, ACCOUNT, 'IAC-01.1', 'critical', /MFA/],
-  ['root access keys', { args: ['iam', 'get-account-summary'], json: { SummaryMap: { AccountMFAEnabled: 1, AccountAccessKeysPresent: 1 } } }, ACCOUNT, 'IAC-15.1', 'critical', /access keys/],
-  ['no password policy', notFound(['iam', 'get-account-password-policy'], 'NoSuchEntity'), ACCOUNT, 'IAC-02', 'high', /No account password policy/],
-  ['a short password minimum', { args: ['iam', 'get-account-password-policy'], json: { PasswordPolicy: { ...STRONG_POLICY, MinimumPasswordLength: 8 } } }, ACCOUNT, 'IAC-02', 'high', /MinimumPasswordLength=8/],
+  ['root without MFA', { args: ['iam', 'get-account-summary'], json: { SummaryMap: { AccountMFAEnabled: 0, AccountAccessKeysPresent: 0 } } }, ACCOUNT, 'IAC-06', 'critical', /MFA/],
+  ['root access keys', { args: ['iam', 'get-account-summary'], json: { SummaryMap: { AccountMFAEnabled: 1, AccountAccessKeysPresent: 1 } } }, ACCOUNT, 'IAC-16', 'critical', /access keys/],
+  ['no password policy', notFound(['iam', 'get-account-password-policy'], 'NoSuchEntity'), ACCOUNT, 'IAC-10.1', 'high', /No account password policy/],
+  ['a short password minimum', { args: ['iam', 'get-account-password-policy'], json: { PasswordPolicy: { ...STRONG_POLICY, MinimumPasswordLength: 8 } } }, ACCOUNT, 'IAC-10.1', 'high', /MinimumPasswordLength=8/],
   ['EBS encryption off', { args: ['ec2', 'get-ebs-encryption-by-default'], json: { EbsEncryptionByDefault: false } }, 'ebs-us-east-1', 'CRY-05', 'high', /disabled in us-east-1/],
   ['an unencrypted bucket', notFound(['s3api', 'get-bucket-encryption'], 'ServerSideEncryptionConfigurationNotFoundError'), 'logs', 'CRY-05', 'high', /encryption/],
-  ['a partly public bucket', { args: ['s3api', 'get-public-access-block'], json: { PublicAccessBlockConfiguration: { ...ALL_BLOCKED, BlockPublicPolicy: false } } }, 'logs', 'DCH-01.2', 'critical', /not fully enforced/],
-  ['no public access block', notFound(['s3api', 'get-public-access-block'], 'NoSuchPublicAccessBlockConfiguration'), 'logs', 'DCH-01.2', 'critical', /No public access block/],
+  ['a partly public bucket', { args: ['s3api', 'get-public-access-block'], json: { PublicAccessBlockConfiguration: { ...ALL_BLOCKED, BlockPublicPolicy: false } } }, 'logs', 'IAC-20', 'critical', /not fully enforced/],
+  ['no public access block', notFound(['s3api', 'get-public-access-block'], 'NoSuchPublicAccessBlockConfiguration'), 'logs', 'IAC-20', 'critical', /No public access block/],
   // The CLI prints nothing at all for a bucket that never had versioning.
-  ['a bucket without versioning', { args: ['s3api', 'get-bucket-versioning'], stdout: '' }, 'logs', 'AST-05', 'medium', /unset/],
+  ['a bucket without versioning', { args: ['s3api', 'get-bucket-versioning'], stdout: '' }, 'logs', 'BCD-11', 'medium', /unset/],
   ['no trail at all', trails(), 'cloudtrail-us-east-1', 'MON-02', 'high', /No CloudTrail trail covers us-east-1/],
   ['a single-region trail', trails(trail({ IsMultiRegionTrail: false })), 'org-trail', 'MON-02', 'high', /single-region/],
-  ['no log file validation', trails(trail({ LogFileValidationEnabled: false })), 'org-trail', 'MON-02.1', 'medium', /validation/],
-  ['a stopped trail', { args: ['cloudtrail', 'get-trail-status'], json: { IsLogging: false } }, 'org-trail', 'MON-02.2', 'high', /not actively logging/],
+  ['no log file validation', trails(trail({ LogFileValidationEnabled: false })), 'org-trail', 'MON-08', 'medium', /validation/],
+  ['a stopped trail', { args: ['cloudtrail', 'get-trail-status'], json: { IsLogging: false } }, 'org-trail', 'MON-03', 'high', /not actively logging/],
 ]) {
   test(`${name} fails ${control} as ${severity}`, async t => {
     const found = evaluation(await setup(t, [override]).findings(), resource, control);
@@ -82,13 +82,13 @@ for (const [name, override, resource, control, severity, message] of [
 }
 
 for (const [name, args, resource, controls, code] of [
-  ['the account summary', ['iam', 'get-account-summary'], ACCOUNT, ['IAC-01.1', 'IAC-15.1'], 4],
-  ['the password policy', ['iam', 'get-account-password-policy'], ACCOUNT, ['IAC-02'], 4],
+  ['the account summary', ['iam', 'get-account-summary'], ACCOUNT, ['IAC-06', 'IAC-16'], 4],
+  ['the password policy', ['iam', 'get-account-password-policy'], ACCOUNT, ['IAC-10.1'], 4],
   ['EBS defaults', ['ec2', 'get-ebs-encryption-by-default'], 'ebs-us-east-1', ['CRY-05'], 4],
   ['one bucket\'s encryption', ['s3api', 'get-bucket-encryption'], 'logs', ['CRY-05'], 0],
-  ['one bucket\'s public access block', ['s3api', 'get-public-access-block'], 'logs', ['DCH-01.2'], 0],
-  ['one bucket\'s versioning', ['s3api', 'get-bucket-versioning'], 'logs', ['AST-05'], 0],
-  ['one trail\'s status', ['cloudtrail', 'get-trail-status'], 'org-trail', ['MON-02.2'], 0],
+  ['one bucket\'s public access block', ['s3api', 'get-public-access-block'], 'logs', ['IAC-20'], 0],
+  ['one bucket\'s versioning', ['s3api', 'get-bucket-versioning'], 'logs', ['BCD-11'], 0],
+  ['one trail\'s status', ['cloudtrail', 'get-trail-status'], 'org-trail', ['MON-03'], 0],
 ]) {
   test(`no permission to read ${name} is inconclusive and exits ${code}`, async t => {
     const { sandbox, collect } = setup(t, [denied(args, 'Read')]);
@@ -112,7 +112,7 @@ test('a service that cannot be listed makes the run partial, and the rest is sti
 
 test('a region covered by a multi-region trail from another region passes, and that trail\'s status is read by ARN', async t => {
   const { sandbox, findings } = setup(t);
-  assert.deepEqual(statuses(await findings('--services=cloudtrail', '--regions=eu-west-1'), 'cloudtrail-eu-west-1'), { 'MON-02': 'pass', 'MON-02.2': 'pass' });
+  assert.deepEqual(statuses(await findings('--services=cloudtrail', '--regions=eu-west-1'), 'cloudtrail-eu-west-1'), { 'MON-02': 'pass', 'MON-03': 'pass' });
   const [status] = sandbox.calls('aws').filter(c => c.line.includes('get-trail-status'));
   assert.equal(status.args[status.args.indexOf('--name') + 1], trail().TrailARN);
 });

@@ -162,10 +162,10 @@ const serviceHandlers = {
         }
       }
       if (offenders.length === 0) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-07.2', status: 'pass', severity: 'info' });
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-21', status: 'pass', severity: 'info' });
       } else {
         evaluations.push({
-          control_framework: 'SCF', control_id: 'IAC-07.2',
+          control_framework: 'SCF', control_id: 'IAC-21',
           status: 'fail', severity: 'high',
           message: `${offenders.length} user account(s) hold primitive role(s): ${offenders.slice(0, 5).map(o => `${o.member} (${o.role})`).join('; ')}${offenders.length > 5 ? ', …' : ''}.`,
           remediation: {
@@ -177,7 +177,7 @@ const serviceHandlers = {
         });
       }
     } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-07.2', status: 'inconclusive', severity: 'medium', message: `IAM policy fetch failed: ${err.message}` });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-21', status: 'inconclusive', severity: 'medium', message: `IAM policy fetch failed: ${err.message}` });
       ctx.errors.push({ service: 'iam', error: err.message });
     }
 
@@ -201,22 +201,22 @@ const serviceHandlers = {
       }
       if (!staleKeys.length && unreadable.length) {
         evaluations.push({
-          control_framework: 'SCF', control_id: 'IAC-15.1', status: 'inconclusive', severity: 'medium',
+          control_framework: 'SCF', control_id: 'IAC-10', status: 'inconclusive', severity: 'medium',
           message: `Could not list the keys of ${unreadable.length} service account(s): ${unreadable.slice(0, 5).join(', ')}${unreadable.length > 5 ? ', …' : ''}. Grant iam.serviceAccountKeys.list and scan again.`
         });
       } else if (!staleKeys.length) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.1', status: 'pass', severity: 'info' });
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'pass', severity: 'info' });
       } else {
         const oldestKey = staleKeys.reduce((a, b) => (b.age_days > a.age_days ? b : a));
         evaluations.push({
-          control_framework: 'SCF', control_id: 'IAC-15.1',
+          control_framework: 'SCF', control_id: 'IAC-10',
           status: 'fail', severity: 'medium',
           message: `${staleKeys.length} service-account key(s) older than 90 days. Oldest: ${oldestKey.sa} key ${oldestKey.key_id} (${oldestKey.age_days}d).`,
           remediation: { summary: 'Rotate service account keys or replace with Workload Identity / IAM conditions where possible.', ref: 'engineer://generate-implementation/key_rotation/gcp', effort_hours: 2, automation: 'semi_automated' }
         });
       }
     } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.1', status: 'inconclusive', severity: 'medium', message: `Service account enumeration failed: ${err.message}` });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'inconclusive', severity: 'medium', message: `Service account enumeration failed: ${err.message}` });
       ctx.errors.push({ service: 'iam', error: err.message });
     }
 
@@ -246,22 +246,22 @@ const serviceHandlers = {
       // gcloud renames the API's fields (publicAccessPrevention is public_access_prevention) and leaves out unset ones.
       const pap = b.public_access_prevention;
       if (!pap) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'DCH-01.2', status: 'inconclusive', severity: 'medium', message: 'gcloud did not report public access prevention for this bucket. Check it with gcloud storage buckets describe.' });
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-20', status: 'inconclusive', severity: 'medium', message: 'gcloud did not report public access prevention for this bucket. Check it with gcloud storage buckets describe.' });
       } else if (pap === 'enforced') {
-        evaluations.push({ control_framework: 'SCF', control_id: 'DCH-01.2', status: 'pass', severity: 'info' });
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-20', status: 'pass', severity: 'info' });
       } else {
         evaluations.push({
-          control_framework: 'SCF', control_id: 'DCH-01.2', status: 'fail', severity: 'critical',
+          control_framework: 'SCF', control_id: 'IAC-20', status: 'fail', severity: 'critical',
           message: `Public access prevention is '${pap}'. Bucket is not protected from accidental public exposure.`,
           remediation: { summary: 'Set publicAccessPrevention=enforced on the bucket.', ref: 'engineer://generate-implementation/storage_public_access/gcp', effort_hours: 0.1, automation: 'auto_fixable' }
         });
       }
 
       const uba = b.uniform_bucket_level_access;
-      if (uba == null) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'inconclusive', severity: 'medium', message: 'gcloud did not report uniform bucket-level access for this bucket. Check it with gcloud storage buckets describe.' });
-      else if (uba) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'pass', severity: 'info' });
+      if (uba == null) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-20', status: 'inconclusive', severity: 'medium', message: 'gcloud did not report uniform bucket-level access for this bucket. Check it with gcloud storage buckets describe.' });
+      else if (uba) evaluations.push({ control_framework: 'SCF', control_id: 'IAC-20', status: 'pass', severity: 'info' });
       else evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-10', status: 'fail', severity: 'medium',
+        control_framework: 'SCF', control_id: 'IAC-20', status: 'fail', severity: 'medium',
         message: 'Uniform bucket-level access is disabled; ACLs can grant object-level permissions.',
         remediation: { summary: 'Enable uniformBucketLevelAccess to force IAM-only access control.', ref: 'engineer://generate-implementation/storage_uniform_access/gcp', effort_hours: 0.1, automation: 'auto_fixable' }
       });
@@ -276,9 +276,9 @@ const serviceHandlers = {
       }
 
       const logging = b.logging_config?.logBucket;
-      if (logging) evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.2', status: 'pass', severity: 'info' });
+      if (logging) evaluations.push({ control_framework: 'SCF', control_id: 'MON-03', status: 'pass', severity: 'info' });
       else evaluations.push({
-        control_framework: 'SCF', control_id: 'MON-01.2', status: 'fail', severity: 'low',
+        control_framework: 'SCF', control_id: 'MON-03', status: 'fail', severity: 'low',
         message: 'Bucket access logging not configured.',
         remediation: { summary: 'Enable access logging to a dedicated log sink bucket.', ref: 'engineer://generate-implementation/storage_logging/gcp', effort_hours: 0.25, automation: 'auto_fixable' }
       });
@@ -302,7 +302,7 @@ const serviceHandlers = {
           ? { control_framework: 'SCF', control_id: 'MON-02', status: 'pass', severity: 'info', message: `Audit logs are exported by: ${auditSinks.map(s => s.name).join(', ')}.` }
           : { control_framework: 'SCF', control_id: 'MON-02', status: 'inconclusive', severity: 'medium', message: `Could not tell from their filters whether these sinks export audit logs: ${own.map(s => s.name).join(', ')}. Check that one includes cloudaudit.googleapis.com.` });
         evaluations.push({
-          control_framework: 'SCF', control_id: 'MON-02.1', status: 'inconclusive', severity: 'medium',
+          control_framework: 'SCF', control_id: 'MON-08', status: 'inconclusive', severity: 'medium',
           message: `This scan does not read who can access the sink destinations. Check that none is public: ${[...new Set(own.map(s => s.destination))].join(', ')}.`
         });
       } else {

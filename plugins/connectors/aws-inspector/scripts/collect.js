@@ -131,27 +131,27 @@ async function collectIAM(ctx, log) {
     const sum = JSON.parse((await aws(ctx.env, ['iam', 'get-account-summary', '--output', 'json'])).stdout);
     const s = sum.SummaryMap || {};
     if (s.AccountMFAEnabled === 1) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.1', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info' });
     } else {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-01.1',
+        control_framework: 'SCF', control_id: 'IAC-06',
         status: 'fail', severity: 'critical',
         message: 'Root account does not have MFA enabled.',
         remediation: { summary: 'Enable a hardware or virtual MFA device on the root user immediately.', ref: 'engineer://generate-implementation/root_mfa/aws', effort_hours: 0.25, automation: 'manual' }
       });
     }
     if (s.AccountAccessKeysPresent === 0) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.1', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-16', status: 'pass', severity: 'info' });
     } else {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-15.1',
+        control_framework: 'SCF', control_id: 'IAC-16',
         status: 'fail', severity: 'critical',
         message: 'Root account has active access keys. These should never exist.',
         remediation: { summary: 'Delete root access keys; use IAM users/roles for programmatic access.', ref: 'engineer://generate-implementation/root_keys/aws', effort_hours: 0.1, automation: 'manual' }
       });
     }
   } catch (err) {
-    for (const control_id of ['IAC-01.1', 'IAC-15.1']) {
+    for (const control_id of ['IAC-06', 'IAC-16']) {
       evaluations.push({ control_framework: 'SCF', control_id, status: 'inconclusive', severity: 'medium', message: `Could not read account summary: ${err.message}` });
     }
     ctx.errors.push({ service: 'iam', error: err.message });
@@ -169,10 +169,10 @@ async function collectIAM(ctx, log) {
     if (!p.ExpirePasswords || (p.MaxPasswordAge || 365) > 90) issues.push(`MaxPasswordAge=${p.MaxPasswordAge || 'unset'} (>90)`);
     if ((p.PasswordReusePrevention || 0) < 24) issues.push(`PasswordReusePrevention=${p.PasswordReusePrevention || 0} (<24)`);
     if (issues.length === 0) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10.1', status: 'pass', severity: 'info' });
     } else {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-02',
+        control_framework: 'SCF', control_id: 'IAC-10.1',
         status: 'fail', severity: 'high',
         message: `Password policy weaknesses: ${issues.join(', ')}.`,
         remediation: { summary: 'Tighten the account password policy to the FedRAMP/NIST baseline.', ref: 'engineer://generate-implementation/password_policy/aws', effort_hours: 0.25, automation: 'auto_fixable' }
@@ -181,13 +181,13 @@ async function collectIAM(ctx, log) {
   } catch (err) {
     if (/NoSuchEntity/.test(err.message)) {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-02',
+        control_framework: 'SCF', control_id: 'IAC-10.1',
         status: 'fail', severity: 'high',
         message: 'No account password policy is configured (NoSuchEntity).',
         remediation: { summary: 'Create a password policy meeting the FedRAMP/NIST baseline.', ref: 'engineer://generate-implementation/password_policy/aws', effort_hours: 0.25, automation: 'auto_fixable' }
       });
     } else {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-02', status: 'inconclusive', severity: 'high', message: `Could not read password policy: ${err.message}` });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10.1', status: 'inconclusive', severity: 'high', message: `Could not read password policy: ${err.message}` });
       ctx.errors.push({ service: 'iam', error: err.message });
     }
   }
@@ -266,35 +266,35 @@ async function collectS3(ctx, log) {
       const pab = JSON.parse(stdout).PublicAccessBlockConfiguration || {};
       const allOn = pab.BlockPublicAcls && pab.IgnorePublicAcls && pab.BlockPublicPolicy && pab.RestrictPublicBuckets;
       evaluations.push(allOn
-        ? { control_framework: 'SCF', control_id: 'DCH-01.2', status: 'pass', severity: 'info' }
+        ? { control_framework: 'SCF', control_id: 'IAC-20', status: 'pass', severity: 'info' }
         : {
-            control_framework: 'SCF', control_id: 'DCH-01.2', status: 'fail', severity: 'critical',
+            control_framework: 'SCF', control_id: 'IAC-20', status: 'fail', severity: 'critical',
             message: 'Public access block is not fully enforced.',
             remediation: { summary: 'Enable all four public access block settings.', ref: 'engineer://generate-implementation/s3_public_access/aws', effort_hours: 0.1, automation: 'auto_fixable' }
           });
     } catch (err) {
       if (/NoSuchPublicAccessBlockConfiguration/.test(err.message)) {
         evaluations.push({
-          control_framework: 'SCF', control_id: 'DCH-01.2', status: 'fail', severity: 'critical',
+          control_framework: 'SCF', control_id: 'IAC-20', status: 'fail', severity: 'critical',
           message: 'No public access block configured.',
           remediation: { summary: 'Apply a bucket-level public access block with all four settings enabled.', ref: 'engineer://generate-implementation/s3_public_access/aws', effort_hours: 0.1, automation: 'auto_fixable' }
         });
       } else {
-        evaluations.push({ control_framework: 'SCF', control_id: 'DCH-01.2', status: 'inconclusive', severity: 'medium', message: err.message });
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-20', status: 'inconclusive', severity: 'medium', message: err.message });
       }
     }
 
     try {
       const { stdout } = await aws(ctx.env, ['s3api', 'get-bucket-versioning', '--bucket', name, '--output', 'json']);
       const v = JSON.parse(stdout || '{}');
-      if (v.Status === 'Enabled') evaluations.push({ control_framework: 'SCF', control_id: 'AST-05', status: 'pass', severity: 'info' });
+      if (v.Status === 'Enabled') evaluations.push({ control_framework: 'SCF', control_id: 'BCD-11', status: 'pass', severity: 'info' });
       else evaluations.push({
-        control_framework: 'SCF', control_id: 'AST-05', status: 'fail', severity: 'medium',
+        control_framework: 'SCF', control_id: 'BCD-11', status: 'fail', severity: 'medium',
         message: `Versioning not enabled (status: ${v.Status || 'unset'}).`,
         remediation: { summary: 'Enable versioning for buckets that hold production or audit data.', ref: 'engineer://generate-implementation/s3_versioning/aws', effort_hours: 0.1, automation: 'auto_fixable' }
       });
     } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'AST-05', status: 'inconclusive', severity: 'low', message: err.message });
+      evaluations.push({ control_framework: 'SCF', control_id: 'BCD-11', status: 'inconclusive', severity: 'low', message: err.message });
     }
 
     findings.push({
@@ -352,9 +352,9 @@ async function collectCloudTrail(ctx, region, log) {
       remediation: { summary: 'Convert to a multi-region trail.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 0.25, automation: 'auto_fixable' }
     });
 
-    if (t.LogFileValidationEnabled) evaluations.push({ control_framework: 'SCF', control_id: 'MON-02.1', status: 'pass', severity: 'info' });
+    if (t.LogFileValidationEnabled) evaluations.push({ control_framework: 'SCF', control_id: 'MON-08', status: 'pass', severity: 'info' });
     else evaluations.push({
-      control_framework: 'SCF', control_id: 'MON-02.1', status: 'fail', severity: 'medium',
+      control_framework: 'SCF', control_id: 'MON-08', status: 'fail', severity: 'medium',
       message: 'Log file validation is disabled.',
       remediation: { summary: 'Enable log file validation to detect tampering.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 0.1, automation: 'auto_fixable' }
     });
@@ -373,14 +373,14 @@ async function evaluateLogging(ctx, region, trail) {
   try {
     // Shadow and organization trails are only found by ARN, not by name.
     const st = JSON.parse((await aws(ctx.env, ['cloudtrail', 'get-trail-status', '--name', trail.TrailARN || trail.Name, '--region', region, '--output', 'json'])).stdout);
-    if (st.IsLogging) return { control_framework: 'SCF', control_id: 'MON-02.2', status: 'pass', severity: 'info' };
+    if (st.IsLogging) return { control_framework: 'SCF', control_id: 'MON-03', status: 'pass', severity: 'info' };
     return {
-      control_framework: 'SCF', control_id: 'MON-02.2', status: 'fail', severity: 'high',
+      control_framework: 'SCF', control_id: 'MON-03', status: 'fail', severity: 'high',
       message: `Trail '${trail.Name}' is not actively logging.`,
       remediation: { summary: 'Start logging on the trail.', ref: 'engineer://generate-implementation/audit_logging/aws', effort_hours: 0.1, automation: 'auto_fixable' }
     };
   } catch (err) {
-    return { control_framework: 'SCF', control_id: 'MON-02.2', status: 'inconclusive', severity: 'medium', message: `Could not read the status of trail '${trail.Name}': ${err.message}` };
+    return { control_framework: 'SCF', control_id: 'MON-03', status: 'inconclusive', severity: 'medium', message: `Could not read the status of trail '${trail.Name}': ${err.message}` };
   }
 }
 

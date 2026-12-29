@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "END-03",
+      "control_id": "END-04",
       "status": "pass",
       "severity": "info",
       "message": "Falcon host 'laptop-01' has recent sensor telemetry."

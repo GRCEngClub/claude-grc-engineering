@@ -33,10 +33,10 @@ For each repository in scope, the connector emits evaluations against SCF contro
 | SCF ID | Check | Typical severity |
 |---|---|---|
 | `CHG-02` — Configuration Change Control | Default branch requires an approving review, through a protection rule or a ruleset | high if the branch has neither, medium if they require no review |
-| `CHG-02.1` — Change Approval | Required status checks configured | medium |
+| `CHG-02.2` — Test, Validate & Document Changes | Required status checks configured | medium |
 | `IAO-04` — Secure Coding | CodeQL / code scanning enabled | medium |
 | `MON-01` — Continuous Monitoring | Secret scanning enabled | high |
-| `MON-01.4` — Dependency monitoring | Dependabot alerts enabled | medium |
+| `VPM-06` — Vulnerability Scanning | Dependabot alerts enabled | medium |
 
 GitHub shows classic branch protection, secret scanning and Dependabot settings to repository admins only. Without admin access those checks are `inconclusive`, unless a ruleset already meets them.
 

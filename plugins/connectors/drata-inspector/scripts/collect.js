@@ -101,12 +101,12 @@ async function main(argv) {
 
 // The controls each workflow speaks to, for when it says nothing.
 const WORKFLOW_CONTROLS = {
-  summary: ['GOV-03', 'MON-01.2', 'DCH-04'],
+  summary: ['GOV-03', 'MON-01.2', 'CPL-02'],
   controls_failing: ['GOV-03'],
   monitors_failing: ['MON-01.2'],
-  connections: ['DCH-04'],
-  personnel: ['IAC-02'],
-  evidence: ['GOV-08']
+  connections: ['CPL-02'],
+  personnel: ['END-02'],
+  evidence: ['CPL-02']
 };
 
 function buildFindings({ outputs, runId, collectedAt, region, errors }) {
@@ -126,9 +126,9 @@ function buildFindings({ outputs, runId, collectedAt, region, errors }) {
     else orgEvaluations.push(inconclusive('MON-01.2', 'Drata reports no monitor that passes or fails. Check that monitors are enabled in Drata.'));
 
     const disconnected = Number(summary.connections?.disconnected || 0) + Number(summary.connections?.failed || 0) + Number(summary.connections?.never_connected || 0);
-    if (disconnected > 0) orgEvaluations.push(failMedium('DCH-04', `Drata reports ${disconnected} integration connection(s) disconnected, failed, or never connected.`, 'Reconnect Drata integrations used for automated evidence collection.'));
-    else if (Number(summary.connections?.connected) > 0) orgEvaluations.push(pass('DCH-04', 'Drata reports integration connections are active in the summary workflow.'));
-    else orgEvaluations.push(inconclusive('DCH-04', 'Drata reports no integration connection. Check that evidence sources are connected in Drata.'));
+    if (disconnected > 0) orgEvaluations.push(failMedium('CPL-02', `Drata reports ${disconnected} integration connection(s) disconnected, failed, or never connected.`, 'Reconnect Drata integrations used for automated evidence collection.'));
+    else if (Number(summary.connections?.connected) > 0) orgEvaluations.push(pass('CPL-02', 'Drata reports integration connections are active in the summary workflow.'));
+    else orgEvaluations.push(inconclusive('CPL-02', 'Drata reports no integration connection. Check that evidence sources are connected in Drata.'));
   }
 
   for (const err of errors) {
@@ -189,7 +189,7 @@ function buildFindings({ outputs, runId, collectedAt, region, errors }) {
       id: String(connection.id || connection.alias || connection.clientType),
       uri: null,
       accountId: region,
-      evaluations: [failMedium('DCH-04', `Drata connection '${connection.alias || connection.clientType || connection.id}' is ${connection.status}.`, 'Reconnect or retire stale Drata integrations so evidence automation remains reliable.')],
+      evaluations: [failMedium('CPL-02', `Drata connection '${connection.alias || connection.clientType || connection.id}' is ${connection.status}.`, 'Reconnect or retire stale Drata integrations so evidence automation remains reliable.')],
       raw: { connection },
       metadata: { provider_types: connection.providers || [] }
     }));
@@ -204,7 +204,7 @@ function buildFindings({ outputs, runId, collectedAt, region, errors }) {
       id: String(id),
       uri: null,
       accountId: region,
-      evaluations: [failMedium('IAC-02', `Drata personnel record has ${failing_devices || 0} failing device compliance check(s).`, 'Resolve personnel device compliance issues or document approved exceptions.')],
+      evaluations: [failMedium('END-02', `Drata personnel record has ${failing_devices || 0} failing device compliance check(s).`, 'Resolve personnel device compliance issues or document approved exceptions.')],
       raw: { personnel: { id, status, failing_devices } },
       metadata: { email_present: Boolean(email), employment_status: status || null }
     }));
@@ -218,7 +218,7 @@ function buildFindings({ outputs, runId, collectedAt, region, errors }) {
       id: String(evidence.id),
       uri: null,
       accountId: region,
-      evaluations: [failMedium('GOV-08', `Drata evidence '${evidence.name || evidence.id}' appears stale or expiring.`, 'Refresh the evidence artifact and verify linked controls still have current support.')],
+      evaluations: [failMedium('CPL-02', `Drata evidence '${evidence.name || evidence.id}' appears stale or expiring.`, 'Refresh the evidence artifact and verify linked controls still have current support.')],
       raw: { evidence },
       metadata: { updated_at: evidence.updatedAt || null, versions: evidence.versions || 0 }
     }));
@@ -232,7 +232,7 @@ function controlEvaluation(status, control) {
     case 'NO_OWNER':
       return failMedium('GOV-01', `Drata control ${control.code || control.id} has no owner.`, 'Assign a control owner in Drata and document accountability.');
     case 'NEEDS_EVIDENCE':
-      return failHigh('GOV-08', `Drata control ${control.code || control.id} needs evidence.`, 'Attach current evidence or fix the automated evidence source.');
+      return failHigh('CPL-02', `Drata control ${control.code || control.id} needs evidence.`, 'Attach current evidence or fix the automated evidence source.');
     case 'NOT_READY':
       return failHigh('GOV-03', `Drata control ${control.code || control.id} is not ready.`, 'Review control implementation status and close missing readiness tasks.');
     default:

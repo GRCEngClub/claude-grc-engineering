@@ -12,7 +12,7 @@ Findings are written to `~/.cache/claude-grc/findings/crowdstrike-inspector/<run
 
 Key SCF mappings:
 
-- `END-03`: endpoint sensor coverage
+- `END-04`: endpoint sensor coverage
 - `CFG-02`: prevention policies, always `inconclusive`
 - `MON-01.2`: detections, always `inconclusive`
 - `AST-02`: host groups, always `inconclusive`

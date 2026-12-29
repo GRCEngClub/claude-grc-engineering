@@ -32,10 +32,10 @@ Each testssl.sh finding is mapped first to one or more **SCF (Secure Controls Fr
 | testssl finding family | SCF anchors |
 |---|---|
 | Weak protocols (SSLv2/3, TLS 1.0/1.1) | `CRY-01`, `CRY-03`, `NET-09` |
-| Weak ciphers (NULL, EXPORT, 3DES, RC4, anon) | `CRY-01.2`, `CRY-05` |
+| Weak ciphers (NULL, EXPORT, 3DES, RC4, anon) | `CRY-01`, `CRY-03` |
 | Certificate posture (expiry, signature, chain, key size, OCSP, CT) | `CRY-08` |
 | Known CVEs (Heartbleed, ROBOT, POODLE, SWEET32, FREAK, LOGJAM, DROWN, BEAST, LUCKY13, …) | `VPM-01`, `VPM-06` |
-| HTTP transport headers (HSTS, HPKP, cookie flags) | `CRY-03`, `WEB-03`, `NET-09` |
+| HTTP transport headers (HSTS, HPKP, cookie flags) | `CRY-03`, `WEB-10`, `NET-09` |
 
 The SCF crosswalk fan-out resolves each anchor to its equivalent controls in:
 

@@ -56,9 +56,7 @@ async function main(argv) {
 
   try {
     raw.team = await slack('team.info', {}, token);
-    workspaceEvaluations.push(inconclusive('GOV-03', 'Slack workspace metadata is readable, which says nothing about this control. Check that your security policies and procedures are reviewed on schedule.'));
   } catch (err) {
-    workspaceEvaluations.push(inconclusive('GOV-03', `Slack team.info was unavailable: ${err.message}`));
     errors.push({ check: 'team.info', error: err.message });
   }
 
@@ -66,10 +64,10 @@ async function main(argv) {
   const twoFa = await adminProbe('users.info', { user: auth.user_id }, token);
   const { id, is_bot, has_2fa } = twoFa.raw?.user || {};
   raw.admins.user_info = twoFa.ok ? { id, is_bot, has_2fa } : twoFa.raw;
-  if (!twoFa.ok) workspaceEvaluations.push(inconclusive('IAC-02', `Slack 2FA enforcement requires admin visibility: ${twoFa.error}`));
-  else if (is_bot || typeof has_2fa !== 'boolean') workspaceEvaluations.push(inconclusive('IAC-02', `Slack does not report 2FA ${is_bot ? 'for a bot token' : 'to this token'}. Use the user token of an admin, or check in Slack's workspace settings that 2FA is required.`));
-  else if (has_2fa) workspaceEvaluations.push(pass('IAC-02', 'The inspected principal has 2FA enabled.'));
-  else workspaceEvaluations.push(failHigh('IAC-02', 'The inspected Slack principal does not have 2FA enabled.', 'Require 2FA for Slack users and administrators.'));
+  if (!twoFa.ok) workspaceEvaluations.push(inconclusive('IAC-06', `Slack 2FA enforcement requires admin visibility: ${twoFa.error}`));
+  else if (is_bot || typeof has_2fa !== 'boolean') workspaceEvaluations.push(inconclusive('IAC-06', `Slack does not report 2FA ${is_bot ? 'for a bot token' : 'to this token'}. Use the user token of an admin, or check in Slack's workspace settings that 2FA is required.`));
+  else if (has_2fa) workspaceEvaluations.push(pass('IAC-06', 'The inspected principal has 2FA enabled.'));
+  else workspaceEvaluations.push(failHigh('IAC-06', 'The inspected Slack principal does not have 2FA enabled.', 'Require 2FA for Slack users and administrators.'));
 
   // The API shows retention for one channel, never the workspace default, so a person has to look.
   const channel = config.defaults?.retention_channel_id;
@@ -77,10 +75,10 @@ async function main(argv) {
   if (channel) {
     const retention = await adminProbe('admin.conversations.getCustomRetention', { channel_id: channel }, token, 'POST');
     raw.retention = retention.raw;
-    if (!retention.ok) workspaceEvaluations.push(inconclusive('DCH-07', `Slack retention policy requires admin or channel-specific visibility: ${retention.error}`));
-    else workspaceEvaluations.push(inconclusive('DCH-07', `Channel ${channel} ${retention.raw.is_policy_enabled ? `keeps messages for ${retention.raw.duration_days} days` : 'has no retention policy of its own'}. ${checkRetention}`));
+    if (!retention.ok) workspaceEvaluations.push(inconclusive('DCH-18', `Slack retention policy requires admin or channel-specific visibility: ${retention.error}`));
+    else workspaceEvaluations.push(inconclusive('DCH-18', `Channel ${channel} ${retention.raw.is_policy_enabled ? `keeps messages for ${retention.raw.duration_days} days` : 'has no retention policy of its own'}. ${checkRetention}`));
   } else {
-    workspaceEvaluations.push(inconclusive('DCH-07', `Slack's API does not show the workspace retention policy. ${checkRetention}`));
+    workspaceEvaluations.push(inconclusive('DCH-18', `Slack's API does not show the workspace retention policy. ${checkRetention}`));
   }
 
   const apps = await adminProbe('admin.apps.approved.list', { limit: 100 }, token);
@@ -95,13 +93,13 @@ async function main(argv) {
 
   const dlp = await adminProbe('discovery.enterprise.info', {}, token);
   if (dlp.ok) {
-    workspaceEvaluations.push(inconclusive('DLP-01', 'This token may use Slack\'s Discovery API, which does not show that anything uses it to prevent data loss. Check that a DLP tool is connected and covers this workspace.'));
+    workspaceEvaluations.push(inconclusive('NET-17', 'This token may use Slack\'s Discovery API, which does not show that anything uses it to prevent data loss. Check that a DLP tool is connected and covers this workspace.'));
   } else {
     raw.dlp = dlp.raw;
-    workspaceEvaluations.push(inconclusive('DLP-01', `Slack DLP/discovery visibility requires Enterprise Grid or discovery scopes: ${dlp.error}`));
+    workspaceEvaluations.push(inconclusive('NET-17', `Slack DLP/discovery visibility requires Enterprise Grid or discovery scopes: ${dlp.error}`));
   }
 
-  workspaceEvaluations.push(inconclusive('IAC-04', 'Slack SSO and session-duration enforcement are not exposed by the standard bot token API; verify in Enterprise Admin settings or provide an admin-scoped integration.'));
+  workspaceEvaluations.push(inconclusive('IAC-02', 'Slack SSO and session-duration enforcement are not exposed by the standard bot token API; verify in Enterprise Admin settings or provide an admin-scoped integration.'));
 
   findings.push({
     schema_version: '1.0.0',

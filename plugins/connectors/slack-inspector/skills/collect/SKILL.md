@@ -23,12 +23,11 @@ Slack's API can prove one of these. The rest are always `inconclusive`: the find
 
 | Control | Result |
 |---|---|
-| `IAC-02` | passes when the account the token belongs to has 2FA on, fails when it has not. It covers that account only, not the workspace |
-| `IAC-04` | SSO and session duration: not available from the API |
-| `DCH-07` | retention: one channel's own policy, when `retention_channel_id` is set under `defaults:` in the connector config |
+| `IAC-06` | passes when the account the token belongs to has 2FA on, fails when it has not. It covers that account only, not the workspace |
+| `IAC-02` | SSO and session duration: not available from the API |
+| `DCH-18` | retention: one channel's own policy, when `retention_channel_id` is set under `defaults:` in the connector config |
 | `TPM-03` | number of approved apps |
-| `DLP-01` | whether the token may use the Discovery API |
-| `GOV-03` | not available from the API |
+| `NET-17` | whether the token may use the Discovery API |
 
 Slack exposes several of these only to Enterprise plans or admin-scoped tokens. The message names the missing scope.
 

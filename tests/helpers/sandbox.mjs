@@ -157,6 +157,10 @@ const serialiseRoute = key => route => {
   return { ...route, [key]: matcher instanceof RegExp ? { pattern: matcher.source, flags: matcher.flags } : matcher };
 };
 
+// A made-up control ID validates, but no framework maps to it, so the finding would vanish from every report.
+const { families } = require('../fixtures/scf/control-ids.json');
+const isScfControl = id => (families[id.split('-')[0]] ?? '').split(' ').includes(id.split('-')[1]);
+
 let validateFinding;
 export function assertValidFinding(doc) {
   if (!validateFinding) {
@@ -166,6 +170,8 @@ export function assertValidFinding(doc) {
     validateFinding = ajv.compile(JSON.parse(fs.readFileSync(repoPath('schemas/finding.schema.json'), 'utf8')));
   }
   assert.ok(validateFinding(doc), `not a valid Finding: ${JSON.stringify(validateFinding.errors)}\n${JSON.stringify(doc, null, 2)}`);
+  const unknown = doc.evaluations.filter(e => e.control_framework === 'SCF' && !isScfControl(e.control_id)).map(e => e.control_id);
+  assert.deepEqual(unknown, [], `not in the SCF: ${unknown.join(', ')}`);
 }
 
 // { 'CRY-05': 'fail', ... } for the findings about one resource. Throws when a
@@ -181,8 +187,10 @@ export function statuses(findings, resourceId) {
   return out;
 }
 
-export function evaluation(findings, resourceId, controlId) {
-  const found = findings.filter(d => d.resource.id === resourceId).flatMap(d => d.evaluations).find(e => e.control_id === controlId);
+// `about` picks by message when a resource has several evaluations of one control.
+export function evaluation(findings, resourceId, controlId, about) {
+  const found = findings.filter(d => d.resource.id === resourceId).flatMap(d => d.evaluations)
+    .find(e => e.control_id === controlId && (!about || about.test(e.message)));
   assert.ok(found, `no ${controlId} evaluation for ${resourceId}`);
   return found;
 }

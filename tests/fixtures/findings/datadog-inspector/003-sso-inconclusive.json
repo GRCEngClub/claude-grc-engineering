@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-04",
+      "control_id": "IAC-02",
       "status": "inconclusive",
       "severity": "info",
       "message": "Datadog SSO enforcement could not be evaluated from available API permissions: Forbidden."

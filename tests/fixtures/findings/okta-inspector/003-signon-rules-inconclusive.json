@@ -12,7 +12,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-15",
+      "control_id": "IAC-14",
       "status": "inconclusive",
       "severity": "low",
       "message": "Rules fetch failed: Okta rate limit on /api/v1/policies/signon-example/rules."

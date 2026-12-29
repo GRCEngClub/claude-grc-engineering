@@ -13,8 +13,8 @@ Collect Tenable vulnerability-management posture and write Finding documents to:
 
 Coverage:
 
-- `VPM-02`: a scan passes when it has a recurring schedule that is switched on and its last run completed. Any other scan is `inconclusive`. An account without scans fails.
-- `VPM-03`: always `inconclusive`. The scan list does not say whether a scan uses credentials; check the scan's settings.
+- `VPM-06`: a scan passes when it has a recurring schedule that is switched on and its last run completed. Any other scan is `inconclusive`. An account without scans fails.
+- `VPM-06.3`: always `inconclusive`. The scan list does not say whether a scan uses credentials; check the scan's settings.
 - `VPM-04`: fails when a vulnerability was first found more than `max_vulnerability_age_days` (connector config, default 30) ago. `inconclusive` when Tenable gives no dates, which is what its documented API does.
 
 Options:

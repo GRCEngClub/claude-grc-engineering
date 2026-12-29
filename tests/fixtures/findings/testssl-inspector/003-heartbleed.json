@@ -49,10 +49,10 @@
     },
     {
       "control_framework": "SCF",
-      "control_id": "VPM-03",
+      "control_id": "VPM-01",
       "status": "fail",
       "severity": "critical",
-      "message": "Heartbleed (CVE-2014-0160) — vulnerable, info leak. VPM-03 requires remediation of identified vulnerabilities within risk-based timeframes."
+      "message": "Heartbleed (CVE-2014-0160) — vulnerable, info leak. VPM-01 requires a vulnerability and patch management program."
     }
   ],
   "findings": [
@@ -67,7 +67,7 @@
         "NIST-800-53-r5:SI-2",
         "PCI-DSS-4.0:6.3.3",
         "ISO-27002-2022:8.8",
-        "SCF:VPM-03"
+        "SCF:VPM-01"
       ]
     }
   ],

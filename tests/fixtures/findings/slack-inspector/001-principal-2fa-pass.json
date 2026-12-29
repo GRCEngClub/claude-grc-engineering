@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "IAC-02",
+      "control_id": "IAC-06",
       "status": "pass",
       "severity": "info",
       "message": "The inspected principal has 2FA enabled."

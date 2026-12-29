@@ -21,10 +21,10 @@ The collector appends a run manifest to:
 
 | Control | Passes when | Otherwise |
 |---|---|---|
-| `LOG-05` | an index keeps events for at least the minimum number of days | fails |
-| `LOG-08` | the `_audit` index received events in the last 24 hours | fails when it is missing or disabled; `inconclusive` when it has no recent events |
-| `IAC-07` | a role holds no broad admin capability, its own or inherited; no saved search is shared with an app or globally | fails |
-| `IAC-04` | no user signs in with a local Splunk password | fails |
+| `MON-10` | an index keeps events for at least the minimum number of days | fails |
+| `MON-03` | the `_audit` index received events in the last 24 hours | fails when it is missing or disabled; `inconclusive` when it has no recent events |
+| `IAC-21` | a role holds no broad admin capability, its own or inherited; no saved search is shared with an app or globally | fails |
+| `IAC-02` | no user signs in with a local Splunk password | fails |
 
 What the account may not read, or Splunk returns empty, is `inconclusive`, never a pass.
 

@@ -37,9 +37,9 @@ test('a host reporting this week passes, a silent or offline one fails, one with
   assert.match(stdout, /^crowdstrike-inspector: 7 resources, 7 evaluations, 2 failing, 4 inconclusive\.\n$/);
 
   const findings = sandbox.findings(SOURCE);
-  const results = Object.fromEntries(['ok', 'stale', 'offline', 'undated'].map(id => [id, statuses(findings, id)['END-03']]));
+  const results = Object.fromEntries(['ok', 'stale', 'offline', 'undated'].map(id => [id, statuses(findings, id)['END-04']]));
   assert.deepEqual(results, { ok: 'pass', stale: 'fail', offline: 'fail', undated: 'inconclusive' });
-  assert.equal(evaluation(findings, 'stale', 'END-03').severity, 'high');
+  assert.equal(evaluation(findings, 'stale', 'END-04').severity, 'high');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 2, medium: 0, low: 0, info: 0 });
 });
 
@@ -56,7 +56,7 @@ test('hosts beyond --limit are reported as not checked', async t => {
   const { sandbox, collect } = setup(t, [...hosts([host('a'), host('b')], 2300), ...policies]);
   await collect('--limit=2');
   assert.match(sandbox.calls('fetch')[1].url, /limit=2$/);
-  const { status, message } = evaluation(sandbox.findings(SOURCE), TENANT, 'END-03');
+  const { status, message } = evaluation(sandbox.findings(SOURCE), TENANT, 'END-04');
   assert.equal(status, 'inconclusive');
   assert.match(message, /2 of 2300 Falcon hosts/);
 });
@@ -76,7 +76,7 @@ for (const [name, routes, code, message] of [
   test(`${name}: endpoint coverage is inconclusive`, async t => {
     const { sandbox, collect } = setup(t, [...policies, ...routes]);
     assert.equal((await collect()).code, code);
-    const finding = evaluation(sandbox.findings(SOURCE), TENANT, 'END-03');
+    const finding = evaluation(sandbox.findings(SOURCE), TENANT, 'END-04');
     assert.equal(finding.status, 'inconclusive');
     assert.match(finding.message, message);
   });

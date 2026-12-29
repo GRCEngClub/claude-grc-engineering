@@ -44,9 +44,9 @@ async function main(argv) {
   findings.push(tenant(ctx, [
     evalMfa(results.users),
     evalNetworkPolicy(results.network_policy),
-    evalCount(results.masking_policies, 'DCH-06', 'masking policies', 'cover every column with sensitive data'),
-    evalCount(results.row_access_policies, 'DCH-07', 'row access policies', 'cover every table that needs them'),
-    inconclusive('IAC-04', 'This connector does not read Snowflake session policies. Check that a session policy with a suitable SESSION_IDLE_TIMEOUT_MINS is set on the account.'),
+    evalCount(results.masking_policies, 'DCH-03.2', 'masking policies', 'cover every column with sensitive data'),
+    evalCount(results.row_access_policies, 'IAC-20.1', 'row access policies', 'cover every table that needs them'),
+    inconclusive('IAC-25', 'This connector does not read Snowflake session policies. Check that a session policy with a suitable SESSION_IDLE_TIMEOUT_MINS is set on the account.'),
     evalRetention(results.databases, config.defaults?.min_retention_days || 1)
   ], raw));
   await fs.mkdir(CACHE_DIR, { recursive: true });
@@ -80,16 +80,16 @@ function firstLine(text) { return String(text || '').trim().split('\n')[0]; }
 // Snowflake does not let these user types enroll in MFA or sign in with a password.
 const NO_MFA_POSSIBLE = ['SERVICE', 'SERVICE_AGENT', 'SNOWFLAKE_SERVICE'];
 function evalMfa({ ok, rows, error }) {
-  if (!ok) return inconclusive('IAC-02', `Snowflake user MFA posture could not be evaluated: ${error}`);
+  if (!ok) return inconclusive('IAC-06', `Snowflake user MFA posture could not be evaluated: ${error}`);
   const active = rows.filter(r => !truthy(r.DISABLED ?? r.disabled) && !NO_MFA_POSSIBLE.includes(r.TYPE ?? r.type));
-  if (!active.length) return inconclusive('IAC-02', 'Snowflake returned no active users. Check that the role may read SNOWFLAKE.ACCOUNT_USAGE.USERS.');
+  if (!active.length) return inconclusive('IAC-06', 'Snowflake returned no active users. Check that the role may read SNOWFLAKE.ACCOUNT_USAGE.USERS.');
   const noMfa = active.filter(r => !truthy(r.HAS_MFA ?? r.has_mfa));
-  return noMfa.length ? failHigh('IAC-02', `${noMfa.length} active Snowflake user(s) do not show MFA enabled.`, 'Require MFA or federated SSO controls for Snowflake users.') : pass('IAC-02', 'All inspected active Snowflake users show MFA enabled.');
+  return noMfa.length ? failHigh('IAC-06', `${noMfa.length} active Snowflake user(s) do not show MFA enabled.`, 'Require MFA or federated SSO controls for Snowflake users.') : pass('IAC-06', 'All inspected active Snowflake users show MFA enabled.');
 }
 function evalNetworkPolicy({ ok, rows, error }) {
-  if (!ok) return inconclusive('NET-06', `Snowflake network policies could not be evaluated: ${error}`);
+  if (!ok) return inconclusive('NET-04', `Snowflake network policies could not be evaluated: ${error}`);
   const active = rows[0]?.value ?? rows[0]?.VALUE;
-  return active ? pass('NET-06', `Network policy '${active}' is active for the Snowflake account.`) : inconclusive('NET-06', 'No network policy is active for the whole Snowflake account. Check whether every user and integration has its own.');
+  return active ? pass('NET-04', `Network policy '${active}' is active for the Snowflake account.`) : inconclusive('NET-04', 'No network policy is active for the whole Snowflake account. Check whether every user and integration has its own.');
 }
 // A policy protects nothing until it is attached, and the API cannot say what is sensitive.
 function evalCount({ ok, rows, error }, control, label, check) {
@@ -98,14 +98,14 @@ function evalCount({ ok, rows, error }, control, label, check) {
   return inconclusive(control, count > 0 ? `Snowflake account has ${count} ${label}. Check that they ${check}.` : `No Snowflake ${label} were detected; verify applicability for sensitive datasets.`);
 }
 function evalRetention({ ok, rows, error }, minDays) {
-  if (!ok) return inconclusive('DCH-09', `Snowflake data retention settings could not be evaluated: ${error}`);
+  if (!ok) return inconclusive('BCD-11', `Snowflake data retention settings could not be evaluated: ${error}`);
   // Shared, imported and application databases are not the account's own data.
   const own = rows.filter(r => r.kind === 'STANDARD' && !r.origin);
-  if (!own.length) return inconclusive('DCH-09', 'The role sees no databases of this account. Check that it may read them.');
+  if (!own.length) return inconclusive('BCD-11', 'The role sees no databases of this account. Check that it may read them.');
   const short = own.filter(r => !(Number(r.retention_time || 0) >= minDays));
   return short.length
-    ? failHigh('DCH-09', `${short.length} of ${own.length} Snowflake database(s) keep changed or deleted data for less than ${minDays} day(s): ${short.slice(0, 5).map(r => r.name).join(', ')}${short.length > 5 ? ', ...' : ''}.`, `Set DATA_RETENTION_TIME_IN_DAYS to at least ${minDays} on these databases.`)
-    : pass('DCH-09', `All ${own.length} Snowflake database(s) this role can see keep changed or deleted data for at least ${minDays} day(s).`);
+    ? failHigh('BCD-11', `${short.length} of ${own.length} Snowflake database(s) keep changed or deleted data for less than ${minDays} day(s): ${short.slice(0, 5).map(r => r.name).join(', ')}${short.length > 5 ? ', ...' : ''}.`, `Set DATA_RETENTION_TIME_IN_DAYS to at least ${minDays} on these databases.`)
+    : pass('BCD-11', `All ${own.length} Snowflake database(s) this role can see keep changed or deleted data for at least ${minDays} day(s).`);
 }
 function tenant(ctx, evaluations, raw) { return { schema_version: '1.0.0', source: SOURCE, source_version: SOURCE_VERSION, run_id: ctx.runId, collected_at: ctx.collectedAt, resource: { type: 'snowflake_account', id: ctx.account, uri: null, region: null, account_id: ctx.account }, evaluations, raw_attributes: raw, metadata: {} }; }
 function truthy(v) { return ['true', 'yes', '1', 'y'].includes(String(v).toLowerCase()); }

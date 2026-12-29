@@ -39,23 +39,23 @@ test('a well configured deployment passes', async t => {
   assert.equal(stdout, 'splunk-inspector: 6 resources, 6 evaluations, 0 failing (0 high, 0 medium), 0 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
-  assert.deepEqual(statuses(findings, BASE), { 'IAC-04': 'pass', 'IAC-07': 'pass', 'LOG-08': 'pass' });
-  assert.deepEqual(['main', 'analyst'].map(id => statuses(findings, id)), [{ 'LOG-05': 'pass' }, { 'IAC-07': 'pass' }]);
+  assert.deepEqual(statuses(findings, BASE), { 'IAC-02': 'pass', 'IAC-21': 'pass', 'MON-03': 'pass' });
+  assert.deepEqual(['main', 'analyst'].map(id => statuses(findings, id)), [{ 'MON-10': 'pass' }, { 'IAC-21': 'pass' }]);
   // Without count=0 Splunk returns only the first 30.
   assert.deepEqual(sandbox.calls('fetch').slice(1).map(c => new URL(c.url).searchParams.get('count')), ['0', '0', '0', '0']);
 });
 
 for (const [name, answers, resource, control, status, severity, message] of [
-  ['short retention', { indexes: entry([index('_audit', 180), index('web', 29)]) }, 'web', 'LOG-05', 'fail', 'high', /29 day\(s\), below 30/],
-  ['an index without a retention value', { indexes: entry([index('_audit', 180), index('web', 0)]) }, 'web', 'LOG-05', 'inconclusive', 'info', /does not expose/],
-  ['no audit index', { indexes: entry([index('main', 90)]) }, BASE, 'LOG-08', 'fail', 'high', /No Splunk _audit/],
-  ['a disabled audit index', { indexes: entry([index('_audit', 180, { disabled: true })]) }, BASE, 'LOG-08', 'fail', 'high', /disabled/],
-  ['an audit index that went quiet', { indexes: entry([index('_audit', 180, { maxTime: '2026-01-02T03:04:05-0700' })]) }, BASE, 'LOG-08', 'inconclusive', 'info', /no events from the last 24 hours/],
-  ['an admin role', { roles: entry([role('ops', ['admin_all_objects', 'search'])]) }, 'ops', 'IAC-07', 'fail', 'medium', /admin_all_objects/],
-  ['a role that inherits admin rights', { roles: entry([role('ops', ['search'], ['edit_roles'])]) }, 'ops', 'IAC-07', 'fail', 'medium', /edit_roles/],
-  ['a local user', { users: entry([user('jane.doe', 'Splunk'), user('b', 'LDAP')]) }, BASE, 'IAC-04', 'fail', 'medium', /^1 Splunk user/],
-  ['a user of unknown type', { users: entry([user('jane.doe', undefined)]) }, BASE, 'IAC-04', 'inconclusive', 'info', /how 1 user/],
-  ['a globally shared search', { searches: entry([search('global'), search('user')]) }, BASE, 'IAC-07', 'fail', 'medium', /^1 saved search/],
+  ['short retention', { indexes: entry([index('_audit', 180), index('web', 29)]) }, 'web', 'MON-10', 'fail', 'high', /29 day\(s\), below 30/],
+  ['an index without a retention value', { indexes: entry([index('_audit', 180), index('web', 0)]) }, 'web', 'MON-10', 'inconclusive', 'info', /does not expose/],
+  ['no audit index', { indexes: entry([index('main', 90)]) }, BASE, 'MON-03', 'fail', 'high', /No Splunk _audit/],
+  ['a disabled audit index', { indexes: entry([index('_audit', 180, { disabled: true })]) }, BASE, 'MON-03', 'fail', 'high', /disabled/],
+  ['an audit index that went quiet', { indexes: entry([index('_audit', 180, { maxTime: '2026-01-02T03:04:05-0700' })]) }, BASE, 'MON-03', 'inconclusive', 'info', /no events from the last 24 hours/],
+  ['an admin role', { roles: entry([role('ops', ['admin_all_objects', 'search'])]) }, 'ops', 'IAC-21', 'fail', 'medium', /admin_all_objects/],
+  ['a role that inherits admin rights', { roles: entry([role('ops', ['search'], ['edit_roles'])]) }, 'ops', 'IAC-21', 'fail', 'medium', /edit_roles/],
+  ['a local user', { users: entry([user('jane.doe', 'Splunk'), user('b', 'LDAP')]) }, BASE, 'IAC-02', 'fail', 'medium', /^1 Splunk user/],
+  ['a user of unknown type', { users: entry([user('jane.doe', undefined)]) }, BASE, 'IAC-02', 'inconclusive', 'info', /how 1 user/],
+  ['a globally shared search', { searches: entry([search('global'), search('user')]) }, BASE, 'IAC-21', 'fail', 'medium', /^1 saved search/],
 ]) {
   test(`${name}: ${control} is ${status}`, async t => {
     const { sandbox, collect } = setup(t, answers);
@@ -76,7 +76,7 @@ test('what the account may not read, or gets back empty, is never a pass or a fa
   for (const [answer, code, errors] of [[{ status: 403, json: { messages: [{ text: 'insufficient permission' }] } }, 4, 4], [entry([]), 0, 0]]) {
     const { sandbox, collect } = setup(t, { indexes: answer, roles: answer, users: answer, searches: answer });
     assert.equal((await collect()).code, code);
-    assert.deepEqual(statuses(sandbox.findings(SOURCE), BASE), { 'LOG-05': 'inconclusive', 'LOG-08': 'inconclusive', 'IAC-07': 'inconclusive', 'IAC-04': 'inconclusive' });
+    assert.deepEqual(statuses(sandbox.findings(SOURCE), BASE), { 'MON-10': 'inconclusive', 'MON-03': 'inconclusive', 'IAC-21': 'inconclusive', 'IAC-02': 'inconclusive' });
     assert.equal(sandbox.lastRun().errors, errors);
   }
 });

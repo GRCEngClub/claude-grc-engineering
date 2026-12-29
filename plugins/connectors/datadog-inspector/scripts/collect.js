@@ -51,8 +51,7 @@ async function main(argv) {
 
   try {
     raw.validate = { valid: (await dd('/api/v1/validate', { apiKey, appKey, site })).valid };
-    if (raw.validate.valid) evaluations.push(inconclusive('GOV-03', 'Datadog accepted the API key, which says nothing about this control. Check that your security policies and procedures are reviewed on schedule.'));
-    else fail(EXIT.AUTH, 'Datadog credential validation returned invalid.');
+    if (!raw.validate.valid) fail(EXIT.AUTH, 'Datadog credential validation returned invalid.');
   } catch (err) {
     fail(EXIT.AUTH, `Datadog credential validation failed: ${err.message}`);
   }
@@ -62,11 +61,11 @@ async function main(argv) {
   if (logs.ok) {
     const indexes = logs.raw?.indexes || [];
     const missingRetention = indexes.filter(i => !(i.num_retention_days >= 7));
-    if (indexes.length === 0) evaluations.push(inconclusive('DCH-07', 'Datadog log indexes API returned no indexes; verify logging scope manually.'));
-    else if (missingRetention.length) evaluations.push(failHigh('DCH-07', `${missingRetention.length} Datadog log index(es) have less than 7 days of retention or no retention value.`, 'Set retention on Datadog log indexes according to compliance and incident-response requirements.'));
-    else evaluations.push(pass('DCH-07', 'Datadog log indexes expose retention of at least 7 days.'));
+    if (indexes.length === 0) evaluations.push(inconclusive('MON-10', 'Datadog log indexes API returned no indexes; verify logging scope manually.'));
+    else if (missingRetention.length) evaluations.push(failHigh('MON-10', `${missingRetention.length} Datadog log index(es) have less than 7 days of retention or no retention value.`, 'Set retention on Datadog log indexes according to compliance and incident-response requirements.'));
+    else evaluations.push(pass('MON-10', 'Datadog log indexes expose retention of at least 7 days.'));
   } else {
-    evaluations.push(inconclusive('DCH-07', `Datadog log index retention could not be evaluated: ${logs.error}`));
+    evaluations.push(inconclusive('MON-10', `Datadog log index retention could not be evaluated: ${logs.error}`));
   }
 
   const monitors = await probe('/api/v1/monitor');
@@ -83,18 +82,18 @@ async function main(argv) {
   const yesterday = new Date(Date.now() - 86400000).toISOString();
   const audit = await probe(`/api/v2/audit/events?filter[from]=${yesterday}&page[limit]=1`);
   raw.audit = { events_since: yesterday, found: audit.raw?.data?.length ?? null };
-  if (!audit.ok) evaluations.push(inconclusive('LOG-08', `Datadog audit log coverage could not be evaluated: ${audit.error}`));
-  else if (raw.audit.found) evaluations.push(pass('LOG-08', 'Datadog Audit Trail recorded events in the last 24 hours.'));
-  else evaluations.push(inconclusive('LOG-08', 'Datadog Audit Trail returned no events for the last 24 hours. Check under Organization Settings > Audit Trail that it is on.'));
+  if (!audit.ok) evaluations.push(inconclusive('MON-03', `Datadog audit log coverage could not be evaluated: ${audit.error}`));
+  else if (raw.audit.found) evaluations.push(pass('MON-03', 'Datadog Audit Trail recorded events in the last 24 hours.'));
+  else evaluations.push(inconclusive('MON-03', 'Datadog Audit Trail returned no events for the last 24 hours. Check under Organization Settings > Audit Trail that it is on.'));
 
   const roles = await probe('/api/v2/roles?page[size]=100');
   raw.roles = roles.raw?.data?.map(({ id, attributes }) => ({ id, name: attributes?.name, user_count: attributes?.user_count }));
-  if (roles.ok) evaluations.push(inconclusive('IAC-07', `Datadog roles found: ${roles.raw?.meta?.page?.total_count ?? raw.roles?.length ?? 'unknown'}. Check that each role grants only what it needs and that people who left have no access.`));
-  else evaluations.push(inconclusive('IAC-07', `Datadog RBAC roles could not be evaluated: ${roles.error}`));
+  if (roles.ok) evaluations.push(inconclusive('IAC-08', `Datadog roles found: ${roles.raw?.meta?.page?.total_count ?? raw.roles?.length ?? 'unknown'}. Check that each role grants only what it needs and that people who left have no access.`));
+  else evaluations.push(inconclusive('IAC-08', `Datadog RBAC roles could not be evaluated: ${roles.error}`));
 
   const orgs = await probe('/api/v1/org');
   raw.sso = orgs.raw?.orgs?.map(({ public_id, settings }) => ({ public_id, saml: settings?.saml?.enabled, saml_strict_mode: settings?.saml_strict_mode?.enabled }));
-  evaluations.push(orgs.ok ? ssoEvaluation(raw.sso || []) : inconclusive('IAC-04', `Datadog SSO enforcement could not be evaluated from available API permissions: ${orgs.error}`));
+  evaluations.push(orgs.ok ? ssoEvaluation(raw.sso || []) : inconclusive('IAC-02', `Datadog SSO enforcement could not be evaluated from available API permissions: ${orgs.error}`));
 
   const findings = [{
     schema_version: '1.0.0',
@@ -260,9 +259,9 @@ function isCriticalMonitor(m) {
 // Strict mode means SAML is the only default way in. Without it, passwords or
 // Google sign-in may still be on, and the API does not say which.
 function ssoEvaluation(orgs) {
-  if (orgs.some(o => o.saml === false)) return failHigh('IAC-04', 'SAML single sign-on is off for Datadog.', 'Configure SAML in Datadog, then turn off the other login methods.');
-  if (orgs.length && orgs.every(o => o.saml_strict_mode === true)) return pass('IAC-04', 'Datadog requires SAML single sign-on (SAML strict). Exceptions for single users are not checked.');
-  return inconclusive('IAC-04', 'Datadog does not report SAML strict mode as on. Check under Organization Settings > Login Methods that only SAML is enabled.');
+  if (orgs.some(o => o.saml === false)) return failHigh('IAC-02', 'SAML single sign-on is off for Datadog.', 'Configure SAML in Datadog, then turn off the other login methods.');
+  if (orgs.length && orgs.every(o => o.saml_strict_mode === true)) return pass('IAC-02', 'Datadog requires SAML single sign-on (SAML strict). Exceptions for single users are not checked.');
+  return inconclusive('IAC-02', 'Datadog does not report SAML strict mode as on. Check under Organization Settings > Login Methods that only SAML is enabled.');
 }
 
 // `process.argv[1]` is undefined under `node --eval` and some embedders, where

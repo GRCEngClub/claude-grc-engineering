@@ -65,21 +65,21 @@ test('a well configured project passes everything but the sink destinations, whi
   assert.equal(code, 0);
   assert.equal(stdout, 'gcp-inspector: 5 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium), 1 inconclusive.\n');
   const docs = sandbox.findings('gcp-inspector');
-  assert.deepEqual(statuses(docs, PROJECT), { 'IAC-07.2': 'pass', 'IAC-15.1': 'pass' });
-  assert.deepEqual(statuses(docs, 'acme-data'), { 'DCH-01.2': 'pass', 'IAC-10': 'pass', 'CRY-05': 'pass', 'MON-01.2': 'pass' });
-  assert.deepEqual(statuses(docs, LOGGING), { 'MON-02': 'pass', 'MON-02.1': 'inconclusive' });
-  assert.match(evaluation(docs, LOGGING, 'MON-02.1').message, /storage\.googleapis\.com\/acme-logs/);
+  assert.deepEqual(statuses(docs, PROJECT), { 'IAC-21': 'pass', 'IAC-10': 'pass' });
+  assert.deepEqual(statuses(docs, 'acme-data'), { 'IAC-20': 'pass', 'CRY-05': 'pass', 'MON-03': 'pass' });
+  assert.deepEqual(statuses(docs, LOGGING), { 'MON-02': 'pass', 'MON-08': 'inconclusive' });
+  assert.match(evaluation(docs, LOGGING, 'MON-08').message, /storage\.googleapis\.com\/acme-logs/);
   assert.deepEqual(statuses(docs, `${RING}/cryptoKeys/data`), { 'CRY-09': 'pass' });
   assert.deepEqual(statuses(docs, `compute-${PROJECT}`), { 'IAC-02': 'pass' });
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
 
 for (const [name, override, resource, control, severity, message] of [
-  ['a user with roles/editor', iamPolicy({ role: 'roles/editor', members: ['user:dev@example.com'] }), PROJECT, 'IAC-07.2', 'high', /dev@example\.com \(roles\/editor\)/],
-  ['a service account key of 120 days', keyList(APP, 120), PROJECT, 'IAC-15.1', 'medium', /abc123 \(120d\)/],
-  ['a bucket without enforced public access prevention', bucket({ public_access_prevention: 'inherited' }), 'acme-data', 'DCH-01.2', 'critical', /'inherited'/],
-  ['a bucket with ACLs', bucket({ uniform_bucket_level_access: false }), 'acme-data', 'IAC-10', 'medium', /ACLs/],
-  ['a bucket without access logging', bucket({ logging_config: undefined }), 'acme-data', 'MON-01.2', 'low', /not configured/],
+  ['a user with roles/editor', iamPolicy({ role: 'roles/editor', members: ['user:dev@example.com'] }), PROJECT, 'IAC-21', 'high', /dev@example\.com \(roles\/editor\)/],
+  ['a service account key of 120 days', keyList(APP, 120), PROJECT, 'IAC-10', 'medium', /abc123 \(120d\)/],
+  ['a bucket without enforced public access prevention', bucket({ public_access_prevention: 'inherited' }), 'acme-data', 'IAC-20', 'critical', /'inherited'/],
+  ['a bucket with ACLs', bucket({ uniform_bucket_level_access: false }), 'acme-data', 'IAC-20', 'medium', /ACLs/],
+  ['a bucket without access logging', bucket({ logging_config: undefined }), 'acme-data', 'MON-03', 'low', /not configured/],
   ['a project with only the built-in log sinks', sinks(), LOGGING, 'MON-02', 'high', /Data Access logs only for 30 days/],
   ['a project whose own sink is disabled', sinks({ disabled: true }), LOGGING, 'MON-02', 'high', /No log sink/],
   ['a key that never rotates', key({ rotationPeriod: undefined }), `${RING}/cryptoKeys/data`, 'CRY-09', 'medium', /no automatic rotation/],
@@ -87,7 +87,7 @@ for (const [name, override, resource, control, severity, message] of [
   ['OS Login unset', osLogin(), `compute-${PROJECT}`, 'IAC-02', 'medium', /OS Login/],
 ]) {
   test(`${name} fails ${control} as ${severity}`, async t => {
-    const found = evaluation(await setup(t, [override]).findings(), resource, control);
+    const found = evaluation(await setup(t, [override]).findings(), resource, control, message);
     assert.deepEqual([found.status, found.severity], ['fail', severity]);
     assert.match(found.message, message);
   });
@@ -109,21 +109,21 @@ for (const [filter, status, over = {}] of [
 }
 
 for (const [name, override, resource, controls, code] of [
-  ['the IAM policy', denied(['projects', 'get-iam-policy']), PROJECT, ['IAC-07.2'], 4],
-  ['the service accounts', denied(['iam', 'service-accounts', 'list']), PROJECT, ['IAC-15.1'], 4],
-  ['one service account\'s keys', denied(['iam', 'service-accounts', 'keys']), PROJECT, ['IAC-15.1'], 0],
+  ['the IAM policy', denied(['projects', 'get-iam-policy']), PROJECT, ['IAC-21'], 4],
+  ['the service accounts', denied(['iam', 'service-accounts', 'list']), PROJECT, ['IAC-10'], 4],
+  ['one service account\'s keys', denied(['iam', 'service-accounts', 'keys']), PROJECT, ['IAC-10'], 0],
   ['the buckets', denied(['storage']), PROJECT, ['CRY-05'], 4],
   ['the sinks', denied(['logging']), LOGGING, ['MON-02'], 4],
   ['any key ring', denied(['kms', 'keyrings']), KMS, ['CRY-09'], 4],
   ['the key rings of one location', denied(/keyrings list --location=asia/), KMS, ['CRY-09'], 0],
   ['the keys of a ring', denied(['kms', 'keys']), RING, ['CRY-09'], 0],
   ['the compute metadata', denied(['compute']), `compute-${PROJECT}`, ['IAC-02'], 4],
-  ['bucket fields gcloud left out', bucket({ public_access_prevention: undefined, uniform_bucket_level_access: undefined }), 'acme-data', ['DCH-01.2', 'IAC-10'], 0],
+  ['bucket fields gcloud left out', bucket({ public_access_prevention: undefined, uniform_bucket_level_access: undefined }), 'acme-data', ['IAC-20'], 0],
 ]) {
   test(`not being able to read ${name} is inconclusive and exits ${code}`, async t => {
     const { sandbox, collect } = setup(t, [override]);
     assert.equal((await collect()).code, code);
-    for (const control of controls) assert.equal(evaluation(sandbox.findings('gcp-inspector'), resource, control).status, 'inconclusive');
+    for (const control of controls) assert.equal(statuses(sandbox.findings('gcp-inspector'), resource)[control], 'inconclusive');
   });
 }
 
@@ -133,7 +133,7 @@ test('an error is reported with gcloud\'s error line, not the warning above it',
 
 test('an old key still fails when another account\'s keys are unreadable', async t => {
   const docs = await setup(t, [accounts('locked@x.iam', APP), denied(/keys list --iam-account=locked/), keyList(APP, 200)]).findings('--services=iam');
-  assert.equal(evaluation(docs, PROJECT, 'IAC-15.1').status, 'fail');
+  assert.equal(evaluation(docs, PROJECT, 'IAC-10').status, 'fail');
 });
 
 test('a service whose API is off is not applicable, and so is a project without key rings', async t => {

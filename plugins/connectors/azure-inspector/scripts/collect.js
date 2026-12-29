@@ -107,15 +107,6 @@ const serviceHandlers = {
     const evaluations = [];
 
     try {
-      const defaults = await azJson(['ad', 'user', 'list', '--filter', "userType eq 'Member' and accountEnabled eq true", '--query', '[0:25].{id:id,userPrincipalName:userPrincipalName}', '--output', 'json']);
-      evaluations.push(defaults.length > 0
-        ? { control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: 'Azure CLI cannot determine per-user MFA or Conditional Access posture from this read-only query. Verify Entra ID authentication methods and Conditional Access policies in Microsoft Graph or the portal.' }
-        : { control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: 'No Entra user data returned.' });
-    } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.1', status: 'inconclusive', severity: 'medium', message: `Could not query Entra users: ${err.message}` });
-    }
-
-    try {
       const policies = [];
       for (let url = 'https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies'; url;) {
         const page = await azJson(['rest', '--method', 'GET', '--url', url]);
@@ -124,17 +115,22 @@ const serviceHandlers = {
       }
       const enabled = policies.filter(p => String(p.state).toLowerCase() === 'enabled');
       const baseline = enabled.find(requiresMfaEverywhere);
+      // Tenants without Conditional Access licenses can use security defaults instead.
+      const securityDefaults = !enabled.length
+        && (await azJson(['rest', '--method', 'GET', '--url', 'https://graph.microsoft.com/v1.0/policies/identitySecurityDefaultsEnforcementPolicy'])).isEnabled;
       evaluations.push(baseline
-        ? { control_framework: 'SCF', control_id: 'IAC-04', status: 'pass', severity: 'info', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps.${exclusionNote(baseline)}` }
+        ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info', message: `Conditional Access policy '${baseline.displayName || baseline.id}' requires MFA for all users and all apps.${exclusionNote(baseline)}` }
         : enabled.length
-          ? { control_framework: 'SCF', control_id: 'IAC-04', status: 'inconclusive', severity: 'medium', message: `${enabled.length} Conditional Access polic${enabled.length === 1 ? 'y is' : 'ies are'} enabled, but none requires MFA for all users and all apps without further conditions. Check in Entra ID that together they cover every sign-in.` }
-          : {
-              control_framework: 'SCF', control_id: 'IAC-04', status: 'fail', severity: 'high',
-              message: 'No enabled Conditional Access policies were found.',
+          ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: `${enabled.length} Conditional Access polic${enabled.length === 1 ? 'y is' : 'ies are'} enabled, but none requires MFA for all users and all apps without further conditions. Check in Entra ID that together they cover every sign-in.` }
+          : securityDefaults
+            ? { control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: 'Security defaults are on: administrators need MFA at every sign-in, other users only when Microsoft sees a risk. Check that this meets your requirements, or use Conditional Access.' }
+            : {
+              control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'high',
+              message: 'No enabled Conditional Access policies were found, and security defaults are off.',
               remediation: { summary: 'Create baseline Conditional Access policies for MFA, risky sign-ins, admin roles, and legacy authentication blocking.', ref: 'engineer://generate-implementation/conditional_access/azure', effort_hours: 3, automation: 'semi_automated' }
             });
     } catch (err) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-04', status: 'inconclusive', severity: 'medium', message: `Could not query Conditional Access policies through Microsoft Graph: ${err.message}` });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-06', status: 'inconclusive', severity: 'medium', message: `Could not query Conditional Access policies or security defaults through Microsoft Graph: ${err.message}` });
     }
 
     return [buildDoc(ctx, resource, evaluations)];
@@ -162,17 +158,17 @@ const serviceHandlers = {
           : { control_framework: 'SCF', control_id: 'CRY-05', status: 'inconclusive', severity: 'medium', message: 'Azure reported no blob or file encryption state for this storage account. Check it with az storage account show.' });
 
       evaluations.push(a.allowBlobPublicAccess === false
-        ? { control_framework: 'SCF', control_id: 'DCH-01.2', status: 'pass', severity: 'info' }
+        ? { control_framework: 'SCF', control_id: 'IAC-20', status: 'pass', severity: 'info' }
         : {
-            control_framework: 'SCF', control_id: 'DCH-01.2', status: 'fail', severity: 'critical',
+            control_framework: 'SCF', control_id: 'IAC-20', status: 'fail', severity: 'critical',
             message: 'Blob public access is allowed at the storage account level.',
             remediation: { summary: 'Set allowBlobPublicAccess=false and review container ACLs.', ref: 'engineer://generate-implementation/storage_public_access/azure', effort_hours: 0.25, automation: 'auto_fixable' }
           });
 
       evaluations.push(a.minimumTlsVersion && a.minimumTlsVersion !== 'TLS1_0' && a.minimumTlsVersion !== 'TLS1_1'
-        ? { control_framework: 'SCF', control_id: 'CRY-06', status: 'pass', severity: 'info' }
+        ? { control_framework: 'SCF', control_id: 'CRY-03', status: 'pass', severity: 'info' }
         : {
-            control_framework: 'SCF', control_id: 'CRY-06', status: 'fail', severity: 'medium',
+            control_framework: 'SCF', control_id: 'CRY-03', status: 'fail', severity: 'medium',
             message: `Minimum TLS version is ${a.minimumTlsVersion || 'unset'}.`,
             remediation: { summary: 'Set the storage account minimum TLS version to TLS1_2 or later.', ref: 'engineer://generate-implementation/storage_tls/azure', effort_hours: 0.25, automation: 'auto_fixable' }
           });
@@ -194,7 +190,7 @@ const serviceHandlers = {
     if (!vaults.length) {
       return [buildDoc(ctx, { type: 'azure_keyvault_subscription', id: ctx.subscriptionId, account_id: ctx.subscriptionId }, [
         { control_framework: 'SCF', control_id: 'BCD-11', status: 'not_applicable', severity: 'info', message: 'No Key Vaults found in subscription.' },
-        { control_framework: 'SCF', control_id: 'IAC-07.2', status: 'not_applicable', severity: 'info', message: 'No Key Vaults found in subscription.' }
+        { control_framework: 'SCF', control_id: 'IAC-08', status: 'not_applicable', severity: 'info', message: 'No Key Vaults found in subscription.' }
       ])];
     }
     const findings = [];
@@ -214,7 +210,7 @@ const serviceHandlers = {
         ({ properties } = await azJson(['keyvault', 'show', '--name', v.name, '--resource-group', group, '--subscription', ctx.subscriptionId, '--output', 'json']));
         if (!properties) throw new Error('the response has no properties');
       } catch (err) {
-        findings.push(buildDoc(ctx, resource, ['BCD-11', 'IAC-07.2'].map(control_id => (
+        findings.push(buildDoc(ctx, resource, ['BCD-11', 'IAC-08'].map(control_id => (
           { control_framework: 'SCF', control_id, status: 'inconclusive', severity: 'medium', message: `Could not read the Key Vault's settings: ${err.message}` }))));
         continue;
       }
@@ -237,9 +233,9 @@ const serviceHandlers = {
             remediation: { summary: 'Enable purge protection where regulatory retention or ransomware recovery requirements apply.', ref: 'engineer://generate-implementation/keyvault_purge_protection/azure', effort_hours: 0.5, automation: 'semi_automated' }
           });
       evaluations.push(properties.enableRbacAuthorization
-        ? { control_framework: 'SCF', control_id: 'IAC-07.2', status: 'pass', severity: 'info' }
+        ? { control_framework: 'SCF', control_id: 'IAC-08', status: 'pass', severity: 'info' }
         : {
-            control_framework: 'SCF', control_id: 'IAC-07.2', status: 'fail', severity: 'medium',
+            control_framework: 'SCF', control_id: 'IAC-08', status: 'fail', severity: 'medium',
             message: 'Key Vault uses access policies instead of Azure RBAC authorization.',
             remediation: { summary: 'Migrate Key Vault authorization to Azure RBAC and remove broad access policies.', ref: 'engineer://generate-implementation/keyvault_rbac/azure', effort_hours: 2, automation: 'semi_automated' }
           });

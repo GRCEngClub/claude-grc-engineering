@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "DCH-07",
+      "control_id": "MON-10",
       "status": "pass",
       "severity": "info",
       "message": "Datadog log indexes expose retention of at least 7 days."

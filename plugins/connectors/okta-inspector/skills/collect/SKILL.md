@@ -27,24 +27,24 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-01.2 | At least one active enrollment policy requires a factor other than a password or security question | high |
-| IAC-06 | Password policy meets baseline (length ≥14, complexity, age ≤90d, history ≥24) | high |
-| IAC-15 | Session maximum duration ≤ 12 hours | medium |
-| IAC-15.1 | Session idle timeout ≤ 15 minutes | medium |
+| IAC-06 | At least one active enrollment policy requires a factor other than a password or security question | high |
+| IAC-10.1 | Password policy meets baseline (length ≥14, complexity, age ≤90d, history ≥24) | high |
+| IAC-14 | Session maximum duration ≤ 12 hours | medium |
+| IAC-25 | Session idle timeout ≤ 15 minutes | medium |
 
 **Super admins**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-07.1 | At most 5 super admins | medium |
-| IAC-01.2 | Every super admin has MFA enrolled | critical |
-| IAC-01.3 | Every super admin has at least 2 factors (a backup) | high |
+| IAC-16 | At most 5 super admins | medium |
+| IAC-06 | Every super admin has MFA enrolled | critical |
+| IAC-10 | Every super admin has at least 2 factors (a backup) | high |
 
 **Users**:
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-15.1 | No users inactive > N days (default 90) still active | medium |
+| IAC-15.3 | No users inactive > N days (default 90) still active | medium |
 
 Whatever the token may not read, or Okta returns empty, is `inconclusive` for the controls above, never a pass.
 
@@ -78,7 +78,7 @@ A **Read-only** API token created in Okta admin is sufficient. The connector nev
 When policies miss the baseline, findings include specific remediation:
 
 ```
-IAC-06 — Password policy
+IAC-10.1 — Password policy
   fail (high): Okta default password policy 'Default Policy' has minLength=8 (<14),
                no history (<24), maxAgeDays=0 (unset).
   remediation: Tighten the policy for /api/v1/policies/{id} with {settings.password: {...}}.

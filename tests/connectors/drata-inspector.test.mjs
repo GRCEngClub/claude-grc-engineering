@@ -40,7 +40,7 @@ test('a compliant tenant passes', async t => {
   assert.equal(code, 0, stderr);
   assert.equal(stdout, 'drata-inspector: 1 resources, 3 evaluations, 0 failing (0 high, 0 medium), 0 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
-  assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'pass', 'MON-01.2': 'pass', 'DCH-04': 'pass' });
+  assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'pass', 'MON-01.2': 'pass', 'CPL-02': 'pass' });
 });
 
 test('every item Drata lists as a problem fails with its own control and severity', async t => {
@@ -58,9 +58,9 @@ test('every item Drata lists as a problem fails with its own control and severit
 
   const failures = sandbox.findings(SOURCE).flatMap(d => d.evaluations.map(e => [d.resource.id, e.control_id, e.status, e.severity].join(' ')));
   assert.deepEqual(failures.sort(), [
-    '2 DCH-04 fail medium', '55 IAC-02 fail medium', '7 MON-01.2 fail high', '9 GOV-08 fail medium',
-    'DCF-1 GOV-01 fail medium', 'DCF-2 GOV-08 fail high', 'DCF-3 GOV-03 fail high',
-    'drata-us DCH-04 fail medium', 'drata-us GOV-03 fail high', 'drata-us MON-01.2 fail high',
+    '2 CPL-02 fail medium', '55 END-02 fail medium', '7 MON-01.2 fail high', '9 CPL-02 fail medium',
+    'DCF-1 GOV-01 fail medium', 'DCF-2 CPL-02 fail high', 'DCF-3 GOV-03 fail high',
+    'drata-us CPL-02 fail medium', 'drata-us GOV-03 fail high', 'drata-us MON-01.2 fail high',
   ]);
   const everything = stdout + stderr + sandbox.files('~/.cache').map(f => sandbox.read(`~/.cache/${f}`)).join('');
   assert.doesNotMatch(everything, /jane\.doe/);
@@ -74,7 +74,7 @@ for (const [name, answer] of [
   test(`${name}: nothing passes`, async t => {
     const { sandbox, collect } = setup(t, { summary: { json: answer } });
     await collect();
-    assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'inconclusive', 'MON-01.2': 'inconclusive', 'DCH-04': 'inconclusive' });
+    assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'inconclusive', 'MON-01.2': 'inconclusive', 'CPL-02': 'inconclusive' });
   });
 }
 
@@ -84,20 +84,20 @@ test('a workflow the key may not run is inconclusive; the others still count', a
   assert.equal(code, 4);
   assert.match(stderr, /personnel did not complete: Drata API request failed \(403 Forbidden\)/);
   const findings = sandbox.findings(SOURCE);
-  assert.deepEqual(statuses(findings, TENANT), { 'GOV-03': 'pass', 'MON-01.2': 'pass', 'DCH-04': 'pass', 'IAC-02': 'inconclusive' });
+  assert.deepEqual(statuses(findings, TENANT), { 'GOV-03': 'pass', 'MON-01.2': 'pass', 'CPL-02': 'pass', 'END-02': 'inconclusive' });
   assert.equal(sandbox.lastRun().errors, 1);
 });
 
 test('an unreadable summary leaves its controls inconclusive', async t => {
   const { sandbox, collect } = setup(t, { summary: { stdout: 'Update available!' } });
   assert.equal((await collect('--quiet')).code, 4);
-  assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'inconclusive', 'MON-01.2': 'inconclusive', 'DCH-04': 'inconclusive' });
+  assert.deepEqual(statuses(sandbox.findings(SOURCE), TENANT), { 'GOV-03': 'inconclusive', 'MON-01.2': 'inconclusive', 'CPL-02': 'inconclusive' });
 });
 
 test('a list cut short by --limit says so', async t => {
   const { sandbox, collect } = setup(t, { evidence: { json: items('evidence', [{ id: 9, name: 'Pen test' }], 30) } });
   await collect('--limit=1', '--evidence-days=90');
-  assert.match(evaluation(sandbox.findings(SOURCE), TENANT, 'GOV-08').message, /listed 1 of 30 items/);
+  assert.ok(evaluation(sandbox.findings(SOURCE), TENANT, 'CPL-02', /listed 1 of 30 items/));
   assert.match(sandbox.calls('drata').at(-1).line, /evidence expiring --json --compact --days 90 --limit 1 /);
 });
 

@@ -99,9 +99,9 @@ async function main(argv) {
 
 // What each service checks, and the controls left open when a check cannot run.
 const SERVICES = {
-  policies: { passwordPolicies: ['IAC-06'], mfaPolicies: ['IAC-01.2'], signOnPolicies: ['IAC-15', 'IAC-15.1'] },
-  users: { users: ['IAC-15.1'] },
-  factors: { adminFactors: ['IAC-07.1', 'IAC-01.2', 'IAC-01.3'] }
+  policies: { passwordPolicies: ['IAC-10.1'], mfaPolicies: ['IAC-06'], signOnPolicies: ['IAC-14', 'IAC-25'] },
+  users: { users: ['IAC-15.3'] },
+  factors: { adminFactors: ['IAC-16', 'IAC-06', 'IAC-10'] }
 };
 
 // Knowledge factors: requiring only these is not MFA.
@@ -124,10 +124,10 @@ const checks = {
       if (!a.maxAgeDays || a.maxAgeDays > 90) issues.push(`maxAgeDays=${a.maxAgeDays || 'unset'} (>90)`);
       if ((a.historyCount || 0) < 24) issues.push(`historyCount=${a.historyCount || 0} (<24)`);
       if (issues.length === 0) {
-        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info' });
+        evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10.1', status: 'pass', severity: 'info' });
       } else {
         evaluations.push({
-          control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'high',
+          control_framework: 'SCF', control_id: 'IAC-10.1', status: 'fail', severity: 'high',
           message: `Password policy '${p.name}' is below baseline: ${issues.join(', ')}.`,
           remediation: {
             summary: 'Tighten password complexity, age, and history to FedRAMP/NIST baseline.',
@@ -155,10 +155,10 @@ const checks = {
     }
     const mfaResource = { type: 'okta_org_mfa_posture', id: `mfa-${ctx.orgId}`, account_id: ctx.orgId };
     if (mfaRequired) {
-      findings.push(buildDoc(ctx, mfaResource, [{ control_framework: 'SCF', control_id: 'IAC-01.2', status: 'pass', severity: 'info' }]));
+      findings.push(buildDoc(ctx, mfaResource, [{ control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info' }]));
     } else {
       findings.push(buildDoc(ctx, mfaResource, [{
-        control_framework: 'SCF', control_id: 'IAC-01.2', status: 'fail', severity: 'high',
+        control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'high',
         message: 'No active MFA enrollment policy requires at least one factor.',
         remediation: { summary: 'Configure an MFA enrollment policy requiring WebAuthn or TOTP for all users.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       }]));
@@ -179,7 +179,7 @@ const checks = {
         const longest = mostPermissiveSessionValue(rules, 'maxSessionLifetimeMinutes');
         const longestIdle = mostPermissiveSessionValue(rules, 'maxSessionIdleMinutes');
         evaluations.push(sessionEvaluation({
-          controlId: 'IAC-15',
+          controlId: 'IAC-14',
           policyName: p.name,
           value: longest,
           baselineMinutes: 720,
@@ -189,7 +189,7 @@ const checks = {
           missingMessage: `Policy '${p.name}' has no rule declaring maxSessionLifetimeMinutes; session lifetime could not be evaluated.`
         }));
         evaluations.push(sessionEvaluation({
-          controlId: 'IAC-15.1',
+          controlId: 'IAC-25',
           policyName: p.name,
           value: longestIdle,
           baselineMinutes: 15,
@@ -200,7 +200,7 @@ const checks = {
         }));
       } catch (err) {
         ctx.unreadable('sign-on rules', err);
-        evaluations.push(...['IAC-15', 'IAC-15.1'].map(id => inconclusive(id, `Rules fetch failed: ${err.message}`)));
+        evaluations.push(...['IAC-14', 'IAC-25'].map(id => inconclusive(id, `Rules fetch failed: ${err.message}`)));
       }
       findings.push(buildDoc(ctx, resource, evaluations));
     }
@@ -224,13 +224,13 @@ const checks = {
     const resource = { type: 'okta_user_inventory', id: `users-${ctx.orgId}`, account_id: ctx.orgId };
     const evaluations = [];
     if (!stale.length && !neverLogged.length) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.1', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-15.3', status: 'pass', severity: 'info' });
     } else {
       const parts = [];
       if (stale.length) parts.push(`${stale.length} user(s) inactive >${threshold}d`);
       if (neverLogged.length) parts.push(`${neverLogged.length} user(s) never logged in (activated >${threshold}d ago)`);
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-15.1', status: 'fail', severity: 'medium',
+        control_framework: 'SCF', control_id: 'IAC-15.3', status: 'fail', severity: 'medium',
         message: `${parts.join(' · ')}.`,
         remediation: {
           summary: `Deactivate or re-certify users inactive beyond ${threshold} days.`,
@@ -265,14 +265,14 @@ const checks = {
 
     if (admins.length > 5) {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-07.1', status: 'fail', severity: 'medium',
+        control_framework: 'SCF', control_id: 'IAC-16', status: 'fail', severity: 'medium',
         message: `${admins.length} super admins exceeds typical baseline (≤5).`,
         remediation: { summary: 'Use role-based admin delegation instead of blanket super-admin.', ref: 'engineer://generate-implementation/admin_scope/okta', effort_hours: 2, automation: 'manual' }
       });
     } else if (rolesUnread) {
-      evaluations.push(inconclusive('IAC-07.1', `${admins.length} super admins found, but the roles of ${rolesUnread} admin(s) could not be read.`));
+      evaluations.push(inconclusive('IAC-16', `${admins.length} super admins found, but the roles of ${rolesUnread} admin(s) could not be read.`));
     } else {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-07.1', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-16', status: 'pass', severity: 'info' });
     }
 
     let adminsWithoutMFA = 0;
@@ -293,25 +293,25 @@ const checks = {
 
     if (adminsWithoutMFA > 0) {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-01.2', status: 'fail', severity: 'critical',
+        control_framework: 'SCF', control_id: 'IAC-06', status: 'fail', severity: 'critical',
         message: `${adminsWithoutMFA} super-admin user(s) have no MFA factors enrolled.`,
         remediation: { summary: 'Require WebAuthn enrollment for all admins before next login.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       });
     } else if (unread) {
-      evaluations.push(inconclusive('IAC-01.2', unreadMessage));
+      evaluations.push(inconclusive('IAC-06', unreadMessage));
     } else {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.2', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-06', status: 'pass', severity: 'info' });
     }
     if (adminsSingleFactor > 0) {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'IAC-01.3', status: 'fail', severity: 'high',
+        control_framework: 'SCF', control_id: 'IAC-10', status: 'fail', severity: 'high',
         message: `${adminsSingleFactor} super-admin(s) have only 1 MFA factor (no backup).`,
         remediation: { summary: 'Require enrollment of at least two distinct factor types per admin.', ref: 'engineer://generate-implementation/mfa_enforcement/okta', effort_hours: 0.5, automation: 'semi_automated' }
       });
     } else if (unread) {
-      evaluations.push(inconclusive('IAC-01.3', unreadMessage));
+      evaluations.push(inconclusive('IAC-10', unreadMessage));
     } else if (!adminsWithoutMFA) {
-      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-01.3', status: 'pass', severity: 'info' });
+      evaluations.push({ control_framework: 'SCF', control_id: 'IAC-10', status: 'pass', severity: 'info' });
     }
 
     return [buildDoc(ctx, resource, evaluations)];

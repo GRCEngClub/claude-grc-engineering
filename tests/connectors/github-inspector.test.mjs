@@ -52,7 +52,7 @@ test('a well configured repository passes every check', async t => {
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
   assert.equal(stdout, 'github-inspector: 1 resources, 5 evaluations, 0 failing (0 high, 0 medium, 0 low), 0 inconclusive.\n');
-  assert.deepEqual(statuses(sandbox.findings('github-inspector'), API), { 'CHG-02': 'pass', 'CHG-02.1': 'pass', 'MON-01': 'pass', 'MON-01.4': 'pass', 'IAO-04': 'pass' });
+  assert.deepEqual(statuses(sandbox.findings('github-inspector'), API), { 'CHG-02': 'pass', 'CHG-02.2': 'pass', 'MON-01': 'pass', 'VPM-06': 'pass', 'IAO-04': 'pass' });
   assert.equal(sandbox.lastRun().rate_limit_remaining, 4990);
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
@@ -60,9 +60,9 @@ test('a well configured repository passes every check', async t => {
 for (const [name, override, control, severity] of [
   ['an unprotected default branch', NOT_PROTECTED, 'CHG-02', 'high'],
   ['protection without a required review', protection(0, ['ci']), 'CHG-02', 'medium'],
-  ['protection without status checks', protection(1, []), 'CHG-02.1', 'medium'],
+  ['protection without status checks', protection(1, []), 'CHG-02.2', 'medium'],
   ['secret scanning turned off', single({ security_and_analysis: scanning('disabled') }), 'MON-01', 'high'],
-  ['Dependabot alerts turned off', refused(/vulnerability-alerts/, 'Not Found', 404), 'MON-01.4', 'medium'],
+  ['Dependabot alerts turned off', refused(/vulnerability-alerts/, 'Not Found', 404), 'VPM-06', 'medium'],
   ['a repository never analysed', refused(/code-scanning/, 'no analysis found', 404), 'IAO-04', 'medium'],
   ['code scanning turned off', refused(/code-scanning/, 'Code scanning is not enabled for this repository.', 403), 'IAO-04', 'medium'],
 ]) {
@@ -84,7 +84,7 @@ for (const [name, overrides, expected] of [
 ]) {
   test(`branch rules: ${name}`, async t => {
     const found = statuses(await setup(t, overrides).findings(), API);
-    assert.deepEqual([found['CHG-02'], found['CHG-02.1']], expected);
+    assert.deepEqual([found['CHG-02'], found['CHG-02.2']], expected);
   });
 }
 
@@ -96,7 +96,7 @@ test('a default branch with a slash in its name is looked up correctly', async t
 
 for (const [name, override, control] of [
   // Only admins learn whether alerts are on; the response carries unrelated digits such as 204 in its headers.
-  ['Dependabot, without admin access', [list(repo(API, { permissions: { admin: false } })), { ...refused(/vulnerability-alerts/, 'Not Found', 404), stdout: 'HTTP/2.0 404 Not Found\nX-Request-Id: A204B\n' }], 'MON-01.4'],
+  ['Dependabot, without admin access', [list(repo(API, { permissions: { admin: false } })), { ...refused(/vulnerability-alerts/, 'Not Found', 404), stdout: 'HTTP/2.0 404 Not Found\nX-Request-Id: A204B\n' }], 'VPM-06'],
   ['code scanning, on a plain Not Found', [refused(/code-scanning/, 'Not Found', 404)], 'IAO-04'],
   ['code scanning, without the scope', [refused(/code-scanning/, 'Resource not accessible by personal access token', 403)], 'IAO-04'],
 ]) {

@@ -27,26 +27,26 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/collect.js" [options]
 
 | SCF | Check | Severity |
 |---|---|---|
-| IAC-07.2 | No user accounts with primitive roles (`roles/owner`, `roles/editor`) | high |
-| IAC-15.1 | User-managed service account keys are at most 90 days old | medium |
+| IAC-21 | No user accounts with primitive roles (`roles/owner`, `roles/editor`) | high |
+| IAC-10 | User-managed service account keys are at most 90 days old | medium |
 
-IAC-15.1 is `inconclusive`, naming the accounts, when the keys of some accounts could not be listed and no old key was found in the others.
+IAC-10 is `inconclusive`, naming the accounts, when the keys of some accounts could not be listed and no old key was found in the others.
 
 **Storage (Cloud Storage)**:
 
 | SCF | Check | Severity |
 |---|---|---|
 | CRY-05 | Bucket encryption (default or CMEK) | always passes: Google encrypts every bucket. The message suggests CMEK when there is none |
-| IAC-10 | Uniform bucket-level access enabled | medium |
-| DCH-01.2 | Public access prevention enforced on the bucket | critical if not. Prevention set only by an organization policy also fails, because the bucket reports `inherited` |
-| MON-01.2 | Bucket logging enabled | low |
+| IAC-20 | Uniform bucket-level access enabled | medium |
+| IAC-20 | Public access prevention enforced on the bucket | critical if not. Prevention set only by an organization policy also fails, because the bucket reports `inherited` |
+| MON-03 | Bucket logging enabled | low |
 
 **Audit logs (Logging)**:
 
 | SCF | Check | Severity |
 |---|---|---|
 | MON-02 | A log sink of the project exports audit logs | high if the project has no sink of its own |
-| MON-02.1 | Log sink destination is not publicly accessible | always `inconclusive`: the message lists the destinations to check |
+| MON-08 | Log sink destination is not publicly accessible | always `inconclusive`: the message lists the destinations to check |
 
 The built-in `_Default` and `_Required` sinks do not count, because every project has them. A sink counts when it has no exclusions and either no filter or one that only picks logs by name, `cloudaudit.googleapis.com` among them; with only other sinks MON-02 is `inconclusive`. Sinks on a folder or the organization are not visible to a project scan.
 

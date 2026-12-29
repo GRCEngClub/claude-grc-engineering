@@ -15,7 +15,8 @@ const policy = (over = {}, conditions = {}) => ({
   conditions: { users: { includeUsers: ['All'] }, applications: { includeApplications: ['All'] }, clientAppTypes: ['all'], signInRiskLevels: [], userRiskLevels: [], platforms: null, locations: null, devices: null, ...conditions },
   ...over,
 });
-const policies = (...value) => ({ args: ['rest', '--method', 'GET'], json: { value } });
+const securityDefaults = isEnabled => ({ args: /identitySecurityDefaultsEnforcementPolicy/, json: { isEnabled } });
+const policies = (...value) => ({ args: /conditionalAccess\/policies/, json: { value } });
 const account = (over = {}) => ({ args: ['storage', 'account', 'list'], json: [{
   name: 'acmelogs', id: `/subscriptions/${SUB}/resourceGroups/prod/providers/Microsoft.Storage/storageAccounts/acmelogs`, location: 'westeurope',
   encryption: { services: { blob: { enabled: true }, file: { enabled: true } } }, allowBlobPublicAccess: false, minimumTlsVersion: 'TLS1_2', ...over,
@@ -26,7 +27,7 @@ const plans = (...value) => ({ args: ['security', 'pricing', 'list'], json: { va
 const denied = args => ({ args, code: 1, stderr: 'ERROR: (AuthorizationFailed) The client does not have authorization to perform the action. Corporate policy applies.' });
 
 const SECURE = [
-  { args: ['ad', 'user', 'list'], json: [{ id: 'u1', userPrincipalName: 'person@example.com' }] },
+  securityDefaults(false),
   policies(policy()),
   account(),
   // The real list answers without `properties`, so the settings must come from `show`.
@@ -52,27 +53,26 @@ function setup(t, overrides = []) {
   };
 }
 
-test('a well configured subscription passes, except for the MFA check Azure CLI cannot answer', async t => {
+test('a well configured subscription passes every check', async t => {
   const { sandbox, collect } = setup(t);
   const { code, stdout } = await collect('--quiet');
   assert.equal(code, 0);
-  assert.equal(stdout, 'azure-inspector: 5 resources, 10 evaluations, 0 failing (0 critical, 0 high, 0 medium), 1 inconclusive.\n');
+  assert.equal(stdout, 'azure-inspector: 5 resources, 9 evaluations, 0 failing (0 critical, 0 high, 0 medium), 0 inconclusive.\n');
   const docs = sandbox.findings('azure-inspector');
-  assert.deepEqual(statuses(docs, TENANT), { 'IAC-01.1': 'inconclusive', 'IAC-04': 'pass' });
-  assert.deepEqual(statuses(docs, 'acmelogs'), { 'CRY-05': 'pass', 'DCH-01.2': 'pass', 'CRY-06': 'pass' });
-  assert.deepEqual(statuses(docs, 'acme-kv'), { 'BCD-11': 'pass', 'IAC-07.2': 'pass' });
+  assert.deepEqual(statuses(docs, TENANT), { 'IAC-06': 'pass' });
+  assert.deepEqual(statuses(docs, 'acmelogs'), { 'CRY-05': 'pass', 'IAC-20': 'pass', 'CRY-03': 'pass' });
+  assert.deepEqual(statuses(docs, 'acme-kv'), { 'BCD-11': 'pass', 'IAC-08': 'pass' });
   assert.deepEqual(statuses(docs, SUB), { 'MON-02': 'pass', 'MON-01.2': 'pass' });
   assert.deepEqual(sandbox.unexpectedCalls(), []);
-  assert.ok(!JSON.stringify(docs).includes('person@example.com'));
 });
 
 const vaultFinding = (docs, about) => docs.find(d => d.resource.id === 'acme-kv').evaluations.find(e => about.test(e.message || ''));
 for (const [name, override, resource, control, severity, message] of [
-  ['no enabled Conditional Access policy', policies(policy({ state: 'enabledForReportingButNotEnforced' })), TENANT, 'IAC-04', 'high', /No enabled/],
+  ['no enabled Conditional Access policy', policies(policy({ state: 'enabledForReportingButNotEnforced' })), TENANT, 'IAC-06', 'high', /No enabled/],
   ['storage encryption turned off', account({ encryption: { services: { blob: { enabled: true }, file: { enabled: false } } } }), 'acmelogs', 'CRY-05', 'high', /disabled/],
-  ['public blobs allowed', account({ allowBlobPublicAccess: true }), 'acmelogs', 'DCH-01.2', 'critical', /public access/],
-  ['TLS 1.0 accepted', account({ minimumTlsVersion: 'TLS1_0' }), 'acmelogs', 'CRY-06', 'medium', /TLS1_0/],
-  ['Key Vault access policies', vault({ enableRbacAuthorization: false }), 'acme-kv', 'IAC-07.2', 'medium', /RBAC/],
+  ['public blobs allowed', account({ allowBlobPublicAccess: true }), 'acmelogs', 'IAC-20', 'critical', /public access/],
+  ['TLS 1.0 accepted', account({ minimumTlsVersion: 'TLS1_0' }), 'acmelogs', 'CRY-03', 'medium', /TLS1_0/],
+  ['Key Vault access policies', vault({ enableRbacAuthorization: false }), 'acme-kv', 'IAC-08', 'medium', /RBAC/],
   ['no activity log export', diagnostics(), SUB, 'MON-02', 'high', /No subscription diagnostic settings/],
   ['an export without administrative activity', diagnostics({ name: 'health', logs: [{ category: 'ServiceHealth', enabled: true }, { category: 'Administrative', enabled: false }] }), SUB, 'MON-02', 'high', /None of the 1/],
   ['Defender on for the free plans only', plans(['FoundationalCspm', 'Standard'], ['Discovery', 'Standard'], ['VirtualMachines', 'Free']), SUB, 'MON-01.2', 'high', /No Defender/],
@@ -98,11 +98,17 @@ for (const [name, narrower] of [
   ['accepts a compliant device instead of MFA', policy({ grantControls: { operator: 'OR', builtInControls: ['mfa', 'compliantDevice'] } })],
 ]) {
   test(`a Conditional Access policy that ${name} is not proof of MFA`, async t => {
-    const found = evaluation(await setup(t, [policies(narrower)]).findings('--services=entra'), TENANT, 'IAC-04');
+    const found = evaluation(await setup(t, [policies(narrower)]).findings('--services=entra'), TENANT, 'IAC-06');
     assert.equal(found.status, 'inconclusive');
     assert.match(found.message, /none requires MFA for all users/);
   });
 }
+
+test('security defaults instead of Conditional Access need a look, not a fail', async t => {
+  const found = evaluation(await setup(t, [policies(), securityDefaults(true)]).findings('--services=entra'), TENANT, 'IAC-06');
+  assert.equal(found.status, 'inconclusive');
+  assert.match(found.message, /Security defaults are on/);
+});
 
 test('the MFA policy is found on a later page, may use an authentication strength, and its exclusions are mentioned', async t => {
   const next = 'https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies?$skiptoken=abc';
@@ -110,7 +116,7 @@ test('the MFA policy is found on a later page, may use an authentication strengt
   const found = evaluation(await setup(t, [
     { args: /skiptoken=abc/, json: { value: [strong] } },
     { args: ['rest'], json: { value: [], '@odata.nextLink': next } },
-  ]).findings('--services=entra'), TENANT, 'IAC-04');
+  ]).findings('--services=entra'), TENANT, 'IAC-06');
   assert.equal(found.status, 'pass');
   assert.match(found.message, /'MFA for everyone'.*Review its 1 excluded/);
 });
@@ -122,9 +128,9 @@ test('Defender on for some plans is inconclusive and names the ones left out', a
 });
 
 for (const [name, override, resource, controls] of [
-  ['a vault that cannot be read', denied(['keyvault', 'show']), 'acme-kv', ['BCD-11', 'IAC-07.2']],
+  ['a vault that cannot be read', denied(['keyvault', 'show']), 'acme-kv', ['BCD-11', 'IAC-08']],
   ['a vault without a soft delete state', vault({ enableSoftDelete: undefined }), 'acme-kv', []],
-  ['Conditional Access without the Graph permission', denied(['rest']), TENANT, ['IAC-04']],
+  ['Conditional Access without the Graph permission', denied(['rest']), TENANT, ['IAC-06']],
   ['storage without an encryption state', account({ encryption: null }), 'acmelogs', ['CRY-05']],
 ]) {
   test(`${name} is inconclusive`, async t => {
@@ -136,7 +142,7 @@ for (const [name, override, resource, controls] of [
 
 test('an empty subscription is not applicable, not a pass', async t => {
   const docs = await setup(t, [{ args: ['storage', 'account', 'list'], json: [] }, { args: ['keyvault', 'list'], json: [] }]).findings('--services=storage,keyvault');
-  assert.deepEqual(statuses(docs), { 'CRY-05': 'not_applicable', 'BCD-11': 'not_applicable', 'IAC-07.2': 'not_applicable' });
+  assert.deepEqual(statuses(docs), { 'CRY-05': 'not_applicable', 'BCD-11': 'not_applicable', 'IAC-08': 'not_applicable' });
 });
 
 // The denial text contains "Corporate", which used to be taken for a rate limit.
@@ -165,9 +171,9 @@ for (const [name, stderr, code] of [
 test('the summary and runs.log count only failing evaluations', async t => {
   const { sandbox, collect } = setup(t, [policies(policy({}, { signInRiskLevels: ['high'] })), account({ allowBlobPublicAccess: true })]);
   const { stdout } = await collect('--services=entra,storage', '--quiet');
-  assert.equal(stdout, 'azure-inspector: 2 resources, 5 evaluations, 1 failing (1 critical, 0 high, 0 medium), 2 inconclusive.\n');
+  assert.equal(stdout, 'azure-inspector: 2 resources, 4 evaluations, 1 failing (1 critical, 0 high, 0 medium), 1 inconclusive.\n');
   const { counters, failing_severities: severities } = sandbox.lastRun();
-  assert.deepEqual([counters.pass, counters.fail, counters.inconclusive, severities.medium], [2, 1, 2, 0]);
+  assert.deepEqual([counters.pass, counters.fail, counters.inconclusive, severities.medium], [2, 1, 1, 0]);
 });
 
 test('--subscription scans that subscription, and the output modes behave', async t => {
@@ -194,7 +200,7 @@ test('setup writes a config collect can use, and status then follows the runs', 
   assert.match((await sandbox.run(STATUS)).stdout, /status: +ready[^]*last run: +never/);
   assert.equal((await collect('--quiet')).code, 0);
   assert.equal(sandbox.lastRun().tenant_id, TENANT);
-  assert.match((await sandbox.run(STATUS)).stdout, /cached: +5 resources, 10 evaluations/);
+  assert.match((await sandbox.run(STATUS)).stdout, /cached: +5 resources, 9 evaluations/);
 });
 
 test('setup and status explain a missing login or subscription with exit 2', async t => {

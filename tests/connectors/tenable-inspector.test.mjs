@@ -34,21 +34,21 @@ test('a recurring scan that completes passes; being listed is not enough', async
   assert.equal(stdout, 'tenable-inspector: 5 resources, 9 evaluations, 0 failing, 8 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
-  assert.deepEqual(['1', '2', '3', '4'].map(id => statuses(findings, id)['VPM-02']), ['pass', 'inconclusive', 'inconclusive', 'inconclusive']);
-  assert.match(evaluation(findings, '4', 'VPM-02').message, /last ended as 'aborted'/);
+  assert.deepEqual(['1', '2', '3', '4'].map(id => statuses(findings, id)['VPM-06']), ['pass', 'inconclusive', 'inconclusive', 'inconclusive']);
+  assert.match(evaluation(findings, '4', 'VPM-06').message, /last ended as 'aborted'/);
 });
 
 test('a scan name says nothing about credentials', async t => {
   const { sandbox, collect } = setup(t, [scans([scan(1, { name: 'Weekly credentialed scan' }), scan(2, { name: 'Non-credentialed scan' })]), vulnerabilities([undated])]);
   await collect();
   const findings = sandbox.findings(SOURCE);
-  assert.deepEqual(['1', '2'].map(id => statuses(findings, id)['VPM-03']), ['inconclusive', 'inconclusive']);
+  assert.deepEqual(['1', '2'].map(id => statuses(findings, id)['VPM-06.3']), ['inconclusive', 'inconclusive']);
 });
 
 test('an account without scans fails', async t => {
   const { sandbox, collect } = setup(t, [scans([]), vulnerabilities([undated])]);
   assert.match((await collect()).stdout, / 1 failing, 1 inconclusive\.\n$/);
-  assert.equal(evaluation(sandbox.findings(SOURCE), BASE, 'VPM-02').severity, 'high');
+  assert.equal(evaluation(sandbox.findings(SOURCE), BASE, 'VPM-06').severity, 'high');
   assert.equal(sandbox.lastRun().failing_severities.high, 1);
 });
 
@@ -74,8 +74,8 @@ test('what Tenable refuses is inconclusive and the run partial', async t => {
   ]);
   assert.equal((await collect()).code, 4);
   const findings = sandbox.findings(SOURCE);
-  assert.deepEqual(statuses(findings, BASE), { 'VPM-02': 'inconclusive', 'VPM-04': 'inconclusive' });
-  assert.match(evaluation(findings, BASE, 'VPM-02').message, /http_429/);
+  assert.deepEqual(statuses(findings, BASE), { 'VPM-06': 'inconclusive', 'VPM-04': 'inconclusive' });
+  assert.match(evaluation(findings, BASE, 'VPM-06').message, /http_429/);
   assert.match(evaluation(findings, BASE, 'VPM-04').message, /Access denied/);
 });
 

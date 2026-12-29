@@ -215,14 +215,14 @@ async function evaluateRepo(repo, runId) {
     });
   }
   if (rules.checks) {
-    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.1', status: 'pass', severity: 'info' });
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.2', status: 'pass', severity: 'info' });
   } else if (rules.unreadable) {
-    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.1', status: 'inconclusive', severity: 'medium', message: unread });
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.2', status: 'inconclusive', severity: 'medium', message: unread });
   } else if (!rules.exist) {
-    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.1', status: 'not_applicable', severity: 'info', message: 'No branch protection exists; required-status-checks cannot be evaluated.' });
+    evaluations.push({ control_framework: 'SCF', control_id: 'CHG-02.2', status: 'not_applicable', severity: 'info', message: 'No branch protection exists; required-status-checks cannot be evaluated.' });
   } else {
     evaluations.push({
-      control_framework: 'SCF', control_id: 'CHG-02.1',
+      control_framework: 'SCF', control_id: 'CHG-02.2',
       status: 'fail', severity: 'medium',
       message: 'No required status checks configured on default branch.',
       remediation: { summary: 'Require at least one passing status check before merge.', ref: 'engineer://generate-implementation/change_management/github', effort_hours: 0.2, automation: 'semi_automated' }
@@ -256,17 +256,17 @@ async function evaluateRepo(repo, runId) {
   try {
     // Answers 204 when alerts are on, and 404 when they are off or the caller is not an admin.
     await gh(['api', `/repos/${fullName}/vulnerability-alerts`]);
-    evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.4', status: 'pass', severity: 'info' });
+    evaluations.push({ control_framework: 'SCF', control_id: 'VPM-06', status: 'pass', severity: 'info' });
   } catch (err) {
     if (err.status === 404 && (repo.permissions?.admin || /disabled/i.test(err.message))) {
       evaluations.push({
-        control_framework: 'SCF', control_id: 'MON-01.4',
+        control_framework: 'SCF', control_id: 'VPM-06',
         status: 'fail', severity: 'medium',
         message: 'Dependabot vulnerability alerts are not enabled.',
         remediation: { summary: 'Enable Dependabot alerts in repo Security settings.', ref: 'engineer://generate-implementation/vulnerability_management/github', effort_hours: 0.1, automation: 'auto_fixable' }
       });
     } else {
-      evaluations.push({ control_framework: 'SCF', control_id: 'MON-01.4', status: 'inconclusive', severity: 'low', message: `Could not determine Dependabot status, which takes admin access to the repository: ${err.message}` });
+      evaluations.push({ control_framework: 'SCF', control_id: 'VPM-06', status: 'inconclusive', severity: 'low', message: `Could not determine Dependabot status, which takes admin access to the repository: ${err.message}` });
     }
   }
 

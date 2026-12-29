@@ -32,28 +32,28 @@ test('a well configured organization passes what the API can prove, and nothing 
   const { sandbox, collect } = setup(t);
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'datadog-inspector: 1 resources, 6 evaluations, 0 failing (0 high), 2 inconclusive.\n');
+  assert.equal(stdout, 'datadog-inspector: 1 resources, 5 evaluations, 0 failing (0 high), 1 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
 
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, SITE), {
-    'DCH-07': 'pass', 'MON-01.2': 'pass', 'LOG-08': 'pass', 'IAC-04': 'pass',
-    'GOV-03': 'inconclusive', 'IAC-07': 'inconclusive',
+    'MON-10': 'pass', 'MON-01.2': 'pass', 'MON-03': 'pass', 'IAC-02': 'pass',
+    'IAC-08': 'inconclusive',
   });
-  assert.match(evaluation(findings, SITE, 'IAC-07').message, /roles found: 6\. Check that/);
+  assert.match(evaluation(findings, SITE, 'IAC-08').message, /roles found: 6\. Check that/);
   assert.equal(sandbox.lastRun().errors, 0);
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
 
 for (const [name, answers, control, status, message] of [
-  ['short log retention', { indexes: { json: { indexes: [{ name: 'main', num_retention_days: 15 }, { name: 'debug', num_retention_days: 3 }] } } }, 'DCH-07', 'fail', /^1 Datadog log index/],
-  ['no log indexes', { indexes: { json: { indexes: [] } } }, 'DCH-07', 'inconclusive', /no indexes/],
+  ['short log retention', { indexes: { json: { indexes: [{ name: 'main', num_retention_days: 15 }, { name: 'debug', num_retention_days: 3 }] } } }, 'MON-10', 'fail', /^1 Datadog log index/],
+  ['no log indexes', { indexes: { json: { indexes: [] } } }, 'MON-10', 'inconclusive', /no indexes/],
   ['no monitor for a critical service', { monitors: { json: [{ id: 1, name: 'product catalog', priority: 3 }] } }, 'MON-01.2', 'fail', /No critical or production/],
   ['a priority 1 monitor', { monitors: { json: [{ id: 1, name: 'checkout', priority: 1 }] } }, 'MON-01.2', 'pass', /1 critical/],
-  ['an empty audit trail', { audit: { json: { data: [] } } }, 'LOG-08', 'inconclusive', /no events for the last 24 hours/],
-  ['SAML off', { org: { json: { orgs: [saml(false, false)] } } }, 'IAC-04', 'fail', /single sign-on is off/],
-  ['SAML on but not required', { org: { json: { orgs: [saml(true, false)] } } }, 'IAC-04', 'inconclusive', /Login Methods/],
-  ['one of two organizations without SAML', { org: { json: { orgs: [saml(true, true), saml(false, false)] } } }, 'IAC-04', 'fail', /off/],
+  ['an empty audit trail', { audit: { json: { data: [] } } }, 'MON-03', 'inconclusive', /no events for the last 24 hours/],
+  ['SAML off', { org: { json: { orgs: [saml(false, false)] } } }, 'IAC-02', 'fail', /single sign-on is off/],
+  ['SAML on but not required', { org: { json: { orgs: [saml(true, false)] } } }, 'IAC-02', 'inconclusive', /Login Methods/],
+  ['one of two organizations without SAML', { org: { json: { orgs: [saml(true, true), saml(false, false)] } } }, 'IAC-02', 'fail', /off/],
 ]) {
   test(`${name}: ${control} is ${status}`, async t => {
     const { sandbox, collect } = setup(t, answers);
@@ -71,11 +71,11 @@ for (const [name, answers, control, status, message] of [
 test('anything the keys may not read is inconclusive, and the reason is kept', async t => {
   const refused = { status: 403, json: { errors: ['Forbidden'] } };
   const { sandbox, collect } = setup(t, { indexes: refused, monitors: refused, audit: refused, roles: refused, org: { status: 429, json: { errors: ['Rate limited'] } } });
-  assert.match((await collect()).stdout, /6 evaluations, 0 failing/);
+  assert.match((await collect()).stdout, /5 evaluations, 0 failing/);
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(new Set(Object.values(statuses(findings, SITE))), new Set(['inconclusive']));
-  assert.match(evaluation(findings, SITE, 'DCH-07').message, /Forbidden/);
-  assert.match(evaluation(findings, SITE, 'IAC-04').message, /Rate limited/);
+  assert.match(evaluation(findings, SITE, 'MON-10').message, /Forbidden/);
+  assert.match(evaluation(findings, SITE, 'IAC-02').message, /Rate limited/);
   assert.equal(sandbox.lastRun().errors, 5);
 });
 
@@ -119,7 +119,7 @@ test('setup checks the keys, saves them privately, and collect and status can us
 
   assert.match((await sandbox.run(script('status.sh'))).stdout, /status: +ready[^]*last run: +never/);
   assert.equal((await sandbox.run(script('collect.js'))).code, 0);
-  assert.match((await sandbox.run(script('status.sh'))).stdout, /status: +ready[^]*cached: +1 resources, 6 evaluations/);
+  assert.match((await sandbox.run(script('status.sh'))).stdout, /status: +ready[^]*cached: +1 resources, 5 evaluations/);
 });
 
 test('status tells a missing setup from rejected keys, and uses the keys collect would', async t => {

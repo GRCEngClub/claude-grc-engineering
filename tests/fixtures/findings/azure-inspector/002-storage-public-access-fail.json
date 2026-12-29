@@ -14,7 +14,7 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "DCH-01.2",
+      "control_id": "IAC-20",
       "status": "fail",
       "severity": "critical",
       "message": "Blob public access is allowed at the storage account level.",

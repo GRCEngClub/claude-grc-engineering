@@ -23,7 +23,7 @@ Most fails fall into one of five families. The remediation pattern is the same w
 
 ### Family 1 — Weak protocol offered
 
-IDs: `SSLv2`, `SSLv3`, `TLS1`, `TLS1_1`. SCF anchors: `CRY-01` (Use of Cryptographic Controls), `CRY-03` (Transmission of Sensitive Data), `NET-09` (Session Authenticity). SCF crosswalk fans these out at scan time — typical resolved targets include NIST `SC-08`, `SC-08(01)`, `SC-08(02)`, `SC-13`, `SC-23`, `SI-07(06)`; SOC 2 `CC6.1`, `CC6.7`; PCI `4.2`, `4.2.1`, `4.2.1.2`, `8.3.2`; ISO 27002 `5.14`, `8.24`, `8.26`.
+IDs: `SSLv2`, `SSLv3`, `TLS1`, `TLS1_1`. SCF anchors: `CRY-01` (Use of Cryptographic Controls), `CRY-03` (Transmission Confidentiality), `NET-09` (Session Integrity). SCF crosswalk fans these out at scan time — typical resolved targets include NIST `SC-08`, `SC-08(01)`, `SC-08(02)`, `SC-13`, `SC-23`, `SI-07(06)`; SOC 2 `CC6.1`, `CC6.7`; PCI `4.2`, `4.2.1`, `4.2.1.2`, `8.3.2`; ISO 27002 `5.14`, `8.24`, `8.26`.
 
 Remediation:
 
@@ -32,7 +32,7 @@ Remediation:
 
 ### Family 2 — Weak ciphers in the offered list
 
-IDs: `cipher_negotiated`, `cipherlist_*` (`NULL`, `aNULL`, `EXPORT`, `LOW`, `3DES_IDEA`, `OBSOLETED`), `RC4`, `std_*` variants. SCF anchors: `CRY-01.2` (Algorithm Selection), `CRY-05` (Cryptographic Protection). Resolved targets typically include NIST `SC-13`, `SC-28`, `SC-28(01)`; SOC 2 `CC6.1`, `CC6.7`; PCI `3.5`, `3.5.1.2`, `3.5.1.3`, `8.3.2`; ISO 27002 `8.24`.
+IDs: `cipher_negotiated`, `cipherlist_*` (`NULL`, `aNULL`, `EXPORT`, `LOW`, `3DES_IDEA`, `OBSOLETED`), `RC4`, `std_*` variants. SCF anchors: `CRY-01` (Use of Cryptographic Controls), `CRY-03` (Transmission Confidentiality). Resolved targets typically include NIST `SC-08`, `SC-08(01)`, `SC-08(02)`, `SC-13`; SOC 2 `CC6.1`, `CC6.7`; PCI `4.2`, `4.2.1`, `8.3.2`, `12.3.3`; ISO 27002 `5.14`, `8.24`, `8.26`.
 
 Remediation:
 
@@ -63,7 +63,7 @@ These are not configuration tuning — they're vulnerability remediation. Treat 
 
 ### Family 5 — HTTP transport headers
 
-IDs: `HSTS`, `HSTS_preload`, `HSTS_time`, `HPKP`, `cookie_secure`, `cookie_httponly`, `banner_*`, `security_headers`. SCF anchors: `CRY-03` (Transmission of Sensitive Data), `WEB-03` (Web App Hardening), `NET-09` (Session Authenticity). Resolved targets include NIST `SC-08`, `SC-08(01)`, `SC-07(17)`, `SC-23`; PCI `4.2`, `6.4`, `6.4.1`.
+IDs: `HSTS`, `HSTS_preload`, `HSTS_time`, `HPKP`, `cookie_secure`, `cookie_httponly`, `banner_*`, `security_headers`. SCF anchors: `CRY-03` (Transmission Confidentiality), `WEB-10` (Secure Web Traffic), `NET-09` (Session Integrity). Resolved targets include NIST `SC-08`, `SC-08(01)`, `SC-23`; PCI `4.2`, `4.2.1`, `A2.1`.
 
 Remediation:
 

@@ -55,19 +55,19 @@ async function main(argv) {
   const indexes = await probe(baseUrl, '/services/data/indexes?count=0', auth);
   if (indexes.ok) {
     for (const item of entries(indexes.raw)) findings.push(indexFinding(item, { runId, collectedAt, baseUrl, minRetentionDays }));
-    if (!entries(indexes.raw).length) findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('LOG-05', 'Splunk returned no indexes. Check that this account may list them.')] }));
+    if (!entries(indexes.raw).length) findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('MON-10', 'Splunk returned no indexes. Check that this account may list them.')] }));
   } else {
     errors.push({ endpoint: 'indexes', error: indexes.error });
-    findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('LOG-05', `Splunk index retention could not be evaluated: ${indexes.error}`)], raw: { indexes: indexes.raw } }));
+    findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('MON-10', `Splunk index retention could not be evaluated: ${indexes.error}`)], raw: { indexes: indexes.raw } }));
   }
 
   const roles = await probe(baseUrl, '/services/authorization/roles?count=0', auth);
   if (roles.ok) {
     for (const item of entries(roles.raw)) findings.push(roleFinding(item, { runId, collectedAt, baseUrl }));
-    if (!entries(roles.raw).length) findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('IAC-07', 'Splunk returned no roles. Check that this account may list them.')] }));
+    if (!entries(roles.raw).length) findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('IAC-21', 'Splunk returned no roles. Check that this account may list them.')] }));
   } else {
     errors.push({ endpoint: 'roles', error: roles.error });
-    findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('IAC-07', `Splunk RBAC roles could not be evaluated: ${roles.error}`)], raw: { roles: roles.raw } }));
+    findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('IAC-21', `Splunk RBAC roles could not be evaluated: ${roles.error}`)], raw: { roles: roles.raw } }));
   }
 
   const users = await probe(baseUrl, '/services/authentication/users?count=0', auth);
@@ -79,7 +79,7 @@ async function main(argv) {
     findings.push(savedSearchAclFinding(entries(savedSearches.raw), { runId, collectedAt, baseUrl }));
   } else {
     errors.push({ endpoint: 'saved-searches', error: savedSearches.error });
-    findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('IAC-07', `Splunk saved-search ACLs could not be evaluated: ${savedSearches.error}`)], raw: { saved_searches: savedSearches.raw } }));
+    findings.push(tenantFinding({ runId, collectedAt, baseUrl, evaluations: [inconclusive('IAC-21', `Splunk saved-search ACLs could not be evaluated: ${savedSearches.error}`)], raw: { saved_searches: savedSearches.raw } }));
   }
 
   findings.push(auditCoverageFinding(indexes, { runId, collectedAt, baseUrl }));
@@ -127,10 +127,10 @@ function indexFinding(index, ctx) {
     ? Math.floor(frozenSeconds / 86400)
     : null;
   const evaluation = retentionDays === null
-    ? inconclusive('LOG-05', `Splunk index '${index.name}' does not expose retention seconds.`)
+    ? inconclusive('MON-10', `Splunk index '${index.name}' does not expose retention seconds.`)
     : retentionDays < ctx.minRetentionDays
-      ? failHigh('LOG-05', `Splunk index '${index.name}' retention is ${retentionDays} day(s), below ${ctx.minRetentionDays}.`, 'Increase Splunk index retention to meet logging and audit evidence requirements.')
-      : pass('LOG-05', `Splunk index '${index.name}' retention is ${retentionDays} day(s).`);
+      ? failHigh('MON-10', `Splunk index '${index.name}' retention is ${retentionDays} day(s), below ${ctx.minRetentionDays}.`, 'Increase Splunk index retention to meet logging and audit evidence requirements.')
+      : pass('MON-10', `Splunk index '${index.name}' retention is ${retentionDays} day(s).`);
   return doc(ctx, 'splunk_index', index.name, [evaluation], { index: indexFacts(index) }, { retention_days: retentionDays });
 }
 
@@ -144,32 +144,32 @@ function roleFinding(role, ctx) {
   const caps = [...new Set([...(role.content?.capabilities || []), ...(role.content?.imported_capabilities || [])])];
   const highRisk = caps.filter(c => ['admin_all_objects', 'edit_roles', 'edit_user', 'indexes_edit', 'schedule_search'].includes(c));
   const evaluation = highRisk.length
-    ? failMedium('IAC-07', `Splunk role '${role.name}' has broad capabilities: ${highRisk.join(', ')}.`, 'Review broad Splunk capabilities and restrict administrative permissions to least privilege.')
-    : pass('IAC-07', `Splunk role '${role.name}' does not expose broad administrative capabilities in the inspected set.`);
+    ? failMedium('IAC-21', `Splunk role '${role.name}' has broad capabilities: ${highRisk.join(', ')}.`, 'Review broad Splunk capabilities and restrict administrative permissions to least privilege.')
+    : pass('IAC-21', `Splunk role '${role.name}' does not expose broad administrative capabilities in the inspected set.`);
   return doc(ctx, 'splunk_role', role.name, [evaluation], { role: { name: role.name } }, { capabilities: caps });
 }
 
 function userAuthFinding(users, ctx) {
-  if (!users.ok) return tenantFinding({ ...ctx, evaluations: [inconclusive('IAC-04', `Splunk users/auth methods could not be evaluated: ${users.error}`)], raw: { users: users.raw } });
+  if (!users.ok) return tenantFinding({ ...ctx, evaluations: [inconclusive('IAC-02', `Splunk users/auth methods could not be evaluated: ${users.error}`)], raw: { users: users.raw } });
   // Count by type only: the full records hold names and email addresses.
   const types = entries(users.raw).map(u => String(u.content?.type || u.content?.authType || '').toLowerCase());
   const local = types.filter(type => type.includes('splunk')).length;
   const unknown = types.filter(type => !type).length;
   const evaluation = local
-    ? failMedium('IAC-04', `${local} Splunk user(s) appear to use local/Splunk authentication.`, 'Prefer SAML/LDAP/SSO-backed Splunk authentication and document any local break-glass accounts.')
+    ? failMedium('IAC-02', `${local} Splunk user(s) appear to use local/Splunk authentication.`, 'Prefer SAML/LDAP/SSO-backed Splunk authentication and document any local break-glass accounts.')
     : !types.length || unknown
-      ? inconclusive('IAC-04', types.length ? `Splunk does not say how ${unknown} user(s) sign in.` : 'Splunk returned no users. Check that this account may list them.')
-      : pass('IAC-04', 'No local/Splunk-authenticated users were detected from the inspected user API response.');
+      ? inconclusive('IAC-02', types.length ? `Splunk does not say how ${unknown} user(s) sign in.` : 'Splunk returned no users. Check that this account may list them.')
+      : pass('IAC-02', 'No local/Splunk-authenticated users were detected from the inspected user API response.');
   return tenantFinding({ ...ctx, evaluations: [evaluation], raw: { user_count: types.length }, metadata: { local_user_count: local } });
 }
 
 function savedSearchAclFinding(searches, ctx) {
   const shared = searches.filter(s => ['global', 'app'].includes(String(s.acl?.sharing || '').toLowerCase()));
   const evaluation = shared.length
-    ? failMedium('IAC-07', `${shared.length} saved search(es) are shared at app/global scope.`, 'Review saved-search ACLs and limit write access to approved owners.')
+    ? failMedium('IAC-21', `${shared.length} saved search(es) are shared at app/global scope.`, 'Review saved-search ACLs and limit write access to approved owners.')
     : searches.length
-      ? pass('IAC-07', 'No app/global shared saved searches were detected.')
-      : inconclusive('IAC-07', 'Splunk returned no saved searches. Check that this account may list them.');
+      ? pass('IAC-21', 'No app/global shared saved searches were detected.')
+      : inconclusive('IAC-21', 'Splunk returned no saved searches. Check that this account may list them.');
   return tenantFinding({ ...ctx, evaluations: [evaluation], raw: { shared_saved_searches: shared.map(s => ({ name: s.name, app: s.acl?.app, sharing: s.acl?.sharing })) }, metadata: { broad_saved_searches: shared.length } });
 }
 
@@ -179,11 +179,11 @@ function auditCoverageFinding(indexes, ctx) {
   const { disabled, totalEventCount, maxTime } = auditIndex?.content || {};
   const remediation = 'Enable and retain Splunk audit events for administrative activity monitoring.';
   let evaluation;
-  if (!list.length) evaluation = inconclusive('LOG-08', `Splunk audit coverage could not be evaluated: ${indexes.error || 'Splunk returned no indexes'}`);
-  else if (!auditIndex) evaluation = failHigh('LOG-08', 'No Splunk _audit or audit index was detected.', remediation);
-  else if (['1', 'true'].includes(String(disabled))) evaluation = failHigh('LOG-08', `Splunk index '${auditIndex.name}' is disabled.`, remediation);
-  else if (Number(totalEventCount) > 0 && Date.now() - Date.parse(maxTime) < 86400000) evaluation = pass('LOG-08', `Splunk index '${auditIndex.name}' received events in the last 24 hours.`);
-  else evaluation = inconclusive('LOG-08', `Splunk index '${auditIndex.name}' shows no events from the last 24 hours. If this server forwards its audit events, check that they arrive on the indexers.`);
+  if (!list.length) evaluation = inconclusive('MON-03', `Splunk audit coverage could not be evaluated: ${indexes.error || 'Splunk returned no indexes'}`);
+  else if (!auditIndex) evaluation = failHigh('MON-03', 'No Splunk _audit or audit index was detected.', remediation);
+  else if (['1', 'true'].includes(String(disabled))) evaluation = failHigh('MON-03', `Splunk index '${auditIndex.name}' is disabled.`, remediation);
+  else if (Number(totalEventCount) > 0 && Date.now() - Date.parse(maxTime) < 86400000) evaluation = pass('MON-03', `Splunk index '${auditIndex.name}' received events in the last 24 hours.`);
+  else evaluation = inconclusive('MON-03', `Splunk index '${auditIndex.name}' shows no events from the last 24 hours. If this server forwards its audit events, check that they arrive on the indexers.`);
   return tenantFinding({ ...ctx, evaluations: [evaluation], raw: { audit_index: auditIndex ? indexFacts(auditIndex) : null } });
 }
 

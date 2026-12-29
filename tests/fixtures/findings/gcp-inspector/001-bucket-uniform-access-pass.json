@@ -14,13 +14,13 @@
   "evaluations": [
     {
       "control_framework": "SCF",
-      "control_id": "DCH-01.2",
+      "control_id": "IAC-20",
       "status": "pass",
       "severity": "info"
     },
     {
       "control_framework": "SCF",
-      "control_id": "IAC-10",
+      "control_id": "IAC-20",
       "status": "pass",
       "severity": "info"
     },
@@ -33,7 +33,7 @@
     },
     {
       "control_framework": "SCF",
-      "control_id": "MON-01.2",
+      "control_id": "MON-03",
       "status": "pass",
       "severity": "info"
     }

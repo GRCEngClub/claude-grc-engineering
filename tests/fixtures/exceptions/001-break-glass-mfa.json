@@ -3,7 +3,7 @@
   "exception_id": "EXC-001",
   "title": "Break-glass account MFA delay",
   "control_framework": "SCF",
-  "control_id": "IAC-01.1",
+  "control_id": "IAC-06",
   "status": "approved",
   "rationale": "The hardware token shipment is delayed by one week. Admin access remains restricted to the incident team.",
   "compensating_controls": [

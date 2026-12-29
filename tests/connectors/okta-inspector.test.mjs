@@ -48,30 +48,30 @@ test('a well configured org passes every check', async t => {
   assert.equal(stdout, 'okta-inspector: 5 resources, 8 evaluations, 0 failing (0 critical, 0 high, 0 medium), 0 inconclusive.\n');
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(Object.fromEntries(['pwd', 'mfa-org1', 'so', 'users-org1', 'admin-factors-org1'].map(id => [id, statuses(findings, id)])), {
-    pwd: { 'IAC-06': 'pass' },
-    'mfa-org1': { 'IAC-01.2': 'pass' },
-    so: { 'IAC-15': 'pass', 'IAC-15.1': 'pass' },
-    'users-org1': { 'IAC-15.1': 'pass' },
-    'admin-factors-org1': { 'IAC-07.1': 'pass', 'IAC-01.2': 'pass', 'IAC-01.3': 'pass' },
+    pwd: { 'IAC-10.1': 'pass' },
+    'mfa-org1': { 'IAC-06': 'pass' },
+    so: { 'IAC-14': 'pass', 'IAC-25': 'pass' },
+    'users-org1': { 'IAC-15.3': 'pass' },
+    'admin-factors-org1': { 'IAC-16': 'pass', 'IAC-06': 'pass', 'IAC-10': 'pass' },
   });
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
 
 const sixAdmins = Array.from({ length: 6 }, (_, i) => ({ id: `s${i}` }));
 for (const [name, answers, resource, control, status, severity, message, extra] of [
-  ['a short password', { password: { json: [passwordPolicy({ settings: { password: { complexity: { minLength: 8, minNumber: 1 }, age: { maxAgeDays: 90, historyCount: 24 } } } })] } }, 'pwd', 'IAC-06', 'fail', 'high', /minLength=8/],
-  ['a password that never expires', { password: { json: [passwordPolicy({ settings: { password: { complexity: { minLength: 14, minNumber: 1 }, age: { maxAgeDays: 0, historyCount: 24 } } } })] } }, 'pwd', 'IAC-06', 'fail', 'high', /maxAgeDays=unset/],
-  ['optional MFA', { mfa: mfaPolicy({ factors: { okta_otp: { enroll: { self: 'OPTIONAL' } } } }) }, 'mfa-org1', 'IAC-01.2', 'fail', 'high', /No active MFA enrollment policy/],
-  ['MFA required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_verify', ...required }] }) }, 'mfa-org1', 'IAC-01.2', 'pass'],
-  ['only a password required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_password', ...required }] }) }, 'mfa-org1', 'IAC-01.2', 'fail', 'high', /No active MFA/],
-  ['unlimited sessions', { rules: rules(0, 15) }, 'so', 'IAC-15', 'fail', 'medium', /unlimited/],
-  ['a long idle timeout', { rules: rules(720, 60) }, 'so', 'IAC-15.1', 'fail', 'medium', /60min/],
-  ['rules without a session limit', { rules: { json: [{}] } }, 'so', 'IAC-15', 'inconclusive', 'low', /could not be evaluated/],
-  ['a user idle for 91 days', { users: { json: [{ id: 'u1', lastLogin: daysAgo(91) }] } }, 'users-org1', 'IAC-15.1', 'fail', 'medium', /1 user\(s\) inactive >90d/],
-  ['an account never used', { users: { json: [{ id: 'u1', lastLogin: null, activated: daysAgo(200) }] } }, 'users-org1', 'IAC-15.1', 'fail', 'medium', /never logged in/],
-  ['a super admin without MFA', { factors1: factors(0) }, 'admin-factors-org1', 'IAC-01.2', 'fail', 'critical', /1 super-admin user\(s\) have no MFA/],
-  ['a super admin with one factor', { factors1: factors(1) }, 'admin-factors-org1', 'IAC-01.3', 'fail', 'high', /only 1 MFA factor/],
-  ['six super admins', { admins: { json: { value: sixAdmins } } }, 'admin-factors-org1', 'IAC-07.1', 'fail', 'medium', /^6 super admins/, [{ url: /\/users\/s\d\/roles$/, ...superAdmin }, { url: /\/users\/s\d\/factors$/, ...factors(2) }]],
+  ['a short password', { password: { json: [passwordPolicy({ settings: { password: { complexity: { minLength: 8, minNumber: 1 }, age: { maxAgeDays: 90, historyCount: 24 } } } })] } }, 'pwd', 'IAC-10.1', 'fail', 'high', /minLength=8/],
+  ['a password that never expires', { password: { json: [passwordPolicy({ settings: { password: { complexity: { minLength: 14, minNumber: 1 }, age: { maxAgeDays: 0, historyCount: 24 } } } })] } }, 'pwd', 'IAC-10.1', 'fail', 'high', /maxAgeDays=unset/],
+  ['optional MFA', { mfa: mfaPolicy({ factors: { okta_otp: { enroll: { self: 'OPTIONAL' } } } }) }, 'mfa-org1', 'IAC-06', 'fail', 'high', /No active MFA enrollment policy/],
+  ['MFA required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_verify', ...required }] }) }, 'mfa-org1', 'IAC-06', 'pass'],
+  ['only a password required on Identity Engine', { mfa: mfaPolicy({ type: 'AUTHENTICATORS', authenticators: [{ key: 'okta_password', ...required }] }) }, 'mfa-org1', 'IAC-06', 'fail', 'high', /No active MFA/],
+  ['unlimited sessions', { rules: rules(0, 15) }, 'so', 'IAC-14', 'fail', 'medium', /unlimited/],
+  ['a long idle timeout', { rules: rules(720, 60) }, 'so', 'IAC-25', 'fail', 'medium', /60min/],
+  ['rules without a session limit', { rules: { json: [{}] } }, 'so', 'IAC-14', 'inconclusive', 'low', /could not be evaluated/],
+  ['a user idle for 91 days', { users: { json: [{ id: 'u1', lastLogin: daysAgo(91) }] } }, 'users-org1', 'IAC-15.3', 'fail', 'medium', /1 user\(s\) inactive >90d/],
+  ['an account never used', { users: { json: [{ id: 'u1', lastLogin: null, activated: daysAgo(200) }] } }, 'users-org1', 'IAC-15.3', 'fail', 'medium', /never logged in/],
+  ['a super admin without MFA', { factors1: factors(0) }, 'admin-factors-org1', 'IAC-06', 'fail', 'critical', /1 super-admin user\(s\) have no MFA/],
+  ['a super admin with one factor', { factors1: factors(1) }, 'admin-factors-org1', 'IAC-10', 'fail', 'high', /only 1 MFA factor/],
+  ['six super admins', { admins: { json: { value: sixAdmins } } }, 'admin-factors-org1', 'IAC-16', 'fail', 'medium', /^6 super admins/, [{ url: /\/users\/s\d\/roles$/, ...superAdmin }, { url: /\/users\/s\d\/factors$/, ...factors(2) }]],
 ]) {
   test(`${name}: ${control} is ${status}`, async t => {
     const { sandbox, collect } = setup(t, answers, extra);
@@ -99,8 +99,8 @@ test('users and admins beyond the first page count', async t => {
   ]);
   await collect();
   const findings = sandbox.findings(SOURCE);
-  assert.equal(evaluation(findings, 'users-org1', 'IAC-15.1').status, 'fail');
-  assert.equal(evaluation(findings, 'admin-factors-org1', 'IAC-07.1').status, 'pass');
+  assert.equal(evaluation(findings, 'users-org1', 'IAC-15.3').status, 'fail');
+  assert.equal(evaluation(findings, 'admin-factors-org1', 'IAC-16').status, 'pass');
 });
 
 // Issue 327: the breakdown used to count the inconclusive "low" ones as well.
@@ -114,12 +114,12 @@ test('the severity breakdown in the summary counts only failing evaluations', as
 
 const forbidden = { status: 403, json: {} };
 for (const [name, answers, resource, expected] of [
-  ['password policies', { password: forbidden }, 'org1', { 'IAC-06': 'inconclusive' }],
-  ['sign-on rules', { rules: { status: 500 } }, 'so', { 'IAC-15': 'inconclusive', 'IAC-15.1': 'inconclusive' }],
-  ['users', { users: forbidden }, 'org1', { 'IAC-15.1': 'inconclusive' }],
-  ['the admin list', { admins: forbidden }, 'org1', { 'IAC-07.1': 'inconclusive', 'IAC-01.2': 'inconclusive', 'IAC-01.3': 'inconclusive' }],
-  ['the role of one admin', { roles2: forbidden }, 'admin-factors-org1', { 'IAC-07.1': 'inconclusive', 'IAC-01.2': 'inconclusive', 'IAC-01.3': 'inconclusive' }],
-  ['the factors of a super admin', { factors1: forbidden }, 'admin-factors-org1', { 'IAC-07.1': 'pass', 'IAC-01.2': 'inconclusive', 'IAC-01.3': 'inconclusive' }],
+  ['password policies', { password: forbidden }, 'org1', { 'IAC-10.1': 'inconclusive' }],
+  ['sign-on rules', { rules: { status: 500 } }, 'so', { 'IAC-14': 'inconclusive', 'IAC-25': 'inconclusive' }],
+  ['users', { users: forbidden }, 'org1', { 'IAC-15.3': 'inconclusive' }],
+  ['the admin list', { admins: forbidden }, 'org1', { 'IAC-16': 'inconclusive', 'IAC-06': 'inconclusive', 'IAC-10': 'inconclusive' }],
+  ['the role of one admin', { roles2: forbidden }, 'admin-factors-org1', { 'IAC-16': 'inconclusive', 'IAC-06': 'inconclusive', 'IAC-10': 'inconclusive' }],
+  ['the factors of a super admin', { factors1: forbidden }, 'admin-factors-org1', { 'IAC-16': 'pass', 'IAC-06': 'inconclusive', 'IAC-10': 'inconclusive' }],
 ]) {
   test(`when the token may not read ${name}, that is inconclusive and the rest still counts`, async t => {
     const { sandbox, collect } = setup(t, answers);
@@ -135,21 +135,21 @@ test('a list with no super admin at all is not a pass', async t => {
   const { sandbox, collect } = setup(t, { admins: { json: { value: [] } } });
   await collect('--services=factors');
   const findings = sandbox.findings(SOURCE);
-  assert.deepEqual(statuses(findings, 'org1'), { 'IAC-07.1': 'inconclusive', 'IAC-01.2': 'inconclusive', 'IAC-01.3': 'inconclusive' });
+  assert.deepEqual(statuses(findings, 'org1'), { 'IAC-16': 'inconclusive', 'IAC-06': 'inconclusive', 'IAC-10': 'inconclusive' });
 });
 
 test('a rate limit is waited out once, then reported with exit code 3', async t => {
   const limited = { status: 429, headers: { 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000)) } };
   const { sandbox, collect } = setup(t, { users: { responses: [limited, SECURE.users[1]] } });
   assert.equal((await collect('--services=users')).code, 0);
-  assert.equal(evaluation(sandbox.findings(SOURCE), 'users-org1', 'IAC-15.1').status, 'pass');
+  assert.equal(evaluation(sandbox.findings(SOURCE), 'users-org1', 'IAC-15.3').status, 'pass');
 
   const again = setup(t, { users: limited });
   const { code, stderr } = await again.collect('--services=users');
   assert.equal(code, 3);
   assert.match(stderr, /rate limited; waiting/);
   assert.equal(again.sandbox.calls('fetch').length, 2);
-  assert.equal(evaluation(again.sandbox.findings(SOURCE), 'org1', 'IAC-15.1').status, 'inconclusive');
+  assert.equal(evaluation(again.sandbox.findings(SOURCE), 'org1', 'IAC-15.3').status, 'inconclusive');
 });
 
 test('setup and token problems stop the run with a clear message', async t => {

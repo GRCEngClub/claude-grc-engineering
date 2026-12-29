@@ -32,14 +32,14 @@ test('readable admin data is not proof: only the 2FA check passes', async t => {
   const { sandbox, collect } = setup(t, {}, 'defaults:\n  retention_channel_id: "C1"\n');
   const { code, stdout, stderr } = await collect();
   assert.equal(code, 0, stderr);
-  assert.equal(stdout, 'slack-inspector: 1 resources, 6 evaluations, 0 failing (0 high, 0 medium, 0 low), 5 inconclusive.\n');
+  assert.equal(stdout, 'slack-inspector: 1 resources, 5 evaluations, 0 failing (0 high, 0 medium, 0 low), 4 inconclusive.\n');
   assert.deepEqual(sandbox.lastRun().failing_severities, { critical: 0, high: 0, medium: 0, low: 0, info: 0 });
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(statuses(findings, TEAM), {
-    'IAC-02': 'pass',
-    'GOV-03': 'inconclusive', 'DCH-07': 'inconclusive', 'TPM-03': 'inconclusive', 'DLP-01': 'inconclusive', 'IAC-04': 'inconclusive',
+    'IAC-06': 'pass',
+    'DCH-18': 'inconclusive', 'TPM-03': 'inconclusive', 'NET-17': 'inconclusive', 'IAC-02': 'inconclusive',
   });
-  assert.match(evaluation(findings, TEAM, 'DCH-07').message, /Channel C1 keeps messages for 365 days\. Check the retention/);
+  assert.match(evaluation(findings, TEAM, 'DCH-18').message, /Channel C1 keeps messages for 365 days\. Check the retention/);
   assert.match(evaluation(findings, TEAM, 'TPM-03').message, /apps found: 2\. Check that members need approval/);
   assert.deepEqual(sandbox.unexpectedCalls(), []);
 });
@@ -51,10 +51,10 @@ for (const [name, answer, status, message] of [
   ['a missing scope', refused('missing_scope'), 'inconclusive', /missing_scope/],
   ['a rate limit', { status: 429, headers: { 'retry-after': '30' }, json: { ok: false, error: 'ratelimited' } }, 'inconclusive', /ratelimited/],
 ]) {
-  test(`${name}: IAC-02 is ${status}`, async t => {
+  test(`${name}: IAC-06 is ${status}`, async t => {
     const { sandbox, collect } = setup(t, { 'users.info': answer });
     const { stdout } = await collect();
-    const finding = evaluation(sandbox.findings(SOURCE), TEAM, 'IAC-02');
+    const finding = evaluation(sandbox.findings(SOURCE), TEAM, 'IAC-06');
     assert.equal(finding.status, status);
     assert.match(finding.message, message);
     assert.match(stdout, status === 'fail' ? / 1 failing \(1 high,/ : / 0 failing \(0 high,/);
@@ -71,14 +71,13 @@ test('a bot token without admin scopes gets no pass and no fail', async t => {
   const findings = sandbox.findings(SOURCE);
   assert.deepEqual(new Set(Object.values(statuses(findings, TEAM))), new Set(['inconclusive']));
   assert.match(evaluation(findings, TEAM, 'TPM-03').message, /not_allowed_token_type/);
-  assert.match(evaluation(findings, TEAM, 'DLP-01').message, /enterprise_required/);
+  assert.match(evaluation(findings, TEAM, 'NET-17').message, /enterprise_required/);
 });
 
 test('unreadable workspace details make the run partial', async t => {
   const { sandbox, collect } = setup(t, { 'team.info': refused('missing_scope') });
   assert.equal((await collect()).code, 4);
   assert.equal(sandbox.lastRun().errors, 1);
-  assert.match(evaluation(sandbox.findings(SOURCE), TEAM, 'GOV-03').message, /missing_scope/);
 });
 
 test('neither the token nor personal data is printed or cached', async t => {
@@ -124,7 +123,7 @@ test('setup checks the token, saves it privately, and collect and status can use
 
   assert.match((await run('status.sh')).stdout, /status: +ready[^]*last run: +never/);
   assert.equal((await run('collect.js')).code, 0);
-  assert.match((await run('status.sh')).stdout, /status: +ready[^]*cached: +1 resources, 6 evaluations/);
+  assert.match((await run('status.sh')).stdout, /status: +ready[^]*cached: +1 resources, 5 evaluations/);
 
   stub(sandbox, { 'auth.test': refused('token_revoked') });
   const expired = await run('status.sh');

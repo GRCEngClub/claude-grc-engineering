@@ -13,7 +13,7 @@ Collect CrowdStrike Falcon endpoint posture and write Finding documents to:
 
 Coverage:
 
-- `END-03`: hosts whose sensor is offline or has not reported for 7 days fail. Hosts beyond `--limit`, and a tenant without hosts, are `inconclusive`.
+- `END-04`: hosts whose sensor is offline or has not reported for 7 days fail. Hosts beyond `--limit`, and a tenant without hosts, are `inconclusive`.
 - `CFG-02`, `AST-02`: how many prevention policies and host groups exist. Always `inconclusive`: a person has to check that they are set up well.
 - `MON-01.2`: always `inconclusive`. The connector does not read detection settings; check them in the Falcon console.
 

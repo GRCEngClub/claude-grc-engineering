@@ -18,12 +18,11 @@ Findings are written to:
 
 The connector emits a `datadog_organization` resource with SCF evaluations for:
 
-- `DCH-07`: log retention
-- `LOG-08`: Audit Trail is recording
+- `MON-10`: log retention
+- `MON-03`: Audit Trail is recording
 - `MON-01.2`: critical monitor coverage
-- `IAC-04`: SAML single sign-on is required
-- `IAC-07`: role inventory, always `inconclusive`
-- `GOV-03`: always `inconclusive`
+- `IAC-02`: SAML single sign-on is required
+- `IAC-08`: role inventory, always `inconclusive`
 
 ## Review Guidance
 

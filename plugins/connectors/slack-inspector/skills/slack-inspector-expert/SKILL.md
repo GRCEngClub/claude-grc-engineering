@@ -18,14 +18,13 @@ Use this skill when reviewing output from `slack-inspector` or planning remediat
 
 Each run emits a workspace-level `slack_workspace` resource with SCF evaluations for:
 
-- `IAC-02`: 2FA of the account the token belongs to
-- `IAC-04`: SSO and session-duration evidence
-- `DCH-07`: message and file retention
+- `IAC-06`: 2FA of the account the token belongs to
+- `IAC-02`: SSO and session-duration evidence
+- `DCH-18`: message and file retention
 - `TPM-03`: app approval
-- `DLP-01`: DLP or discovery
-- `GOV-03`: policy review
+- `NET-17`: DLP or discovery
 
-All but `IAC-02` are always `inconclusive`, with what to check in the message.
+All but `IAC-06` are always `inconclusive`, with what to check in the message.
 
 ## Coverage Limits
 

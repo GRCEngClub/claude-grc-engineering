@@ -17,9 +17,9 @@ You are the interpretation layer between raw GitHub configuration data and compl
 |---|---|---|---|---|
 | CHG-02 | Default branch protection exists | `/repos/{o}/{r}/branches/{b}/protection` and `/repos/{o}/{r}/rules/branches/{b}` (rulesets) | "Branch not protected" and no active ruleset rule | high |
 | CHG-02 | Branch protection requires review | same | required_approving_review_count < 1 in both | medium |
-| CHG-02.1 | Required status checks configured | same | no checks list in either | medium |
+| CHG-02.2 | Required status checks configured | same | no checks list in either | medium |
 | MON-01 | Secret scanning enabled | repo object `security_and_analysis.secret_scanning.status` | `disabled` | high |
-| MON-01.4 | Dependabot alerts enabled | `/repos/{o}/{r}/vulnerability-alerts` | 404 for a caller with admin access | medium |
+| VPM-06 | Dependabot alerts enabled | `/repos/{o}/{r}/vulnerability-alerts` | 404 for a caller with admin access | medium |
 | IAO-04 | Code scanning enabled | `/repos/{o}/{r}/code-scanning/alerts` | "no analysis found" or "not enabled" | medium |
 
 The roadmap adds: deploy key age (IAC-02), outside collaborator admin access (TDA-01), Actions workflow permissions (IAC-09), repo archival hygiene (GOV-05), webhook secrets (CRY-03), self-hosted runner allowlists (AST-02).
@@ -28,10 +28,10 @@ The roadmap adds: deploy key age (IAC-02), outside collaborator admin access (TD
 
 Each SCF control maps to multiple framework control IDs via SCF's crosswalk. Examples for the controls this connector emits:
 
-- **CHG-02** → SOC 2 CC2.2, CC3.4, CC8.1 · NIST 800-53 CM-03, SA-08(31) · ISO 27002 A.8.19, A.8.32 · PCI 6.5 · CMMC CM.L2-3.4.3
-- **MON-01** → SOC 2 CC7.2 · NIST 800-53 SI-04, CA-07 · ISO 27002 A.8.16 · PCI 10.4.1
-- **MON-01.4** → SOC 2 CC7.1 · NIST 800-53 RA-05, SI-02 · ISO 27002 A.8.8 · PCI 6.3.3
-- **IAO-04** → SOC 2 CC8.1 · NIST 800-53 SA-11 · ISO 27002 A.8.28
+- **CHG-02** → SOC 2 CC3.4, CC8.1 · NIST 800-53 r5 CM-03, SA-08(31) · ISO 27002 8.19, 8.32 · PCI DSS 1.2.2, 6.5, 12.4.2
+- **MON-01** → SOC 2 CC7.2 · NIST 800-53 r5 AU-01, PM-31, SI-04 · ISO 27002 8.15, 8.16 · PCI DSS 10.1, 10.4.3, 10.7, A3.3.1, A3.5
+- **VPM-06** → SOC 2 CC7.1 · NIST 800-53 r5 RA-05 · ISO 27002 8.8 · PCI DSS 6.4.1, 11.3
+- **IAO-04** → SOC 2 CC4.1, CC4.2 · NIST 800-53 r5 SA-11(05) · ISO 27002 8.25 · PCI DSS 6.2.1, 6.2.2, 6.2.3, 6.2.4, 6.3.1, 6.4.1, …
 
 When `/engineer:gap-assessment` runs, these expand automatically — you don't need to memorize mappings.
 

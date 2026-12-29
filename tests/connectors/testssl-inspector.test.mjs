@@ -70,7 +70,7 @@ test('facts testssl does not judge are left out, and tests it could not do are i
   ) });
   await scan('www.example.com');
   const [doc] = sandbox.findings('testssl-inspector');
-  assert.deepEqual(scf(doc, 'WEB-03'), [['pass', 'info']]);
+  assert.deepEqual(scf(doc, 'WEB-10'), [['pass', 'info']]);
   assert.deepEqual(scf(doc, 'VPM-01'), [['inconclusive', 'medium']]);
   assert.ok(!JSON.stringify(doc).includes('marked as secure'));
 });

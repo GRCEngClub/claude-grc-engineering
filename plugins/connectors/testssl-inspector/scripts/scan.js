@@ -386,10 +386,10 @@ async function fetchScfFile(relativePath, { offline = false, scfVersion = null }
 
 const FAMILY_TO_SCF = {
   protocolWeak: ['CRY-01', 'CRY-03', 'NET-09'],
-  cipherWeak:   ['CRY-01.2', 'CRY-05'],
+  cipherWeak:   ['CRY-01', 'CRY-03'],
   certificate:  ['CRY-08'],
   cve:          ['VPM-01', 'VPM-06'],
-  headers:      ['CRY-03', 'WEB-03', 'NET-09'],
+  headers:      ['CRY-03', 'WEB-10', 'NET-09'],
 };
 
 const TESTSSL_ID_TO_FAMILY = {

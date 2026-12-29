@@ -57,10 +57,10 @@ async function main(argv) {
     const gap = detailsError ? `Falcon host details could not be read: ${detailsError}`
       : total === 0 ? 'Falcon returned no hosts. Check that the sensor is deployed and that the API client may read hosts.'
         : read < total ? `Only ${read} of ${total} Falcon hosts were checked. Raise --limit to check the rest.` : null;
-    if (gap) findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-03', gap)], { hosts_total: total, hosts_read: read }));
+    if (gap) findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-04', gap)], { hosts_total: total, hosts_read: read }));
   } else {
     errors.push({ endpoint: 'host-ids', error: hostIds.error });
-    findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-03', `Falcon host inventory could not be read: ${hostIds.error}`)], { hostIds: hostIds.raw }));
+    findings.push(tenantFinding({ runId, collectedAt, baseUrl }, [inconclusive('END-04', `Falcon host inventory could not be read: ${hostIds.error}`)], { hostIds: hostIds.raw }));
   }
 
   // These lists say what exists, not whether it is set up well, so a person has to look.
@@ -101,10 +101,10 @@ function hostFinding(host, ctx) {
   const ageDays = (Date.now() - Date.parse(host.last_seen)) / 86400000;
   const status = String(host.status || '').toLowerCase();
   const ev = Number.isNaN(ageDays) && !status.includes('offline')
-    ? inconclusive('END-03', `Falcon did not say when host '${host.hostname || host.device_id}' was last seen.`)
+    ? inconclusive('END-04', `Falcon did not say when host '${host.hostname || host.device_id}' was last seen.`)
     : ageDays > 7 || status.includes('offline')
-    ? failHigh('END-03', `Falcon host '${host.hostname || host.device_id}' has stale/offline sensor telemetry.`, 'Restore Falcon sensor coverage or formally retire the endpoint from inventory.')
-    : pass('END-03', `Falcon host '${host.hostname || host.device_id}' has recent sensor telemetry.`);
+    ? failHigh('END-04', `Falcon host '${host.hostname || host.device_id}' has stale/offline sensor telemetry.`, 'Restore Falcon sensor coverage or formally retire the endpoint from inventory.')
+    : pass('END-04', `Falcon host '${host.hostname || host.device_id}' has recent sensor telemetry.`);
   // The full record also names the last user who signed in; keep only what the check used.
   const { device_id, hostname, platform_name, os_version, agent_version, last_seen } = host;
   const raw = { host: { device_id, hostname, platform_name, os_version, agent_version, last_seen, status: host.status } };

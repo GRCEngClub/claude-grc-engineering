@@ -9,10 +9,10 @@ Runs `testssl.sh` against one or more HTTPS endpoints, parses the JSON output, a
 | What testssl checks | SCF anchors |
 |---|---|
 | Protocols (SSLv2/3, TLS 1.0–1.3) | `CRY-01`, `CRY-03`, `NET-09` |
-| Cipher suites (incl. NULL, EXPORT, 3DES, RC4) | `CRY-01.2`, `CRY-05` |
+| Cipher suites (incl. NULL, EXPORT, 3DES, RC4) | `CRY-01`, `CRY-03` |
 | Certificate (expiry, chain, signature, key, CAA, OCSP, CT) | `CRY-08` |
 | Known CVEs (Heartbleed, ROBOT, POODLE, SWEET32, FREAK, LOGJAM, DROWN, BEAST, …) | `VPM-01`, `VPM-06` |
-| HTTP transport headers (HSTS, HPKP, cookie flags) | `CRY-03`, `WEB-03`, `NET-09` |
+| HTTP transport headers (HSTS, HPKP, cookie flags) | `CRY-03`, `WEB-10`, `NET-09` |
 
 At scan startup the connector fetches per-framework crosswalk JSON from `grcengclub.github.io/scf-api/` (cached under `~/.cache/claude-grc/scf/<version>/`, refreshed every 7 days) and uses it to fan each SCF anchor out to the equivalent control IDs in SOC 2, NIST 800-53 r5, PCI DSS 4.0.1, and ISO 27002:2022. Pass `--scf-only` to skip the fan-out, or `--offline` to stay on cached data. If the mirror is unreachable and no cache is present, the connector falls back to a curated hardcoded mapping covering all five frameworks at one canonical control per family.
 
