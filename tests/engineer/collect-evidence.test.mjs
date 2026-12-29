@@ -213,6 +213,15 @@ test('credential_report waits until AWS has built the report', async t => {
   assert.equal(sandbox.calls('sleep').length, 2);
 });
 
+test('a credential report that cannot be decoded makes the check incomplete', async t => {
+  const { code, stdout } = await collect(t, [{ cmd: "credential_report | cut -d ',' -f 1,8", description: 'Check MFA' }], [
+    { args: ['generate-credential-report'], stdout: 'COMPLETE\n' },
+    { args: ['get-credential-report'], stdout: 'not base64!\n' },
+  ]);
+  assert.equal(code, 1);
+  assert.match(stdout, /INCOMPLETE: base64 failed with exit status \d+/);
+});
+
 test('metadata_items shows settings and hides everything else', async t => {
   const items = [{ key: 'enable-oslogin', value: 'TRUE' }, { key: 'startup-script', value: 'export TOKEN=hunter2' }, { key: 'kube-env', value: 'hunter2' }];
   for (const answer of [{ metadata: { items } }, { commonInstanceMetadata: { items } }]) {
