@@ -5,7 +5,7 @@ description: Unified ITAR and EAR compliance assessment
 
 # US Export Controls Assessment
 
-> **Engineering guidance only. Not legal advice.** DDTC (ITAR) and BIS (EAR) are the authorities; the toolkit is not. Read alongside this: [22 CFR 120.54](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120), [22 CFR 122.5](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-122), [15 CFR 734.6](https://www.ecfr.gov/current/title-15/section-734.6), [15 CFR 746.8](https://www.ecfr.gov/current/title-15/section-746.8), and the [BIS country guidance](https://www.bis.doc.gov/index.php/policy-guidance/country-guidance). Work with counsel before adopting any posture.
+> **Engineering guidance only. Not legal advice.** DDTC (ITAR) and BIS (EAR) are the authorities; the toolkit is not. Read alongside this: [22 CFR 120.54](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-120), [22 CFR 122.5](https://www.ecfr.gov/current/title-22/chapter-I/subchapter-M/part-122), [15 CFR 734.6](https://www.ecfr.gov/current/title-15/section-734.6), [15 CFR 746.8](https://www.ecfr.gov/current/title-15/section-746.8), and the [BIS country guidance](https://www.bis.gov/licensing/country-guidance). Work with counsel before adopting any posture.
 
 Evaluates readiness for US export controls compliance across both ITAR (defense articles) and EAR (dual-use commercial) frameworks.
 
@@ -26,9 +26,9 @@ Evaluates readiness for US export controls compliance across both ITAR (defense 
 
 **ITAR Assessment** (7 controls):
 
-1. **US Person Verification** - Access limited to US citizens / permanent residents
+1. **US Person Verification** - Access limited to US persons under 22 CFR 120.62: citizens, permanent residents, refugees and asylees, and US entities
 2. **Data-Residency Posture** - US-located storage by default; 22 CFR 120.54 encryption carve-out available with counsel sign-off
-3. **Encryption Requirements** - FIPS 140-2 validated encryption
+3. **Encryption** - FIPS-validated modules; end-to-end encryption where the 22 CFR 120.54 carve-out is used
 4. **Access Logging** - 5-year retention for records within 22 CFR 122.5 scope (not every log)
 5. **Network Isolation** - Dedicated VPCs / VNets for ITAR workloads
 6. **Export Control Marking** - Resources tagged with ITAR classification
@@ -37,9 +37,9 @@ Evaluates readiness for US export controls compliance across both ITAR (defense 
 **EAR Assessment** (7 controls):
 
 1. **Export Control Classification** - ECCN or EAR99 determination
-2. **End-User Screening** - Denied parties list checking (Entity List, DPL, SDN)
-3. **Encryption Compliance** - FIPS 140 for Category 5 Part 2 items
-4. **Geographic Access Controls** - Embargo country blocking (Cuba, Iran, NK, Syria)
+2. **End-User Screening** - Entity List, DPL, UVL, MEU and SDN, and who owns the party
+3. **Encryption Items** - Classification, License Exception ENC conditions and reports; the 15 CFR 734.18 carve-out for stored technology
+4. **Geographic Access Controls** - Embargo country blocking (Cuba, Iran, North Korea)
 5. **Technology Transfer Controls** - Source code and technical data access controls
 6. **CSP Attestations** - Cloud provider FIPS encryption and CMEK verification
 7. **License Exceptions** - ENC, TSU, BAG applicability determination
@@ -55,6 +55,9 @@ Evaluates readiness for US export controls compliance across both ITAR (defense 
 - Compliant, Non-Compliant, Partially Compliant
 - Gap analysis with prioritized remediation steps
 - Registration/licensing requirements (DDTC for ITAR, BIS for EAR)
+- Record retention: five years for the records named in 22 CFR 122.5 and 15 CFR part 762
+
+Collect the evidence first with `/us-export:evidence-checklist`. List documents nobody has provided as requests to an owner, not as failures.
 
 ## Examples
 
@@ -74,7 +77,7 @@ Evaluates readiness for US export controls compliance across both ITAR (defense 
 
 ## Common Scenarios
 
-**Defense Contractor**: ITAR applies - US person verification, GovCloud recommended
+**Defense Contractor**: ITAR applies - DDTC registration, US person verification, GovCloud recommended
 **Encryption Software**: EAR applies - ECCN 5D002, License Exception ENC may apply
 **Cloud Service Provider**: Both may apply - implement geographic controls, screening
 **Semiconductor Manufacturer**: EAR applies - ECCN classification, Entity List screening

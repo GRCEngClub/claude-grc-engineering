@@ -1,6 +1,6 @@
 {
   "name": "pbmm",
-  "description": "Canadian PBMM (Protected B Medium Medium) with ITSG-33 controls",
+  "description": "Canadian PBMM (Protected B, Medium Integrity, Medium Availability): security category selection, readiness assessment, evidence checklist, cloud provider assessments and data residency",
   "version": "0.2.0",
   "author": {
     "name": "GRC Engineering Club Contributors"
@@ -12,6 +12,7 @@
       "display_name": "Protected B, Medium Integrity, Medium Availability (PBMM)",
       "region": "Americas",
       "country": "CA",
+      "regulator": "Treasury Board of Canada Secretariat; Canadian Centre for Cyber Security",
       "depth": "reference"
     }
   }

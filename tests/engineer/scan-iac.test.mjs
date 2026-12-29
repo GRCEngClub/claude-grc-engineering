@@ -84,6 +84,7 @@ test('unsupported templates are named as skipped and never scored', async t => {
   const report = await scan(t, {
     'cfn.yaml': 'AWSTemplateFormatVersion: "2010-09-09"\nResources:\n  B:\n    Type: AWS::S3::Bucket\n    Properties: { BucketName: !Sub "${AWS::StackName}-b" }\n',
     'no-version.yaml': 'Resources:\n  B:\n    Type: AWS::S3::Bucket\n    Properties: { BucketName: !Ref Name }\n',
+    'tags.yaml': 'Resources:\n  B:\n    Type: AWS::S3::Bucket\n    Properties: { BucketName: !Select [0, !GetAZs ], Tags: !If [A, !GetAtt C.Arn, !Transform { Name: x }] }\n',
     'cfn.json': { Resources: { B: { Type: 'AWS::S3::Bucket' } } },
     'arm.json': { $schema: 'https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#', resources: [] },
     'Pulumi.prod.yaml': 'config: {}\n',
@@ -93,13 +94,27 @@ test('unsupported templates are named as skipped and never scored', async t => {
   });
   assert.equal(report.summary.compliancePercentage, null);
   const reasons = Object.fromEntries(report.skippedFiles.map(f => [f.file.replace('iac/', ''), f.reason]));
-  assert.equal(Object.keys(reasons).length, 8);
-  for (const file of ['cfn.yaml', 'no-version.yaml', 'cfn.json']) assert.match(reasons[file], /CloudFormation/);
+  assert.equal(Object.keys(reasons).length, 9);
+  for (const file of ['cfn.yaml', 'no-version.yaml', 'tags.yaml', 'cfn.json']) assert.match(reasons[file], /CloudFormation/);
   assert.match(reasons['arm.json'], /ARM/);
   assert.match(reasons['Pulumi.prod.yaml'], /Pulumi/);
   assert.match(reasons['broken.yaml'], /not valid YAML/);
   assert.match(reasons['broken.json'], /not valid JSON/);
   assert.match(reasons['package.json'], /not recognised/);
+});
+
+test('a CloudFormation template quoted in a Kubernetes file does not hide its workloads', async t => {
+  const pod = 'apiVersion: v1\nkind: Pod\nmetadata: { name: p }\nspec: { containers: [{ name: c, image: "a:1", securityContext: { privileged: true } }] }\n';
+  const template = 'AWSTemplateFormatVersion: "2010-09-09"\nResources:\n  B:\n    Type: AWS::S3::Bucket\n';
+  const configMap = `apiVersion: v1\nkind: ConfigMap\nmetadata: { name: t }\ndata:\n  template.yaml: |\n${template.replace(/^(?=.)/gm, '    ')}`;
+  const quoted = await scan(t, { 'k8s.yaml': `${configMap}---\n${pod}` });
+  assert.deepEqual(quoted.violations.map(v => v.resource), ['Pod.p']);
+  assert.deepEqual(quoted.skippedFiles, []);
+
+  // A real template beside the workload is still named as skipped.
+  const mixed = await scan(t, { 'k8s.yaml': `${template}---\n${pod}` });
+  assert.deepEqual(mixed.violations.map(v => v.resource), ['Pod.p']);
+  assert.match(mixed.skippedFiles[0].reason, /CloudFormation/);
 });
 
 test('a framework without checks is reported as such, whatever the resources do', async t => {
@@ -355,6 +370,12 @@ for (const [name, resource, expected] of [
   ['a wildcard Allow beside a Deny', POLICY('Effect = "Deny", Action = "iam:*", Resource = "arn:x"', 'Condition = { Bool = { "aws:x" = "true" } }, Effect = "Allow", Action = "*", Resource = "*"'), 0],
   ['a wildcard Deny in a JSON document', 'resource "aws_iam_policy" "p" {\n  policy = <<EOP\n{ "Statement": [{ "Action": "*", "Effect": "Deny", "Resource": "*" }, { "Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:x" }] }\nEOP\n}', 100],
   ['actions from a variable', POLICY('Effect = "Allow", Action = var.actions, Resource = "arn:x"'), null],
+  ['a variable in its list of actions', POLICY('Effect = "Allow", Action = ["s3:GetObject", var.action], Resource = [var.resource]'), null],
+  ['an action that is only an interpolation', POLICY('Effect = "Allow", Action = ["${var.action}"], Resource = "arn:x"'), null],
+  ['actions built by a function', POLICY('Effect = "Allow", Action = concat(["s3:GetObject"], var.actions), Resource = "arn:x"'), null],
+  ['a variable action that is denied', POLICY(NARROW, 'Effect = "Deny", Action = [var.action], Resource = "*"'), 100],
+  ['a variable inside an otherwise fixed action', POLICY('Effect = "Allow", Action = "${var.service}:Get*", Resource = "arn:x"'), 100],
+  ['narrow actions listed over several lines', POLICY('Effect = "Allow"\n Action = [\n "s3:GetObject",\n "s3:PutObject",\n ]\n Resource = "arn:x"\n'), 100],
   ['a wildcard Allow after a closing brace in a string', POLICY('Effect = "Allow", Condition = { StringEquals = { "aws:PrincipalTag/team" = "ops}" } }, Action = "*", Resource = "*"'), 0],
   ['a narrow Allow with an opening brace in a string beside a wildcard Deny', POLICY(`${NARROW}, Sid = "{"`, 'Effect = "Deny", Action = "*", Resource = "*"'), 100],
   ['a brace in a string of a JSON document', 'resource "aws_iam_policy" "p" {\n  policy = <<EOP\n{ "Statement": [{ "Effect": "Allow", "Condition": { "StringLike": { "aws:x": "a\\"}" } }, "Action": "*", "Resource": "*" }] }\nEOP\n}', 0],
