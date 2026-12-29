@@ -240,8 +240,8 @@ controls:
             for bucket in $buckets; do
               location=$(aws s3api get-bucket-location --bucket "$bucket" --query 'LocationConstraint' --output text) \
                 || { echo "INCOMPLETE: location of $bucket"; continue; }
-              # S3 gives no location for the oldest region.
-              if [ "$location" = None ]; then location=us-east-1; fi
+              # The two oldest regions have names of their own in S3.
+              case "$location" in None) location=us-east-1 ;; EU) location=eu-west-1 ;; esac
               echo "$bucket -> $location"
             done
           else
@@ -251,12 +251,15 @@ controls:
           echo "=== EC2 and RDS Instance Locations ==="
           if regions=$(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); then
             for region in $regions; do
-              ec2=$(aws ec2 describe-instances --region "$region" --query 'Reservations[*].Instances[*].InstanceId' --output text) \
+              ec2=$(aws ec2 describe-instances --region "$region" --query 'Reservations[*].Instances[*].[InstanceId,Placement.AvailabilityZone,OutpostArn]' --output text) \
                 || echo "INCOMPLETE: EC2 instances in $region"
-              rds=$(aws rds describe-db-instances --region "$region" --query 'DBInstances[*].DBInstanceIdentifier' --output text) \
+              rds=$(aws rds describe-db-instances --region "$region" --query 'DBInstances[*].[DBInstanceIdentifier,AvailabilityZone]' --output text) \
                 || echo "INCOMPLETE: RDS instances in $region"
-              for id in $ec2 $rds; do
-                echo "$id -> $region"
+              # The zone also tells Local Zones and Wavelength Zones apart from the region itself.
+              printf '%s\n%s\n' "$ec2" "$rds" | while read -r id zone outpost; do
+                [ -n "$id" ] || continue
+                case "$outpost" in arn:*) zone="$zone, on $outpost" ;; esac
+                echo "$id -> $region, $zone"
               done
             done
           else
