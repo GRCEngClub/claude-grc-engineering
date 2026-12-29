@@ -61,9 +61,9 @@ controls:
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=ECCN"
             description: "List resources with ECCN tags"
             pass_criteria: "All controlled items have proper ECCN classification tags"
-          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+          - cmd: object_tags "$BUCKET" 5
             for_each: bucket
-            description: "Check object ECCN classification"
+            description: "Check the ECCN tags of some objects in each bucket"
             pass_criteria: "Technical data tagged with ECCN or EAR99"
         evidence_script: |
           #!/bin/bash
@@ -120,7 +120,7 @@ controls:
           echo "  - After any BIS list updates"
       azure:
         commands:
-          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query "[?category.value=='Security']"
+          - cmd: az monitor activity-log list --offset 7d --max-events 100000 --query "[?category.value=='Security']"
             description: "Check security logs for screening events"
             pass_criteria: "Denied party screening is logged"
       gcp:
@@ -234,7 +234,7 @@ controls:
           echo "Apply geo-blocking matched to current BIS guidance, not a static country list."
       azure:
         commands:
-          - cmd: az graph query -q "resources | where type =~ 'microsoft.network/frontdoorwebapplicationfirewallpolicies' | mv-expand rule = properties.customRules.rules | where tostring(rule) has 'GeoMatch' | project policy = name, rule"
+          - cmd: resource_graph "resources | where type =~ 'microsoft.network/frontdoorwebapplicationfirewallpolicies' | mv-expand rule = properties.customRules.rules | where tostring(rule) has 'GeoMatch' | project id, policy = name, rule"
             description: "Check Front Door geo-filtering rules"
             pass_criteria: "Geo-filtering aligned with current 15 CFR 746 sanctions"
       gcp:
@@ -297,7 +297,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: aws artifact list-reports --query 'reports[?contains(name,`EAR`) || contains(name,`Export`)].{Name:name,PeriodEnd:periodEnd}'
+          - cmd: aws artifact list-reports --region "$HOME_REGION" --query 'reports[?contains(name,`EAR`) || contains(name,`Export`)].{Name:name,PeriodEnd:periodEnd}'
+            for_each: home_region
             description: "Check AWS Artifact for EAR-related compliance reports"
             pass_criteria: "AWS provides encryption and compliance documentation"
           - cmd: aws kms describe-key --key-id "$KEY_ID" --query 'KeyMetadata.KeyManager'
@@ -348,9 +349,9 @@ controls:
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=LicenseException"
             description: "List resources using License Exceptions"
             pass_criteria: "Items using ENC, TSU, or other exceptions are documented"
-          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+          - cmd: object_tags "$BUCKET" 5
             for_each: bucket
-            description: "Check if encryption software uses License Exception ENC"
+            description: "Check the License Exception tags of some objects in each bucket"
             pass_criteria: "Encryption items tagged with applicable exception (ENC, TSU)"
         evidence_script: |
           #!/bin/bash

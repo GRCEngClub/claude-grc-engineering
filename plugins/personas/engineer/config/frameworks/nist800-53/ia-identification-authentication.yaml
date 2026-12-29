@@ -17,7 +17,7 @@ controls:
             pass_criteria: "Password policy is defined"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "List Conditional Access policies"
             pass_criteria: "CA policies are defined"
@@ -57,7 +57,7 @@ controls:
           aws iam get-account-summary --output table
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,accountEnabled" --query 'value[].{UPN:userPrincipalName,Enabled:accountEnabled}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,accountEnabled" 'value[].{UPN:userPrincipalName,Enabled:accountEnabled}'
             for_each: graph
             description: "List Entra ID users"
             pass_criteria: "All users have unique UPNs"
@@ -95,7 +95,7 @@ controls:
             for_each: iam_user
             description: "Check MFA for all users"
             pass_criteria: "All privileged users have MFA enabled"
-          - cmd: aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d
+          - cmd: credential_report
             description: "Get credential report for MFA status"
             pass_criteria: "MFA active for privileged users"
           - cmd: "aws iam list-virtual-mfa-devices"
@@ -107,19 +107,17 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== User MFA Status ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,4,8
+          credential_report | cut -d',' -f1,4,8
           echo ""
           echo "=== Virtual MFA Devices ==="
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{SerialNumber:SerialNumber,User:User.UserName}' --output table
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/reports/authenticationMethods/userRegistrationDetails" --query 'value[].{UPN:userPrincipalName,Admin:isAdmin,MFA:isMfaRegistered}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/reports/authenticationMethods/userRegistrationDetails" 'value[].{UPN:userPrincipalName,Admin:isAdmin,MFA:isMfaRegistered}'
             for_each: graph
             description: "Check user MFA status"
             pass_criteria: "MFA enabled for privileged users"
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[?conditions.users.includeRoles].{Name:displayName,State:state,Roles:conditions.users.includeRoles,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?conditions.users.includeRoles].{Name:displayName,State:state,Roles:conditions.users.includeRoles,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "Check CA policies for privileged roles"
             pass_criteria: "CA policies require MFA for privileged access"
@@ -144,12 +142,12 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d"
+          - cmd: credential_report
             description: "Generate and retrieve credential report"
             pass_criteria: "MFA enabled for all users"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[?conditions.users.includeUsers[0]==`All`].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?conditions.users.includeUsers[0]==`All`].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "Check CA policies for all users"
             pass_criteria: "CA policies require MFA for all users"
@@ -196,7 +194,7 @@ controls:
             pass_criteria: "Password policy supports strong authentication"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls}'
             for_each: graph
             description: "Check CA grant controls"
             pass_criteria: "MFA with replay resistance required"
@@ -220,11 +218,11 @@ controls:
             pass_criteria: "Managed instances are identified"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/devices" --query 'value[].{Name:displayName,TrustType:trustType,Managed:isManaged}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/devices" 'value[].{Name:displayName,TrustType:trustType,Managed:isManaged}'
             for_each: graph
             description: "List Entra ID devices"
             pass_criteria: "Devices are registered with Entra ID"
-          - cmd: az iot hub device-identity list --hub-name "$HUB"
+          - cmd: az iot hub device-identity list --hub-name "$HUB" --top -1
             for_each: iot_hub
             description: "List IoT Hub devices"
             pass_criteria: "IoT devices are registered"
@@ -281,7 +279,7 @@ controls:
           - cmd: "az ad user list --query '[].{UPN:userPrincipalName,ObjectId:id}'"
             description: "List user identifiers"
             pass_criteria: "User IDs are unique"
-          - cmd: "az ad app list --query '[].{Name:displayName,AppId:appId}'"
+          - cmd: "az ad app list --all --query '[].{Name:displayName,AppId:appId}'"
             description: "List application identifiers"
             pass_criteria: "App IDs are unique"
       gcp:
@@ -314,7 +312,7 @@ controls:
             pass_criteria: "User status is tagged (employee, contractor, etc.)"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,userType,jobTitle" --query 'value[].{UPN:userPrincipalName,UserType:userType,JobTitle:jobTitle}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,userType,jobTitle" 'value[].{UPN:userPrincipalName,UserType:userType,JobTitle:jobTitle}'
             for_each: graph
             description: "Check user type and attributes"
             pass_criteria: "User type identifies status"
@@ -363,7 +361,7 @@ controls:
           aws secretsmanager list-secrets --query 'SecretList[*].{Name:Name,RotationEnabled:RotationEnabled,LastRotated:LastRotatedDate}' --output table
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state}'
             for_each: graph
             description: "List authentication policies"
             pass_criteria: "Authentication policies are defined"
@@ -407,7 +405,7 @@ controls:
           aws iam get-account-password-policy --output table
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/groupSettings" --query 'value[?displayName==`Password Rule Settings`].values'
+          - cmd: graph_list "$GRAPH_URL/v1.0/groupSettings" 'value[?displayName==`Password Rule Settings`].values'
             for_each: graph
             description: "Check the password protection settings, such as banned passwords and lockout"
             pass_criteria: "Password policies enforce complexity"
@@ -531,7 +529,7 @@ controls:
             pass_criteria: "Error messages do not reveal user existence"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/identityProviders" --query 'value[].{Name:displayName,Type:identityProviderType}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/identityProviders" 'value[].{Name:displayName,Type:identityProviderType}'
             for_each: graph
             description: "Check identity provider configuration"
             pass_criteria: "Authentication feedback is obscured"
@@ -565,7 +563,7 @@ controls:
             pass_criteria: "Premium SKU for HSM-backed keys"
       gcp:
         commands:
-          - cmd: gcloud kms keys describe "$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='value(primary.protectionLevel)'
+          - cmd: gcloud kms keys describe "$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='value(versionTemplate.protectionLevel)'
             for_each: key
             description: "Check KMS key protection level"
             pass_criteria: "HSM protection level for high security"
@@ -582,7 +580,7 @@ controls:
           - cmd: "aws iam list-roles --query 'Roles[?AssumeRolePolicyDocument.Statement[?Principal.Federated!=null]]'"
             description: "List federated roles"
             pass_criteria: "Federated access is documented"
-          - cmd: "aws cognito-idp list-user-pools --max-results 10"
+          - cmd: aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}'
             description: "List Cognito user pools"
             pass_criteria: "External user pools are managed"
         evidence_script: |
@@ -594,16 +592,16 @@ controls:
           aws iam list-roles --query 'Roles[?contains(to_string(AssumeRolePolicyDocument),`Federated`)].{RoleName:RoleName,Arn:Arn}' --output table
           echo ""
           echo "=== Cognito User Pools ==="
-          aws cognito-idp list-user-pools --max-results 20 --query 'UserPools[*].{Name:Name,Id:Id}' --output table
+          aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}' --query 'UserPools[*].{Name:Name,Id:Id}' --output table
           echo ""
           echo "=== Identity Providers ==="
-          for pool in $(aws cognito-idp list-user-pools --max-results 60 --query 'UserPools[*].Id' --output text); do
+          for pool in $(aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}' --query 'UserPools[*].Id' --output text); do
             echo "User pool: $pool"
             aws cognito-idp list-identity-providers --user-pool-id "$pool" --query 'Providers[*].{Name:ProviderName,Type:ProviderType}' --output table
           done
       azure:
         commands:
-          - cmd: "az ad app list --query '[?signInAudience!=`AzureADMyOrg`].{Name:displayName,Audience:signInAudience}'"
+          - cmd: "az ad app list --all --query '[?signInAudience!=`AzureADMyOrg`].{Name:displayName,Audience:signInAudience}'"
             description: "List apps with external access"
             pass_criteria: "External access is documented"
           - cmd: az ad app list --all --query '[?signInAudience==`AzureADandPersonalMicrosoftAccount`].displayName'
@@ -629,7 +627,7 @@ controls:
             pass_criteria: "SAML providers configured for PIV"
       azure:
         commands:
-          - cmd: "az ad app list --query '[?contains(displayName,`PIV`) || contains(displayName,`CAC`)]'"
+          - cmd: "az ad app list --all --query '[?contains(displayName,`PIV`) || contains(displayName,`CAC`)]'"
             description: "Check for PIV/CAC integration"
             pass_criteria: "PIV integration configured"
 
@@ -648,7 +646,7 @@ controls:
             pass_criteria: "Only NIST-compliant providers configured"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/identityProviders" --query 'value[].{Name:displayName,Type:identityProviderType}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/identityProviders" 'value[].{Name:displayName,Type:identityProviderType}'
             for_each: graph
             description: "List identity providers"
             pass_criteria: "Only compliant providers configured"
@@ -703,7 +701,7 @@ controls:
             pass_criteria: "Session duration is limited"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[?sessionControls.signInFrequency].{Name:displayName,State:state,Frequency:sessionControls.signInFrequency}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?sessionControls.signInFrequency].{Name:displayName,State:state,Frequency:sessionControls.signInFrequency}'
             for_each: graph
             description: "Check sign-in frequency policies"
             pass_criteria: "Sign-in frequency requires re-authentication"
@@ -733,7 +731,7 @@ controls:
             pass_criteria: "Identity proofing is configured"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identityGovernance/entitlementManagement/accessPackages" --query 'value[].{Name:displayName,Description:description}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identityGovernance/entitlementManagement/accessPackages" 'value[].{Name:displayName,Description:description}'
             for_each: graph
             description: "List access packages"
             pass_criteria: "Identity proofing in access request workflow"

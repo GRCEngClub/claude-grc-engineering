@@ -102,13 +102,13 @@ controls:
           aws organizations list-accounts --query 'Accounts[*].{Id:Id,Name:Name,Email:Email,Status:Status}' --output table 2>/dev/null || echo "Not organization master, or not readable"
           echo ""
           echo "=== Resource Summary by Type ==="
-          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].[ResourceARN]' --output text | cut -d: -f3 | sort | uniq -c | sort -rn | head -20
+          aws resourcegroupstaggingapi get-resources --query 'ResourceTagMappingList[*].[ResourceARN]' --output text | cut -d: -f3 | sort | uniq -c | sort -rn
       azure:
         commands:
           - cmd: "az account list"
             description: "List subscriptions"
             pass_criteria: "Subscriptions inventoried"
-          - cmd: "az resource list --output table | head -50"
+          - cmd: "az resource list --output table"
             description: "List resources"
             pass_criteria: "Resources inventoried"
       gcp:

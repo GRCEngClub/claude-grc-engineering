@@ -15,7 +15,8 @@ controls:
           - cmd: "aws outposts list-outposts"
             description: "List Outposts (on-premises AWS)"
             pass_criteria: "Outposts require physical security policy"
-          - cmd: aws artifact list-reports --query 'reports[].{Name:name,Series:series,PeriodEnd:periodEnd}'
+          - cmd: aws artifact list-reports --region "$HOME_REGION" --query 'reports[].{Name:name,Series:series,PeriodEnd:periodEnd}'
+            for_each: home_region
             description: "List the AWS compliance reports available in AWS Artifact"
             pass_criteria: "AWS provides physical security attestations"
       azure:

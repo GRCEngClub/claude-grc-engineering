@@ -52,7 +52,7 @@ controls:
           echo "- Role-based training"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=displayName,createdDateTime" --query 'value[].{Name:displayName,Created:createdDateTime}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=displayName,createdDateTime" 'value[].{Name:displayName,Created:createdDateTime}'
             for_each: graph
             description: "List users for training"
             pass_criteria: "Training completion verified externally"
@@ -77,7 +77,7 @@ controls:
             pass_criteria: "Phishing simulations configured"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/security/attackSimulation/simulations" --query 'value[].{Name:displayName,Status:status,Type:attackType,Completed:completionDateTime}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/security/attackSimulation/simulations" 'value[].{Name:displayName,Status:status,Type:attackType,Completed:completionDateTime}'
             for_each: graph
             description: "List attack simulations"
             pass_criteria: "Attack simulations available"
@@ -116,7 +116,7 @@ controls:
             pass_criteria: "Phishing protection configured"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/security/attackSimulation/simulations" --query 'value[].{Name:displayName,Status:status,Type:attackType,Completed:completionDateTime}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/security/attackSimulation/simulations" 'value[].{Name:displayName,Status:status,Type:attackType,Completed:completionDateTime}'
             for_each: graph
             description: "List attack simulations, which train users to spot social engineering"
             pass_criteria: "Social engineering detection active"
@@ -274,7 +274,7 @@ controls:
           echo "- Dedicated training database"
       azure:
         commands:
-          - cmd: az storage blob list --auth-mode login --account-name "$TRAINING_STORAGE_ACCOUNT" --container-name "$TRAINING_CONTAINER" --query '[].{Name:name,Modified:properties.lastModified}'
+          - cmd: az storage blob list --auth-mode login --account-name "$TRAINING_STORAGE_ACCOUNT" --container-name "$TRAINING_CONTAINER" --num-results '*' --query '[].{Name:name,Modified:properties.lastModified}'
             needs: [TRAINING_STORAGE_ACCOUNT, TRAINING_CONTAINER]
             description: "Check training records storage"
             pass_criteria: "Training records are stored"
@@ -299,7 +299,7 @@ controls:
             pass_criteria: "Training metrics are tracked"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/reports/security/getAttackSimulationTrainingUserCoverage" --query 'value'
+          - cmd: graph_list "$GRAPH_URL/v1.0/reports/security/getAttackSimulationTrainingUserCoverage" 'value'
             for_each: graph
             description: "Show which security trainings each user was assigned and finished"
             pass_criteria: "Training metrics can be tracked"

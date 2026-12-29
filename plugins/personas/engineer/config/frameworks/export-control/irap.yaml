@@ -135,7 +135,7 @@ controls:
           done
           echo ""
           echo "=== Critical Vulnerabilities ==="
-          aws inspector2 list-findings --filter-criteria '{"severity":[{"comparison":"EQUALS","value":"CRITICAL"}]}' --max-results 10 --query 'findings[*].{Title:title,Severity:severity}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
+          aws inspector2 list-findings --filter-criteria '{"severity":[{"comparison":"EQUALS","value":"CRITICAL"}]}' --max-items 10 --query 'findings[*].{Title:title,Severity:severity}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
       azure:
         commands:
           - cmd: "az security assessment list"
@@ -213,7 +213,7 @@ controls:
             pass_criteria: "OS patches applied within 48 hours for critical"
       azure:
         commands:
-          - cmd: az graph query -q "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, assessed = properties.lastModifiedDateTime, missing = properties.availablePatchCountByClassification"
+          - cmd: resource_graph "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, assessed = properties.lastModifiedDateTime, missing = properties.availablePatchCountByClassification"
             description: "Check VM updates"
             pass_criteria: "VMs are patched"
       gcp:
@@ -228,7 +228,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,8"
+          - cmd: credential_report | cut -d',' -f1,8
             description: "Check MFA status for all users"
             pass_criteria: "MFA enabled for all users"
         evidence_script: |
@@ -237,12 +237,10 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== MFA Status ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR==1 || NR>1 {print $1,$8}'
+          credential_report | awk -F',' 'NR==1 || NR>1 {print $1,$8}'
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "Check MFA policies"
             pass_criteria: "MFA enforced via CA policies"
@@ -250,8 +248,8 @@ controls:
         commands:
           - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
             for_each: organization
-            description: "List the groups that 2-Step Verification applies to"
-            pass_criteria: "The Admin console shows 2-Step Verification enforced for these groups; gcloud cannot read that setting"
+            description: "List the groups in the organization"
+            pass_criteria: "The Admin console shows 2-Step Verification enforced for every user; gcloud cannot read that setting"
 
   IRAP-ISM-8:
     title: Essential Eight - Regular Backups
@@ -274,7 +272,7 @@ controls:
           aws backup list-backup-plans --query 'BackupPlansList[*].{Name:BackupPlanName,Id:BackupPlanId}' --output table
           echo ""
           echo "=== Recent Backup Jobs ==="
-          aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State,Completed:CompletionDate}' --output table
+          aws backup list-backup-jobs --by-state COMPLETED --max-items 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State,Completed:CompletionDate}' --output table
       azure:
         commands:
           - cmd: "az backup vault list"

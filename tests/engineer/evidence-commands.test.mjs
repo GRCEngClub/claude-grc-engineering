@@ -24,6 +24,8 @@ const shell = [
   ...lists.map(({ where, list }) => ({ where: `list of ${where}`, text: list })),
 ];
 
+const runtime = fs.readFileSync(path.join(CONFIG, '../src/evidence-runtime.sh'), 'utf8').replace(/^\s*#.*$/gm, '');
+
 const none = (problems, message) => assert.deepEqual(problems, [], message);
 
 test('the commands are found', () => {
@@ -81,7 +83,7 @@ test('every setting is described and used', () => {
 
 test('the commands only read', () => {
   const reads = {
-    aws: /^(batch-get|describe|filter|get|list|lookup|simulate|validate)-|^(ls|scan)$|^generate-credential-report$/,
+    aws: /^(batch-get|describe|filter|get|list|lookup|simulate|validate)-|^(ls|scan)$/,
     az: /^(list|show|query|summarize|graph)(-|$)|^rest$/,
     kubectl: /^(get|auth|version|logs|cluster-info|api-resources|config)$/,
     gcloud: /^(describe|du|get|list|ls|read|search)(-|$)|^export$/, // `policy export` prints the policy
@@ -94,8 +96,44 @@ test('the commands only read', () => {
     const verb = tool === 'aws' ? parts[1] : ['az', 'gcloud'].includes(tool) ? parts.at(-1) : parts[0];
     return reads[tool].test(verb) ? [] : [`${where}: ${tool} ${parts.join(' ')}`];
   })));
-  none(shell.filter(({ text }) => /az rest(?![^|\n]*--method GET)/.test(text)).map(({ where }) => `${where}: az rest without --method GET`));
+  none([...shell, { where: 'evidence-runtime.sh', text: runtime }].filter(({ text }) => /\baz rest (?![^|\n]*--method GET)/.test(text)).map(({ where }) => `${where}: az rest without --method GET`));
   none(shell.filter(({ text }) => /--output-path|--file-name|(?<![<>\d])>(?!\s*\/dev\/null|[&=(])\s*[\w./"$]/.test(text.replace(/'[^']*'|"[^"]*"/g, 'quoted'))).map(({ where }) => `${where}: writes a file`));
+});
+
+test('no command stops at the first page of a list without saying so', () => {
+  none(shell.flatMap(({ where, text }) => [
+    // These answers hold one page. The helpers in src/evidence-runtime.sh read the rest.
+    [/\baz rest\b[^|\n]*--query '\s*value\b/, 'use graph_list'],
+    [/\baz graph query\b/, 'use resource_graph'],
+    [/\bresource_graph "(?![^"]*\| project id\b)/, 'project id, or Azure returns only the first page'],
+    // These stop early unless told otherwise.
+    [/\baz ad (sp|app) list\b(?![^|\n]*--(all|filter)\b)/, 'stops at 100 without --all'],
+    [/\baz devops project list\b(?![^|\n]*--top \d)/, 'stops at 100 without --top'],
+    [/\baz iot hub device-identity list\b(?![^|\n]*--top -1\b)/, 'stops at 1000 without --top -1'],
+    [/\baz monitor activity-log list\b(?![^|\n]*--max-events \d)/, 'stops at 50 without --max-events'],
+    // The filter runs after the limit, so a low limit hides matches.
+    [/\baz monitor activity-log list\b(?![^|\n]*--max-events \d{5})[^|\n]*--query ['"]\[\?/, 'filters a short list'],
+    [/\baz storage blob list\b(?![^|\n]*--num-results)/, 'stops at 5000 without --num-results'],
+    [/\bbq ls\b(?![^|\n]*--max_results)/, 'stops at 50 without --max_results'],
+    [/\bhelm list\b(?![^|\n]*--max 0\b)/, 'stops at 256 without --max 0'],
+    // With --max-results or --limit the AWS CLI reads one page, which can be empty although there are results.
+    [/\baws [^|\n]*--(max-results|limit)\b/, 'use --max-items'],
+    // With --output text the AWS CLI applies the query to each page.
+    [/\baws [^|\n]*--query [^|\n]*(sort_by|max_by|length)\([^|\n]*--output text/, 'use --output json'],
+    // This operation requires a page size.
+    [/\bcognito-idp list-user-pools\b(?![^|\n]*--cli-input-json '\{"MaxResults":60\}')/, 'pass MaxResults with --cli-input-json'],
+  ].filter(([pattern]) => pattern.test(text)).map(([, problem]) => `${where}: ${problem}`)));
+});
+
+test('no command has one of these known mistakes', () => {
+  none(shell.flatMap(({ where, text }) => [
+    [/\baws (support|artifact) (?![^|\n]*--region )/, 'this API is not served from every Region'],
+    [/\bget-credential-report\b/, 'use credential_report, which waits for the report'],
+    [/\baz [^|\n]*(port|Port)\w*\s*[!=]=\s*`\d+`/, 'Azure returns ports as text'],
+    [/\bauth can-i\b(?![^|\n]*--namespace=)[^|\n]*serviceaccount:\$/, 'checks the namespace of the current context'],
+    [/\bkms keys describe\b[^|\n]*primary\./, 'asymmetric keys have no primary version'],
+    [/--show-occurrences\b(?![^|\n]*--occurrence-filter)/, 'leaves vulnerabilities out by default'],
+  ].filter(([pattern]) => pattern.test(text)).map(([, problem]) => `${where}: ${problem}`)));
 });
 
 test('the commands print no secrets', () => {
@@ -103,6 +141,7 @@ test('the commands print no secrets', () => {
   none(shell.filter(({ text }) => secrets.test(text)).map(({ where }) => where));
   // Names and types of Kubernetes secrets are evidence. The data in them is not.
   none(shell.filter(({ text }) => /kubectl get secrets?\b(?![^\n]*\| (jq '[^']*\{|jq '[^']*\.metadata\.name|wc|grep -c))/.test(text) || /\.data\b/.test(text)).map(({ where }) => where));
+  none(shell.filter(({ text }) => /\bcompute (instances|project-info) describe\b(?![^|\n]*(--format=['"]?(value|json|table)\((?!metadata|commonInstanceMetadata)|\| metadata_items))/.test(text)).map(({ where }) => `${where}: prints startup scripts`));
   none(shell.filter(({ text }) => /\b(get-function-configuration|list-functions|functions describe)\b/.test(text) && !/--query|--format/.test(text)).map(({ where }) => `${where}: prints environment variables`));
 });
 
@@ -145,7 +184,7 @@ async function runEverything(t, provider, controls) {
     fs.writeFileSync(path.join(sandbox.bin, cli), `#!/bin/sh
 case "${cli} $*" in ${signedIn}) echo p; exit 0 ;; esac
 if [ "$REFUSE" ]; then echo "An error occurred (AccessDenied): not allowed" >&2; exit 254; fi
-case "$*" in *text*|*tsv*|*value\\(*|*jsonpath*|*get-value*) printf 'a\\tb\\tc\\td\\n' ;; *) echo '{}' ;; esac
+case "$*" in *generate-credential-report*) echo COMPLETE ;; *get-credential-report*) echo dXNlcgo= ;; *"--query Policy "*) echo '{}' ;; *"-o json"*) echo '{"items":[]}' ;; *text*|*tsv*|*value\\(*|*jsonpath*|*get-value*) printf 'a\\tb\\tc\\td\\n' ;; *) echo '{}' ;; esac
 `, { mode: 0o755 });
   }
   fs.writeFileSync(path.join(sandbox.bin, 'sleep'), '#!/bin/sh\n', { mode: 0o755 });
@@ -157,7 +196,7 @@ case "$*" in *text*|*tsv*|*value\\(*|*jsonpath*|*get-value*) printf 'a\\tb\\tc\\
   assert.match(answered.stdout, new RegExp(`finished: ${checks} checks, 0 incomplete, 0 skipped`));
 
   assert.equal(refused.code, 1);
-  const calls = text => /(?:^|[|;&(]|\bdo|\bthen)\s*(aws|az|gcloud|kubectl|bq|helm) /m.test(text);
+  const calls = text => /(?:^|[|;&(]|\bdo|\bthen)\s*(aws|az|gcloud|kubectl|bq|helm|graph_list|resource_graph|object_tags|credential_report)\b/m.test(text);
   const cloudChecks = controls.flatMap(c => [...(c.evidence_script ? [c.evidence_script] : []), ...(c.commands ?? []).map(x => x.cmd)]).filter(calls).length;
   const complete = refused.stdout.split('\n>> ').slice(1).filter(section => !section.includes('INCOMPLETE'));
   assert.equal(complete.length, checks - cloudChecks, `these look complete: ${complete.map(s => s.split('\n')[0]).join('; ')}`);

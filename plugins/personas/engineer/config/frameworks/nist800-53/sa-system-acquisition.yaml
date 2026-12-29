@@ -71,7 +71,7 @@ controls:
           aws codebuild list-projects --output table
       azure:
         commands:
-          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL"
+          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL" --top 10000
             needs: [AZURE_DEVOPS_ORG_URL]
             description: "List DevOps projects"
             pass_criteria: "SDLC is in DevOps"
@@ -105,9 +105,8 @@ controls:
             pass_criteria: "Software licenses are tracked"
       azure:
         commands:
-          - cmd: az vm image list-publishers --location "$LOCATION" --query '[].name' | head -20
-            for_each: location
-            description: "List image publishers"
+          - cmd: az vm list --query '[].{Name:name,Publisher:storageProfile.imageReference.publisher,Offer:storageProfile.imageReference.offer,Image:storageProfile.imageReference.id}'
+            description: "List the image source of each virtual machine"
             pass_criteria: "Image sources are documented"
 
   SA-4(9):
@@ -192,7 +191,7 @@ controls:
           aws iam list-roles --query 'Roles[?contains(AssumeRolePolicyDocument|to_string(@),`sts:ExternalId`)].RoleName' --output table
       azure:
         commands:
-          - cmd: "az ad app list --query '[?signInAudience!=`AzureADMyOrg`].displayName'"
+          - cmd: "az ad app list --all --query '[?signInAudience!=`AzureADMyOrg`].displayName'"
             description: "List external apps"
             pass_criteria: "External services are documented"
       gcp:
@@ -308,7 +307,7 @@ controls:
             pass_criteria: "Standard tool repositories"
       azure:
         commands:
-          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL"
+          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL" --top 10000
             needs: [AZURE_DEVOPS_ORG_URL]
             description: "List DevOps projects"
             pass_criteria: "Standard development platform"
@@ -348,7 +347,7 @@ controls:
             pass_criteria: "No deprecated runtimes"
       gcp:
         commands:
-          - cmd: "gcloud functions list --format='table(name,runtime)'"
+          - cmd: "gcloud functions list --format='table(name.basename(),runtime,buildConfig.runtime)'"
             description: "Check function runtimes"
             pass_criteria: "No deprecated runtimes"
       kubernetes:

@@ -53,7 +53,7 @@ controls:
           - cmd: "az maintenance configuration list"
             description: "List maintenance configurations"
             pass_criteria: "Maintenance is configured"
-          - cmd: az graph query -q "maintenanceresources | where type =~ 'microsoft.maintenance/configurationassignments' | project id, configuration = properties.maintenanceConfigurationId"
+          - cmd: resource_graph "maintenanceresources | where type =~ 'microsoft.maintenance/configurationassignments' | project id, configuration = properties.maintenanceConfigurationId"
             description: "List the maintenance configurations assigned to machines"
             pass_criteria: "VM maintenance is scheduled"
       gcp:
@@ -62,10 +62,10 @@ controls:
             for_each: sql_instance
             description: "Check SQL maintenance window"
             pass_criteria: "Maintenance window is set"
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(scheduling.maintenanceFrequency)'
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(scheduling.onHostMaintenance)'
             for_each: instance
-            description: "Check instance maintenance"
-            pass_criteria: "Maintenance is configured"
+            description: "Check what happens to the instance during host maintenance"
+            pass_criteria: "MIGRATE, or TERMINATE where a stop is planned for"
       kubernetes:
         commands:
           - cmd: "kubectl get nodes -o json | jq '.items[] | {name:.metadata.name,schedulingDisabled:.spec.unschedulable}'"
@@ -94,9 +94,9 @@ controls:
             pass_criteria: "Run commands are controlled"
       gcp:
         commands:
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(guestAttributes)'
+          - cmd: gcloud compute instances get-guest-attributes "$INSTANCE" --zone="$ZONE" --query-path=guestInventory/
             for_each: instance
-            description: "Check guest attributes"
+            description: "Check the software inventory that the instance publishes in its guest attributes"
             pass_criteria: "Maintenance tools are tracked"
 
   MA-3(1):
@@ -121,7 +121,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm describe-sessions --state History --max-results 20"
+          - cmd: "aws ssm describe-sessions --state History --max-items 20"
             description: "Check SSM session history"
             pass_criteria: "Remote sessions are logged"
           - cmd: "aws ssm describe-instance-information --query 'InstanceInformationList[*].{Id:InstanceId,PingStatus:PingStatus}'"
@@ -133,7 +133,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== SSM Session History ==="
-          aws ssm describe-sessions --state History --max-results 20 --query 'Sessions[*].{SessionId:SessionId,Target:Target,StartDate:StartDate,EndDate:EndDate}' --output table
+          aws ssm describe-sessions --state History --max-items 20 --query 'Sessions[*].{SessionId:SessionId,Target:Target,StartDate:StartDate,EndDate:EndDate}' --output table
           echo ""
           echo "=== SSM Managed Instances ==="
           aws ssm describe-instance-information --query 'InstanceInformationList[*].{Id:InstanceId,Platform:PlatformType,PingStatus:PingStatus}' --output table
@@ -174,7 +174,7 @@ controls:
             pass_criteria: "Sessions are in CloudTrail"
       azure:
         commands:
-          - cmd: "az monitor activity-log list --query '[?contains(operationName.value,`run`)]'"
+          - cmd: az monitor activity-log list --offset 7d --namespace Microsoft.Compute --max-events 100000 --query '[?contains(operationName.value,`runCommand`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check run command logs"
             pass_criteria: "Commands are logged"
 
@@ -216,7 +216,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws support describe-cases --include-resolved-cases"
+          - cmd: aws support describe-cases --include-resolved-cases --region "$HOME_REGION"
+            for_each: home_region
             description: "Check AWS Support cases"
             pass_criteria: "Support is available"
           - cmd: "aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,MultiAZ:MultiAZ}'"

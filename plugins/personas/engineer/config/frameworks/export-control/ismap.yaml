@@ -164,7 +164,7 @@ controls:
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "Check CA policies"
             pass_criteria: "Access control policies defined"
@@ -371,7 +371,7 @@ controls:
             pass_criteria: "External access is documented"
       azure:
         commands:
-          - cmd: "az ad sp list"
+          - cmd: "az ad sp list --all"
             description: "List service principals"
             pass_criteria: "Third-party access controlled"
 

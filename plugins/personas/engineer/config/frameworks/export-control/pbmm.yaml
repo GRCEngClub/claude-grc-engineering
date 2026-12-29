@@ -180,7 +180,7 @@ controls:
           - cmd: "aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table"
             description: "List MFA devices"
             pass_criteria: "MFA enabled for all users"
-          - cmd: "aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,8"
+          - cmd: credential_report | cut -d',' -f1,8
             description: "Check MFA status in credential report"
             pass_criteria: "All users have MFA enabled"
         evidence_script: |
@@ -192,12 +192,10 @@ controls:
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table
           echo ""
           echo "=== Users Without MFA ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
+          credential_report | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state}' --output table
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state}'
             for_each: graph
             description: "List MFA enforcement policies"
             pass_criteria: "MFA policies active"
@@ -205,8 +203,8 @@ controls:
         commands:
           - cmd: gcloud identity groups search --organization="$ORG_ID" --labels=cloudidentity.googleapis.com/groups.discussion_forum
             for_each: organization
-            description: "List the groups that 2-Step Verification applies to"
-            pass_criteria: "The Admin console shows 2-Step Verification enforced for these groups; gcloud cannot read that setting"
+            description: "List the groups in the organization"
+            pass_criteria: "The Admin console shows 2-Step Verification enforced for every user; gcloud cannot read that setting"
 
   PBMM-AU-1:
     title: Audit and Accountability
@@ -440,7 +438,7 @@ controls:
             aws guardduty get-detector --detector-id $DETECTOR --query '{Status:Status,FindingPublishingFrequency:FindingPublishingFrequency}'
             echo ""
             echo "=== Recent GuardDuty Findings ==="
-            aws guardduty list-findings --detector-id $DETECTOR --max-results 5 --query 'FindingIds' --output table
+            aws guardduty list-findings --detector-id $DETECTOR --max-items 5 --query 'FindingIds' --output table
           else
             echo "GuardDuty NOT ENABLED - Required for PBMM"
           fi
@@ -469,7 +467,7 @@ controls:
           - cmd: "aws backup list-backup-plans --query 'BackupPlansList[*].{Name:BackupPlanName,Id:BackupPlanId}' --output table"
             description: "List backup plans"
             pass_criteria: "Backup plans configured"
-          - cmd: "aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State}' --output table"
+          - cmd: "aws backup list-backup-jobs --by-state COMPLETED --max-items 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State}' --output table"
             description: "Check recent backup jobs"
             pass_criteria: "Backups completing successfully"
         evidence_script: |
@@ -481,7 +479,7 @@ controls:
           aws backup list-backup-plans --query 'BackupPlansList[*].{Name:BackupPlanName,Id:BackupPlanId}' --output table
           echo ""
           echo "=== Recent Backup Jobs ==="
-          aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State,Completed:CompletionDate}' --output table
+          aws backup list-backup-jobs --by-state COMPLETED --max-items 10 --query 'BackupJobs[*].{Resource:ResourceType,Status:State,Completed:CompletionDate}' --output table
           echo ""
           echo "=== RDS Automated Backups ==="
           aws rds describe-db-instances --query 'DBInstances[*].{Id:DBInstanceIdentifier,BackupRetention:BackupRetentionPeriod,MultiAZ:MultiAZ}' --output table

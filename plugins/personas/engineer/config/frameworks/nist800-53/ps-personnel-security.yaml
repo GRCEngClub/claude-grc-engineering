@@ -71,7 +71,7 @@ controls:
           echo "- Citizenship/work authorization (for applicable positions)"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=displayName,createdDateTime" --query 'value[].{Name:displayName,Created:createdDateTime}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=displayName,createdDateTime" 'value[].{Name:displayName,Created:createdDateTime}'
             for_each: graph
             description: "List users with creation dates"
             pass_criteria: "New users should have screening verified"
@@ -88,7 +88,7 @@ controls:
           - cmd: "aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName'"
             description: "Find users who have never logged in"
             pass_criteria: "Review for potential terminated accounts"
-          - cmd: aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d | cut -d',' -f1,5,11,16
+          - cmd: credential_report | cut -d',' -f1,5,11,16
             description: "Show when each user last used a password or access key"
             pass_criteria: "Review for inactive accounts"
         evidence_script: |
@@ -96,10 +96,8 @@ controls:
           echo "=== PS-4 Personnel Termination ==="
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
-          echo "=== Users with No Recent Activity ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $5!="" {print $1,$5}'
+          echo "=== Last Password Use of Each User ==="
+          credential_report | awk -F',' 'NR>1 && $5!="" {print $1,$5}'
           echo ""
           echo "=== Users Never Logged In ==="
           aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName' --output table
@@ -170,7 +168,7 @@ controls:
             pass_criteria: "Users tagged with agreement acknowledgment"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identityGovernance/termsOfUse/agreements" --query 'value[].{Name:displayName,MustView:isViewingBeforeAcceptanceRequired}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identityGovernance/termsOfUse/agreements" 'value[].{Name:displayName,MustView:isViewingBeforeAcceptanceRequired}'
             for_each: graph
             description: "List Terms of Use"
             pass_criteria: "Terms of Use are defined"
@@ -210,12 +208,12 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=DeleteAccessKey --max-results 5"
+          - cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=DeleteAccessKey --max-items 5"
             description: "Check for access revocation events"
             pass_criteria: "Sanctions result in access changes"
       azure:
         commands:
-          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query '[?contains(operationName.value,`roleAssignments/delete`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
+          - cmd: az monitor activity-log list --offset 7d --namespace Microsoft.Authorization --max-events 100000 --query '[?contains(operationName.value,`roleAssignments/delete`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check for access removal events"
             pass_criteria: "Sanctions result in access changes"
 
@@ -232,6 +230,6 @@ controls:
             pass_criteria: "Roles have security descriptions"
       azure:
         commands:
-          - cmd: "az ad sp list --query '[].{Name:displayName,Description:description}'"
+          - cmd: "az ad sp list --all --query '[].{Name:displayName,Description:description}'"
             description: "List service principals with descriptions"
             pass_criteria: "Principals have descriptions"

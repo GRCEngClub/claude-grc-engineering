@@ -281,7 +281,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws support describe-trusted-advisor-checks --language en"
+          - cmd: aws support describe-trusted-advisor-checks --language en --region "$HOME_REGION"
+            for_each: home_region
             description: "List Trusted Advisor checks"
           - cmd: "aws securityhub get-enabled-standards"
             description: "Check enabled standards"
@@ -417,7 +418,7 @@ controls:
         commands:
           - cmd: "aws iam list-virtual-mfa-devices"
             description: "List MFA devices"
-          - cmd: aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d
+          - cmd: credential_report
             description: "Get credential report for MFA status"
           - cmd: "aws iam get-account-password-policy"
             description: "Check password policy"
@@ -430,14 +431,12 @@ controls:
           aws iam list-virtual-mfa-devices --query 'VirtualMFADevices[*].{User:User.UserName,SerialNumber:SerialNumber}' --output table
           echo ""
           echo "=== Users Without MFA ==="
-          aws iam generate-credential-report >/dev/null 2>&1
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
+          credential_report | awk -F',' 'NR>1 && $8=="false" {print $1": NO MFA"}'
           echo ""
           echo "NOTE: compare this output with the KSI-IAM-APM statement (passwordless where feasible, otherwise strong passwords with phishing-resistant MFA)"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "Check MFA enforcement policies"
 

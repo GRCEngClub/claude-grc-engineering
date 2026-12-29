@@ -49,13 +49,14 @@ The script finds the resources itself and runs each command for every one of the
 | Output | The command ran. Compare the output with the `Look for` line. The script does not decide whether the control is met. |
 | `NONE FOUND` | The command ran and there was nothing to return, or no resource to check |
 | `NOT CONFIGURED` | The cloud answered that the setting or feature is absent, for example a bucket without a policy |
-| `INCOMPLETE` | A command failed, for example for lack of permission. This is not evidence. Fix the cause and run the script again |
+| `INCOMPLETE` | A command failed, for example for lack of permission, or read only part of a list. This is not evidence. Fix the cause and run the script again |
 | `SKIPPED` | The check needs a variable that is not set |
 
 The script exits with status 1 when any check is incomplete, and with 2 when it could not start.
 
 - **Scope.** A run covers one AWS account and Region, one Azure subscription, one Google Cloud project or one Kubernetes context. The top of the report names it. Run the script again for each other one in scope.
 - **Microsoft Entra ID.** Some Azure checks call Microsoft Graph through `az rest`, and the usual `az login` token does not have every permission they need. Depending on the check that is `Policy.Read.All`, `AuditLog.Read.All`, `AttackSimulation.Read.All`, `Agreement.Read.All`, `EntitlementManagement.Read.All` or `IdentityProvider.Read.All`. Such a check is `INCOMPLETE` until you sign in with an application that has the permission.
+- **Result limit.** Checks of findings, events and object tags show only the first few results. Those say `Result limit` with the number, so do not read them as a complete list.
 - **Controls without commands.** The script for a control list names the controls it has no commands for. Collect that evidence another way.
 - The commands are this toolkit's starting points. FedRAMP and the other frameworks do not prescribe them.
 

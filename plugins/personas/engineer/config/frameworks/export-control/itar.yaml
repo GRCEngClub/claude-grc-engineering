@@ -258,9 +258,9 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+          - cmd: object_tags "$BUCKET" 5
             for_each: bucket
-            description: "Check object export control tags"
+            description: "Check the export control tags of some objects in each bucket"
             pass_criteria: "Objects tagged with ITAR classification"
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=ExportControl,Values=ITAR"
             description: "Find ITAR-tagged resources"

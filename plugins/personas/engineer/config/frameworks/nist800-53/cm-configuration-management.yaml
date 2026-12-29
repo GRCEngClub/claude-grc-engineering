@@ -78,7 +78,7 @@ controls:
           - cmd: "kubectl get configmaps -A"
             description: "List ConfigMaps"
             pass_criteria: "ConfigMaps define baseline settings"
-          - cmd: "helm list -A"
+          - cmd: "helm list -A --max 0"
             description: "List Helm releases"
             pass_criteria: "Helm charts define baseline"
 
@@ -121,7 +121,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: aws configservice get-resource-config-history --resource-type AWS::EC2::Instance --resource-id "$INSTANCE_ID" --limit 5
+          - cmd: aws configservice get-resource-config-history --resource-type AWS::EC2::Instance --resource-id "$INSTANCE_ID" --max-items 5
             for_each: ec2_instance
             description: "Check configuration history"
             pass_criteria: "Configuration history is maintained"
@@ -150,7 +150,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=ModifyInstanceAttribute --max-results 10"
+          - cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=ModifyInstanceAttribute --max-items 10"
             description: "Check for configuration change events"
             pass_criteria: "Changes are logged"
           - cmd: "aws servicecatalog list-portfolios"
@@ -165,7 +165,7 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Recent Configuration Changes ==="
-          aws cloudtrail lookup-events --lookup-attributes AttributeKey=ReadOnly,AttributeValue=false --max-results 20 --query 'Events[*].{Time:EventTime,Event:EventName,User:Username}' --output table
+          aws cloudtrail lookup-events --lookup-attributes AttributeKey=ReadOnly,AttributeValue=false --max-items 20 --query 'Events[*].{Time:EventTime,Event:EventName,User:Username}' --output table
           echo ""
           echo "=== CodePipeline (Change Control) ==="
           aws codepipeline list-pipelines --query 'pipelines[*].{Name:name}' --output table
@@ -174,7 +174,7 @@ controls:
           - cmd: "az monitor activity-log list --max-events 10 --query '[].{Operation:operationName.value,Status:status.value,Caller:caller}'"
             description: "Check Activity Log for changes"
             pass_criteria: "Changes are logged"
-          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL"
+          - cmd: az devops project list --organization "$AZURE_DEVOPS_ORG_URL" --top 10000
             needs: [AZURE_DEVOPS_ORG_URL]
             description: "List DevOps projects"
             pass_criteria: "Changes go through DevOps"
@@ -338,7 +338,7 @@ controls:
             pass_criteria: "Security settings are restrictive"
       gcp:
         commands:
-          - cmd: "gcloud compute project-info describe --format='value(commonInstanceMetadata)'"
+          - cmd: gcloud compute project-info describe --format=json | metadata_items
             description: "Check project metadata settings"
             pass_criteria: "Project settings are restrictive"
           - cmd: "gcloud asset search-all-resources --query='state:ACTIVE'"
@@ -444,7 +444,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: aws support describe-trusted-advisor-checks --language en
+          - cmd: aws support describe-trusted-advisor-checks --language en --region "$HOME_REGION"
+            for_each: home_region
             description: "List Trusted Advisor checks"
             pass_criteria: "Trusted Advisor reviews are current"
           - cmd: "aws securityhub get-findings --filters '{\"ProductName\":[{\"Value\":\"Security Hub\",\"Comparison\":\"EQUALS\"}]}' --max-items 10"
@@ -564,12 +565,12 @@ controls:
           - cmd: "aws configservice describe-configuration-recorder-status"
             description: "Check Config recorder (auto-updates inventory)"
             pass_criteria: "Config recorder is active"
-          - cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=RunInstances --max-results 5"
+          - cmd: "aws cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=RunInstances --max-items 5"
             description: "Check for instance launches"
             pass_criteria: "Launches are tracked"
       azure:
         commands:
-          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query '[?contains(operationName.value,`Microsoft.Compute/virtualMachines`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
+          - cmd: az monitor activity-log list --offset 7d --namespace Microsoft.Compute --max-events 100000 --query '[?contains(operationName.value,`Microsoft.Compute/virtualMachines`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check VM activity log"
             pass_criteria: "VM changes are tracked"
       gcp:
@@ -685,7 +686,7 @@ controls:
             pass_criteria: "Only approved extensions installed"
       gcp:
         commands:
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)'
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format=json | metadata_items
             for_each: instance
             description: "Check instance metadata for software policies"
             pass_criteria: "Metadata enforces software policies"
@@ -753,6 +754,6 @@ controls:
             pass_criteria: "Binary Authorization enforces signatures"
       kubernetes:
         commands:
-          - cmd: "kubectl get validatingwebhookconfigurations -o json | jq '.items[] | select(.webhooks[].name | contains(\"sigstore\"))'"
+          - cmd: "kubectl get validatingwebhookconfigurations -o json | jq '.items[] | select(any(.webhooks[]?.name; contains(\"sigstore\")))'"
             description: "Check for signature validation webhooks"
             pass_criteria: "Image signatures are validated"

@@ -59,7 +59,7 @@ controls:
           done
           echo ""
           echo "=== Active Vulnerability Findings ==="
-          aws inspector2 list-findings --filter-criteria '{"findingStatus":[{"comparison":"EQUALS","value":"ACTIVE"}]}' --max-results 20 --query 'findings[*].{Title:title,Severity:severity,Type:type}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
+          aws inspector2 list-findings --filter-criteria '{"findingStatus":[{"comparison":"EQUALS","value":"ACTIVE"}]}' --max-items 20 --query 'findings[*].{Title:title,Severity:severity,Type:type}' --output table 2>/dev/null || echo "Inspector not enabled, or not readable"
           echo ""
           echo "=== SSM Patch Baselines ==="
           aws ssm describe-patch-baselines --query 'BaselineIdentities[*].{Name:BaselineName,OS:OperatingSystem,Default:DefaultBaseline}' --output table
@@ -68,7 +68,7 @@ controls:
           - cmd: "az security assessment list --query '[?status.code==`Unhealthy`]'"
             description: "List unhealthy assessments"
             pass_criteria: "Vulnerabilities are identified"
-          - cmd: az graph query -q "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, assessed = properties.lastModifiedDateTime, missing = properties.availablePatchCountByClassification"
+          - cmd: resource_graph "patchassessmentresources | where type =~ 'microsoft.compute/virtualmachines/patchassessmentresults' | project id, assessed = properties.lastModifiedDateTime, missing = properties.availablePatchCountByClassification"
             description: "List VM update assessments"
             pass_criteria: "VMs are assessed for updates"
       gcp:
@@ -76,7 +76,7 @@ controls:
           - cmd: gcloud compute instances os-inventory list-instances
             description: "List OS inventory instances"
             pass_criteria: "OS inventory tracks software"
-          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences
+          - cmd: gcloud artifacts docker images list "$LOCATION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY" --include-tags --show-occurrences --occurrence-filter='kind="VULNERABILITY"'
             for_each: artifact_repository
             description: "List container vulnerabilities"
             pass_criteria: "Container vulnerabilities are scanned"
@@ -144,7 +144,7 @@ controls:
             aws guardduty get-detector --detector-id $DETECTOR --query '{Status:Status,DataSources:DataSources}'
             echo ""
             echo "=== Recent Malware Findings ==="
-            aws guardduty list-findings --detector-id $DETECTOR --finding-criteria '{"Criterion":{"type":{"Eq":["Trojan:EC2/PhishingDomainRequest!DNS","Backdoor:EC2/C&CActivity.B!DNS"]}}}' --max-results 5
+            aws guardduty list-findings --detector-id $DETECTOR --finding-criteria '{"Criterion":{"type":{"Eq":["Trojan:EC2/PhishingDomainRequest!DNS","Backdoor:EC2/C&CActivity.B!DNS"]}}}' --max-items 5
           else
             echo "GuardDuty not enabled"
           fi
@@ -294,7 +294,7 @@ controls:
             pass_criteria: "Flow logs capture traffic"
       gcp:
         commands:
-          - cmd: "gcloud compute networks subnets list --format='table(name,enableFlowLogs)'"
+          - cmd: "gcloud compute networks subnets list --format='table(name,region.basename(),logConfig.enable)'"
             description: "Check subnet flow logs"
             pass_criteria: "Flow logs enabled on subnets"
 

@@ -7,8 +7,20 @@
 #     for_each: bucket
 #
 # The generated script runs `list` once, reads one tab-separated row per
-# resource into `variables`, and runs the command for every row. `prefix`,
-# `days_ago` and the error handling come from src/evidence-runtime.sh.
+# resource into `variables`, and runs the command for every row. The error
+# handling and these helpers come from src/evidence-runtime.sh:
+#
+#   days_ago N               the date N days ago
+#   prefix COLUMN...         puts columns in front of every line
+#   graph_list URL QUERY     every page of a Microsoft Graph list
+#   resource_graph QUERY     every page of an Azure Resource Graph query
+#   object_tags BUCKET N     the tags of the first N objects in a bucket
+#   credential_report        the IAM credential report, once AWS has built it
+#   metadata_items           Compute Engine metadata from JSON, without values
+#                            that can hold a secret
+#
+# A list command must read every page. If it stops early on purpose, use an
+# option such as --max-items or --limit, and the report states the limit.
 #
 # A value that cannot be looked up goes under `settings`. A command names it with
 # `needs: [NAME]`, and is reported as SKIPPED until the user sets it.
@@ -92,7 +104,7 @@ aws:
     label: Cognito user pools
     variables: [USER_POOL_ID]
     example: [us-east-1_Example12]
-    list: aws cognito-idp list-user-pools --max-results 60 --query 'UserPools[].[Id]' --output text
+    list: aws cognito-idp list-user-pools --cli-input-json '{"MaxResults":60}' --query 'UserPools[].[Id]' --output text
   config_rule:
     label: AWS Config rules
     variables: [CONFIG_RULE]
@@ -130,8 +142,8 @@ aws:
     list: |-
       aws ecr describe-repositories --query 'repositories[].[repositoryName]' --output text |
         while read -r repository; do
-          aws ecr describe-images --repository-name "$repository" --query 'sort_by(imageDetails, &imagePushedAt)[-1:].[imageDigest]' --output text |
-            prefix "$repository"
+          aws ecr describe-images --repository-name "$repository" --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageDigest' --output json |
+            tr -d '"' | grep -v '^null$' | prefix "$repository"
         done
   ecr_repository:
     label: ECR repositories
@@ -148,6 +160,13 @@ aws:
     variables: [DETECTOR_ID]
     example: [12abc34d567e8fa901bc2d34e56789f0]
     list: aws guardduty list-detectors --query 'DetectorIds[].[@]' --output text
+  home_region:
+    label: Regions that serve the global AWS APIs
+    variables: [HOME_REGION]
+    example: [us-east-1]
+    list: >-
+      aws sts get-caller-identity --query Arn --output text | cut -d ':' -f 2 |
+      sed -e 's/^aws$/us-east-1/' -e 's/^aws-us-gov$/us-gov-west-1/' -e 's/^aws-cn$/cn-north-1/'
   iam_group:
     label: IAM groups
     variables: [GROUP_NAME]
@@ -293,7 +312,7 @@ azure:
     variables: [PROJECT]
     needs: [AZURE_DEVOPS_ORG_URL]
     example: [example-project]
-    list: az devops project list --organization "$AZURE_DEVOPS_ORG_URL" --query 'value[].[name]' --output tsv
+    list: az devops project list --organization "$AZURE_DEVOPS_ORG_URL" --top 10000 --query 'value[].[name]' --output tsv
   dns_zone:
     label: public DNS zones
     variables: [RESOURCE_GROUP, ZONE]

@@ -67,7 +67,7 @@ controls:
             pass_criteria: "Account policies support rules of behavior"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identityGovernance/termsOfUse/agreements" --query 'value[].{Name:displayName,MustView:isViewingBeforeAcceptanceRequired}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identityGovernance/termsOfUse/agreements" 'value[].{Name:displayName,MustView:isViewingBeforeAcceptanceRequired}'
             for_each: graph
             description: "Check Terms of Use"
             pass_criteria: "Terms of Use are defined"

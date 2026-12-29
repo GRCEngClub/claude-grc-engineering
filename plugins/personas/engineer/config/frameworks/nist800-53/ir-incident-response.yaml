@@ -256,7 +256,8 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws support describe-services"
+          - cmd: aws support describe-services --region "$HOME_REGION"
+            for_each: home_region
             description: "Check AWS Support access"
             pass_criteria: "AWS Support available for assistance"
       azure:

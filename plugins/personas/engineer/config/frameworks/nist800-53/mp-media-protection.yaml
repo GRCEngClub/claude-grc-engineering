@@ -62,9 +62,9 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: aws s3api get-bucket-tagging --bucket "$BUCKET"
+          - cmd: object_tags "$BUCKET" 5
             for_each: bucket
-            description: "Check object classification tags"
+            description: "Check the classification tags of some objects in each bucket"
             pass_criteria: "Objects are marked/tagged"
           - cmd: "aws resourcegroupstaggingapi get-resources --tag-filters Key=Classification"
             description: "Find resources with classification tags"
@@ -202,7 +202,7 @@ controls:
             pass_criteria: "Deletions are documented"
       azure:
         commands:
-          - cmd: az monitor activity-log list --offset 7d --max-events 1000 --query '[?contains(operationName.value,`delete`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
+          - cmd: az monitor activity-log list --offset 7d --max-events 100000 --query '[?contains(operationName.value,`delete`)].{Time:eventTimestamp,Operation:operationName.value,Caller:caller}'
             description: "Check deletion activity"
             pass_criteria: "Deletions are logged"
 

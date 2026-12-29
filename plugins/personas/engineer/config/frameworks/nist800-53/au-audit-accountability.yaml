@@ -108,10 +108,10 @@ controls:
           az monitor activity-log list --max-events 5 --query '[].{Category:category,Operation:operationName.value}' --output table
       gcp:
         commands:
-          - cmd: "gcloud logging logs list --limit=20"
+          - cmd: "gcloud logging logs list"
             description: "List available log types"
             pass_criteria: "Required log types are available"
-          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.auditConfigs'
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.auditConfigs // empty'
             for_each: project
             description: "Check audit logging configuration"
             pass_criteria: "Audit configs are set for required services"
@@ -125,10 +125,10 @@ controls:
           echo "Date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           echo ""
           echo "=== Available Logs ==="
-          gcloud logging logs list --limit=20
+          gcloud logging logs list
           echo ""
           echo "=== Audit Configuration ==="
-          gcloud projects get-iam-policy "$(gcloud config get-value project)" --format=json | jq '.auditConfigs'
+          gcloud projects get-iam-policy "$(gcloud config get-value project)" --format=json | jq '.auditConfigs // empty'
       kubernetes:
         commands:
           - cmd: "kubectl get pods -n kube-system -l component=kube-apiserver -o yaml | grep audit"
@@ -148,10 +148,10 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail lookup-events --max-results 1 --query 'Events[0]'"
+          - cmd: "aws cloudtrail lookup-events --max-items 1 --query 'Events[0]'"
             description: "Sample CloudTrail event to verify content"
             pass_criteria: "Event contains eventType, eventTime, eventSource, sourceIPAddress, userIdentity"
-          - cmd: aws logs filter-log-events --log-group-name "$LOG_GROUP" --limit 1
+          - cmd: aws logs filter-log-events --log-group-name "$LOG_GROUP" --max-items 1
             for_each: log_group
             description: "Sample CloudWatch log event"
             pass_criteria: "Log events contain required fields"
@@ -196,7 +196,7 @@ controls:
             pass_criteria: "Detailed logging categories are enabled"
       gcp:
         commands:
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)' | grep serial-port
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format=json | metadata_items | grep serial-port
             for_each: instance
             description: "Check serial port logging configuration"
             pass_criteria: "Serial port logging is enabled for detailed output"
@@ -324,7 +324,7 @@ controls:
           - cmd: "aws guardduty list-detectors"
             description: "Verify GuardDuty is enabled for threat detection"
             pass_criteria: "GuardDuty detector is enabled"
-          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --max-results 5
+          - cmd: aws guardduty list-findings --detector-id "$DETECTOR_ID" --max-items 5
             for_each: guardduty_detector
             description: "List recent GuardDuty findings"
             pass_criteria: "Findings are being generated and reviewed"
@@ -339,7 +339,7 @@ controls:
             aws guardduty get-detector --detector-id $DETECTOR --query '{Status:Status,FindingPublishingFrequency:FindingPublishingFrequency}'
             echo ""
             echo "=== Recent Findings ==="
-            aws guardduty list-findings --detector-id $DETECTOR --max-results 10
+            aws guardduty list-findings --detector-id $DETECTOR --max-items 10
           else
             echo "GuardDuty not enabled"
           fi
@@ -429,7 +429,7 @@ controls:
             pass_criteria: "Saved searches exist for common queries"
       gcp:
         commands:
-          - cmd: bq ls --project_id "$PROJECT_ID"
+          - cmd: bq ls --project_id "$PROJECT_ID" --max_results=10000
             for_each: project
             description: "List BigQuery datasets for log analysis"
             pass_criteria: "BigQuery datasets exist for log analysis"
@@ -451,7 +451,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws cloudtrail lookup-events --max-results 1 --query 'Events[0].EventTime'"
+          - cmd: "aws cloudtrail lookup-events --max-items 1 --query 'Events[0].EventTime'"
             description: "Verify CloudTrail timestamps are in UTC"
             pass_criteria: "Timestamps are in ISO 8601 UTC format"
           - cmd: "aws ec2 describe-instances --query 'Reservations[*].Instances[*].{Id:InstanceId,LaunchTime:LaunchTime}' --output table"
@@ -491,12 +491,12 @@ controls:
             pass_criteria: "An association enforces the time synchronization settings"
       azure:
         commands:
-          - cmd: az graph query -q "guestconfigurationresources | where type =~ 'microsoft.guestconfiguration/guestconfigurationassignments' | project id, assignment = name, status = properties.complianceStatus"
+          - cmd: resource_graph "guestconfigurationresources | where type =~ 'microsoft.guestconfiguration/guestconfigurationassignments' | project id, assignment = name, status = properties.complianceStatus"
             description: "List the machine configuration assignments that audit settings such as time sync"
             pass_criteria: "An assignment audits the time synchronization settings"
       gcp:
         commands:
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)'
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format=json | metadata_items
             for_each: instance
             description: "Check instance metadata for NTP config"
             pass_criteria: "Uses Google NTP servers"
@@ -725,7 +725,7 @@ controls:
             pass_criteria: "Lifecycle rules retain logs appropriately"
       kubernetes:
         commands:
-          - cmd: "kubectl get elasticsearch -A -o jsonpath='{.items[*].spec.nodeSets[*].config}'| jq '.\"index.lifecycle\"'"
+          - cmd: kubectl get stackconfigpolicies -A -o json | jq '.items[] | {namespace:.metadata.namespace,name:.metadata.name,policies:.spec.elasticsearch.indexLifecyclePolicies}'
             description: "Check Elasticsearch index lifecycle"
             pass_criteria: "Index lifecycle retains logs appropriately"
 
@@ -773,17 +773,17 @@ controls:
             pass_criteria: "Flow logs enabled for NSGs"
       gcp:
         commands:
-          - cmd: gcloud compute networks subnets describe "$SUBNET" --region="$REGION" --format='value(enableFlowLogs)'
+          - cmd: gcloud compute networks subnets describe "$SUBNET" --region="$REGION" --format='json(name,logConfig)'
             for_each: subnet
             description: "Check VPC Flow Logs"
             pass_criteria: "Flow logs enabled"
-          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.auditConfigs'
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.auditConfigs // empty'
             for_each: project
             description: "Check audit configuration"
             pass_criteria: "Audit configs set for required services"
       kubernetes:
         commands:
-          - cmd: kubectl get pods -n kube-system -l component=kube-apiserver -o json | jq -r '.items[].spec.containers[0].command[] | select(contains("audit"))'
+          - cmd: kubectl get pods -n kube-system -l component=kube-apiserver -o json | jq -r '.items[].spec.containers[] | (.command[]?, .args[]?) | select(contains("audit"))'
             description: "Check API server audit configuration"
             pass_criteria: "Audit policy and log path configured"
 
@@ -879,7 +879,7 @@ controls:
     cloud_tests:
       aws:
         commands:
-          - cmd: "aws ssm describe-sessions --state History --max-results 5"
+          - cmd: "aws ssm describe-sessions --state History --max-items 5"
             description: "Check SSM Session Manager history"
             pass_criteria: "Session history is available"
           - cmd: "aws ssm describe-document --name SSM-SessionManagerRunShell --query 'Document.{Name:Name,Status:Status}'"
@@ -893,7 +893,7 @@ controls:
             pass_criteria: "Command history is available"
       gcp:
         commands:
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)' | grep enable-oslogin
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format=json | metadata_items | grep enable-oslogin
             for_each: instance
             description: "Check OS Login configuration"
             pass_criteria: "OS Login enabled for session auditing"

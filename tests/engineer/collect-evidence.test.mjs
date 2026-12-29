@@ -13,12 +13,13 @@ const SIGNED_IN = [
 const BUCKETS = { args: ['list-buckets'], stdout: 'logs\ndata\n' };
 const denied = operation => ({ code: 254, stderr: `\nAn error occurred (AccessDenied) when calling the ${operation} operation: not allowed\n` });
 
-// Builds a script for made-up commands and runs it against a fake AWS CLI.
-async function collect(t, commands, routes, { env, control = {}, setup } = {}) {
+// Builds a script for made-up commands and runs it against a fake cloud CLI.
+async function collect(t, commands, routes, { provider = 'aws', env, control = {}, setup } = {}) {
   const sandbox = createSandbox(t);
-  sandbox.stubCommand('aws', [...SIGNED_IN, ...routes]);
+  if (provider === 'azure') sandbox.stubCommand('az', [{ args: ['account', 'show', '--query', 'id'], stdout: 'sub-1\n' }, { args: ['account', 'show'], stdout: 'Example\tsub-1\tauditor\n' }, ...routes]);
+  else sandbox.stubCommand('aws', [...SIGNED_IN, ...routes]);
   setup?.(sandbox);
-  const { script } = await buildEvidenceScript({ title: 'Test', provider: 'aws', controls: [{ id: 'XX-1', title: 'Title', commands, ...control }] });
+  const { script } = await buildEvidenceScript({ title: 'Test', provider, controls: [{ id: 'XX-1', title: 'Title', commands, ...control }] });
   return { sandbox, script, ...await sandbox.run(sandbox.write('collect.sh', script), [], { env }) };
 }
 
@@ -87,11 +88,92 @@ for (const [where, cmd] of [
   });
 }
 
+test('a filter that fails in the middle of a pipe is reported', async t => {
+  const { code, stdout } = await collect(t, [{ cmd: "aws iam list-users | jq '.Users[].UserName' | sort", description: 'List users' }], [{ args: ['list-users'], json: {} }]);
+  assert.equal(code, 1);
+  assert.match(stdout, /INCOMPLETE: jq failed with exit status 5: jq: error.*Cannot iterate over null/);
+  assert.doesNotMatch(stdout, /NONE FOUND/);
+});
+
+test('finding nothing is an answer, and a last command that fails is not', async t => {
+  const routes = [{ args: ['list-users'], stdout: 'ana\n' }];
+  const none = await collect(t, [{ cmd: 'aws iam list-users | grep root', description: 'Find root' }], routes);
+  assert.equal(none.code, 0);
+  assert.match(none.stdout, /NONE FOUND/);
+  const failed = await collect(t, [{ cmd: "aws iam list-users | awk 'END { exit 2 }'", description: 'Find root' }], routes);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stdout, /INCOMPLETE: the check failed with exit status 2/);
+});
+
+test('a list with more pages is incomplete, unless the report says where the command stops', async t => {
+  const routes = [{ args: ['list-licenses'], stdout: '{\n    "Licenses": [],\n    "NextToken": "abc"\n}\n' }];
+  const all = await collect(t, [{ cmd: 'aws license-manager list-licenses', description: 'List licenses' }], routes);
+  assert.equal(all.code, 1);
+  assert.match(all.stdout, /INCOMPLETE: the list has more pages/);
+  const some = await collect(t, [{ cmd: 'aws license-manager list-licenses --max-results 5', description: 'List licenses' }], routes);
+  assert.equal(some.code, 0);
+  assert.match(some.stdout, />> List licenses\n {3}Result limit: 5\. There can be more\.\n/);
+});
+
+test('graph_list reads every page of a Microsoft Graph list', async t => {
+  const next = 'https://graph.microsoft.com/v1.0/users?$top=2&$skiptoken=abc';
+  const { sandbox, code, stdout } = await collect(t, [{ cmd: `graph_list "https://graph.microsoft.com/v1.0/users?\\$top=2" 'value[].{Name:displayName}'`, description: 'List users' }], [
+    { args: ['--uri', next], json: { rows: [{ Name: 'Cy' }], next: null } },
+    { args: ['--uri', 'https://graph.microsoft.com/v1.0/users?$top=2'], json: { rows: [{ Name: 'Ana' }, { Name: 'Bo' }], next } },
+  ], { provider: 'azure' });
+  assert.match(stdout, />> List users\n\{"Name":"Ana"\}\n\{"Name":"Bo"\}\n\{"Name":"Cy"\}\n\n/);
+  assert.equal(code, 0);
+  const calls = sandbox.calls('az').filter(call => call.args[0] === 'rest');
+  assert.equal(calls.length, 2);
+  for (const { args } of calls) {
+    assert.equal(args[args.indexOf('--method') + 1], 'GET');
+    assert.equal(args[args.indexOf('--query') + 1], '{rows: value[].{Name:displayName}, next: "@odata.nextLink"}');
+  }
+});
+
+test('a Microsoft Graph page that is refused makes the check incomplete', async t => {
+  const { code, stdout } = await collect(t, [{ cmd: "graph_list https://graph.microsoft.com/v1.0/users 'value[].id'", description: 'List users' }], [
+    { args: ['--uri', 'https://graph.microsoft.com/v1.0/users'], json: { rows: ['1'], next: 'https://graph.microsoft.com/page2' } },
+    { args: ['--uri', 'https://graph.microsoft.com/page2'], code: 1, stderr: 'ERROR: Forbidden\n' },
+  ], { provider: 'azure' });
+  assert.equal(code, 1);
+  assert.match(stdout, />> List users\n"1"\nINCOMPLETE: az rest --method failed with exit status 1: ERROR: Forbidden/);
+});
+
+test('resource_graph reads every page of a query on this subscription', async t => {
+  const page = (ids, skip_token, total_records) => ({ json: { count: ids.length, data: ids.map(id => ({ id })), skip_token, total_records } });
+  const commands = [{ cmd: 'resource_graph "resources | project id"', description: 'List resources' }];
+  const { sandbox, code, stdout } = await collect(t, commands, [
+    { args: ['--skip-token', 'abc'], ...page(['c'], null, 3) },
+    { args: ['graph', 'query', '-q', 'resources | project id', '--subscriptions', 'sub-1'], ...page(['a', 'b'], 'abc', 3) },
+  ], { provider: 'azure' });
+  assert.equal(code, 0);
+  assert.match(stdout, />> List resources\n\{"id":"a"\}\n\{"id":"b"\}\n\{"id":"c"\}\n\n/);
+  assert.deepEqual(sandbox.unexpectedCalls(), []);
+  // Azure gives no token for the next page when a query does not project `id`.
+  const cut = await collect(t, commands, [{ args: ['graph', 'query'], ...page(['a', 'b'], null, 3) }], { provider: 'azure' });
+  assert.equal(cut.code, 1);
+  assert.match(cut.stdout, /INCOMPLETE: the query returned 2 of 3 rows/);
+});
+
+test('object_tags prints the tags of the objects, not of the bucket', async t => {
+  const { sandbox, code, stdout } = await collect(t, [{ cmd: 'object_tags "$BUCKET" 5', for_each: 'bucket', description: 'Check tags' }], [
+    BUCKETS,
+    { args: ['list-objects-v2', '--bucket', 'logs', '--max-keys', '5'], stdout: 'None\n' },
+    { args: ['list-objects-v2', '--bucket', 'data', '--max-keys', '5'], stdout: 'my plan.pdf\nnotes.txt\n' },
+    { args: ['get-object-tagging', '--bucket', 'data', '--key', 'my plan.pdf'], stdout: 'ECCN\t9E001\nOwner\tana\n' },
+    { args: ['get-object-tagging', '--bucket', 'data', '--key', 'notes.txt'], stdout: '' },
+  ]);
+  assert.equal(code, 0);
+  assert.match(stdout, />> Check tags\n {3}Result limit: 5\. There can be more\.\n-- BUCKET: logs\nNONE FOUND: [^\n]*\n-- BUCKET: data\nmy plan\.pdf\tECCN\t9E001\nmy plan\.pdf\tOwner\tana\nnotes\.txt\tNO TAGS\n/);
+  assert.deepEqual(sandbox.unexpectedCalls(), []);
+});
+
 test('a reader that stops early is not a failure', async t => {
   const { code, stdout } = await collect(t, [{ cmd: 'aws iam list-users | head -n 1', description: 'First user' }], [], {
     setup: sandbox => fs.writeFileSync(path.join(sandbox.bin, 'aws'), '#!/bin/bash\ncase "$*" in *get-caller-identity*|configure*) echo x; exit;; esac\nfor ((i = 0; i < 100000; i++)); do echo "user $i" || exit 1; done\n', { mode: 0o755 }),
   });
-  assert.match(stdout, />> First user\nuser 0\n\n/);
+  assert.match(stdout, />> First user\n {3}Result limit: 1\. There can be more\.\nuser 0\n\n/);
   assert.equal(code, 0);
 });
 
@@ -109,6 +191,36 @@ test('a check that needs a value only the user knows is skipped until it is set'
   assert.match(skipped.script, /^# {3}TRAINING_BUCKET: the bucket that holds your security training records$/m);
   const set = await collect(t, commands, [{ args: ['s3', 'ls', 's3://records/'], stdout: '2026.csv\n' }], { env: { TRAINING_BUCKET: 'records' } });
   assert.match(set.stdout, /2026\.csv/);
+});
+
+test('a value that names nothing is a failure, not a missing setting', async t => {
+  const { code, stdout } = await collect(t, [{ cmd: 'aws dynamodb describe-table --table-name "$TRAINING_TABLE"', needs: ['TRAINING_TABLE'], description: 'Check records' }], [
+    { args: ['describe-table'], code: 254, stderr: 'An error occurred (ResourceNotFoundException) when calling the DescribeTable operation: not found\n' },
+  ], { env: { TRAINING_TABLE: 'typo' } });
+  assert.equal(code, 1);
+  assert.match(stdout, /INCOMPLETE: check the value of TRAINING_TABLE: ResourceNotFoundException/);
+});
+
+test('credential_report waits until AWS has built the report', async t => {
+  const { sandbox, code, stdout } = await collect(t, [{ cmd: "credential_report | cut -d ',' -f 1,8", description: 'Check MFA' }], [
+    { args: ['generate-credential-report'], responses: [{ stdout: 'STARTED\n' }, { stdout: 'INPROGRESS\n' }, { stdout: 'COMPLETE\n' }] },
+    { args: ['get-credential-report'], stdout: `${Buffer.from('ana,b,c,d,e,f,g,true\n').toString('base64')}\n` },
+  ], { setup: sandbox => sandbox.stubCommand('sleep', [{ args: ['2'] }]) });
+  assert.equal(code, 0);
+  assert.match(stdout, />> Check MFA\nana,true\n/);
+  assert.equal(sandbox.calls('sleep').length, 2);
+});
+
+test('metadata_items shows settings and hides everything else', async t => {
+  const items = [{ key: 'enable-oslogin', value: 'TRUE' }, { key: 'startup-script', value: 'export TOKEN=hunter2' }, { key: 'kube-env', value: 'hunter2' }];
+  for (const answer of [{ metadata: { items } }, { commonInstanceMetadata: { items } }]) {
+    const { code, stdout } = await collect(t, [{ cmd: 'aws fake | metadata_items', description: 'Check metadata' }], [{ args: ['fake'], json: answer }]);
+    assert.equal(code, 0);
+    assert.match(stdout, /\{"key":"enable-oslogin","value":"TRUE"\}\n\{"key":"startup-script","value":"not shown"\}\n\{"key":"kube-env","value":"not shown"\}\n/);
+    assert.doesNotMatch(stdout, /hunter2/);
+  }
+  const empty = await collect(t, [{ cmd: 'aws fake | metadata_items', description: 'Check metadata' }], [{ args: ['fake'], json: { name: 'vm' } }]);
+  assert.match(empty.stdout, /NONE FOUND/);
 });
 
 test('a command without an input or setting of that name cannot be built', async () => {

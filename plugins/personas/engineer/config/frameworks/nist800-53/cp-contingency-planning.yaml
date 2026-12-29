@@ -175,7 +175,7 @@ controls:
           aws fis list-experiments --query 'experiments[*].{Id:id,State:state,CreationTime:creationTime}' --output table 2>/dev/null || echo "FIS not configured, or not readable"
           echo ""
           echo "=== Recent Backup Jobs ==="
-          aws backup list-backup-jobs --by-state COMPLETED --max-results 10 --query 'BackupJobs[*].{ResourceType:ResourceType,Status:State,CompletionDate:CompletionDate}' --output table
+          aws backup list-backup-jobs --by-state COMPLETED --max-items 10 --query 'BackupJobs[*].{ResourceType:ResourceType,Status:State,CompletionDate:CompletionDate}' --output table
           echo ""
           echo "=== RDS Snapshots ==="
           aws rds describe-db-snapshots --query 'DBSnapshots[*].{Id:DBSnapshotIdentifier,Status:Status,Type:SnapshotType}' --output table
@@ -241,7 +241,7 @@ controls:
           - cmd: "az storage account list --query '[].{Name:name,Replication:sku.name}'"
             description: "Check storage replication type"
             pass_criteria: "GRS or GZRS for alternate storage"
-          - cmd: az graph query -q "recoveryservicesresources | where type =~ 'microsoft.recoveryservices/vaults/replicationfabrics/replicationprotectioncontainers/replicationprotecteditems' | project name = properties.friendlyName, state = properties.protectionState, health = properties.replicationHealth"
+          - cmd: resource_graph "recoveryservicesresources | where type =~ 'microsoft.recoveryservices/vaults/replicationfabrics/replicationprotectioncontainers/replicationprotecteditems' | project id, name = properties.friendlyName, state = properties.protectionState, health = properties.replicationHealth"
             description: "List the machines that Site Recovery replicates"
             pass_criteria: "Site Recovery configured"
       gcp:
@@ -280,8 +280,8 @@ controls:
           echo ""
           echo "=== Multi-Region Resources ==="
           for region in $(aws ec2 describe-regions --query 'Regions[*].RegionName' --output text); do
-            count=$(aws ec2 describe-instances --region $region --query 'length(Reservations[].Instances[])' --output text 2>/dev/null)
-            if [ "$count" != "0" ] && [ "$count" != "" ]; then
+            count=$(aws ec2 describe-instances --region "$region" --query 'Reservations[].Instances[].[InstanceId]' --output text | grep -c .)
+            if [ "$count" -gt 0 ]; then
               echo "$region: $count instances"
             fi
           done
@@ -374,7 +374,7 @@ controls:
           echo "=== Recent Recovery Points ==="
           for vault in $(aws backup list-backup-vaults --query 'BackupVaultList[*].BackupVaultName' --output text); do
             echo "Vault: $vault"
-            aws backup list-recovery-points-by-backup-vault --backup-vault-name "$vault" --max-results 5 --query 'RecoveryPoints[*].{Resource:ResourceArn,Status:Status,Created:CreationDate}' --output table
+            aws backup list-recovery-points-by-backup-vault --backup-vault-name "$vault" --max-items 5 --query 'RecoveryPoints[*].{Resource:ResourceArn,Status:Status,Created:CreationDate}' --output table
           done
       azure:
         commands:
@@ -477,7 +477,7 @@ controls:
           - cmd: "kubectl get deployments -A"
             description: "List deployments"
             pass_criteria: "Deployments enable recovery"
-          - cmd: "helm list -A"
+          - cmd: "helm list -A --max 0"
             description: "List Helm releases"
             pass_criteria: "Helm enables reconstitution"
 

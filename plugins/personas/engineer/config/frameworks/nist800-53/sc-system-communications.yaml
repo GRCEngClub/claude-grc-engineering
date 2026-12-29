@@ -135,7 +135,7 @@ controls:
           echo ""
           echo "=== WAF Web ACLs ==="
           aws wafv2 list-web-acls --scope REGIONAL --query 'WebACLs[*].{Name:Name,Id:Id}' --output table
-          aws wafv2 list-web-acls --scope CLOUDFRONT --query 'WebACLs[*].{Name:Name,Id:Id}' --output table
+          aws wafv2 list-web-acls --scope CLOUDFRONT --region us-east-1 --query 'WebACLs[*].{Name:Name,Id:Id}' --output table
           echo ""
           echo "=== CloudFront Distributions ==="
           aws cloudfront list-distributions --query 'DistributionList.Items[*].{Id:Id,DomainName:DomainName,WebACLId:WebACLId}' --output table
@@ -511,10 +511,10 @@ controls:
             pass_criteria: "Soft delete and purge protection enabled"
       gcp:
         commands:
-          - cmd: gcloud kms keys describe "$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='value(primary.state)'
+          - cmd: gcloud kms keys versions list --key="$KEY" --keyring="$KEYRING" --location="$LOCATION" --format='table(name.basename(),state)'
             for_each: key
-            description: "Check key state"
-            pass_criteria: "Key is enabled"
+            description: "Check the state of each key version"
+            pass_criteria: "The versions in use are enabled"
 
   SC-13:
     title: Cryptographic Protection

@@ -159,7 +159,7 @@ controls:
           - cmd: "aws inspector2 list-coverage --filter-criteria '{\"resourceType\":[{\"comparison\":\"EQUALS\",\"value\":\"EC2_INSTANCE\"}]}'"
             description: "Check Inspector EC2 coverage"
             pass_criteria: "EC2 instances are scanned"
-          - cmd: "aws inspector2 list-findings --max-results 20"
+          - cmd: "aws inspector2 list-findings --max-items 20"
             description: "List vulnerability findings"
             pass_criteria: "Vulnerabilities are identified"
           - cmd: aws ecr describe-image-scan-findings --repository-name "$REPOSITORY" --image-id imageDigest="$IMAGE_DIGEST"
@@ -180,8 +180,8 @@ controls:
           echo "=== ECR Image Scan Results ==="
           for repo in $(aws ecr describe-repositories --query 'repositories[*].repositoryName' --output text); do
             echo "Repository: $repo"
-            digest=$(aws ecr describe-images --repository-name "$repo" --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageDigest' --output text)
-            if [ "$digest" = "None" ]; then echo "No images"; continue; fi
+            digest=$(aws ecr describe-images --repository-name "$repo" --query 'sort_by(imageDetails, &imagePushedAt)[-1].imageDigest' --output json | tr -d '"')
+            if [ -z "$digest" ] || [ "$digest" = null ]; then echo "No images"; continue; fi
             aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageDigest="$digest" --query 'imageScanFindings.findingSeverityCounts' 2>/dev/null || echo "No scans, or not readable"
           done
       azure:

@@ -42,9 +42,8 @@ controls:
           - cmd: "aws iam list-users --query 'Users[].{UserName:UserName,CreateDate:CreateDate,PasswordLastUsed:PasswordLastUsed}'"
             description: "List all IAM users with creation and last login dates"
             pass_criteria: "All users should have recent activity or be documented exceptions"
-          - cmd: aws iam generate-credential-report && sleep 3 && aws iam get-credential-report --query 'Content' --output text | base64 -d
+          - cmd: credential_report
             description: "Generate comprehensive credential report"
-            context: "Decode with: base64 -d"
           - cmd: "aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName'"
             description: "Find users who have never logged in (potential orphaned accounts)"
             pass_criteria: "Empty list or documented service accounts"
@@ -60,15 +59,13 @@ controls:
           aws iam list-users --output table
           echo ""
           echo "--- Credential Report ---"
-          aws iam generate-credential-report
-          sleep 5
-          aws iam get-credential-report --query 'Content' --output text | base64 -d
+          credential_report
           echo ""
           echo "--- Users Without Console Login ---"
           aws iam list-users --query 'Users[?PasswordLastUsed==null].UserName' --output table
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,accountEnabled,createdDateTime" --query 'value[].{UPN:userPrincipalName,Enabled:accountEnabled,Created:createdDateTime}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/users?\$top=999&\$select=userPrincipalName,accountEnabled,createdDateTime" 'value[].{UPN:userPrincipalName,Enabled:accountEnabled,Created:createdDateTime}'
             for_each: graph
             description: "List all Entra ID users with status"
           - cmd: az ad user list --filter 'accountEnabled eq false' --query '[].userPrincipalName'
@@ -195,7 +192,7 @@ controls:
       gcp:
         commands:
           - cmd: |-
-              gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[] | {role: .role, members: .members}'
+              gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[]? | {role: .role, members: .members}'
             for_each: project
             description: "Analyze IAM bindings for role separation"
       kubernetes:
@@ -230,7 +227,7 @@ controls:
             description: "List Contributor assignments"
       gcp:
         commands:
-          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[] | select(.role=="roles/owner")'
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[]? | select(.role=="roles/owner")'
             for_each: project
             description: "Find Owner role bindings (should be minimal)"
           - cmd: gcloud iam roles list --project="$PROJECT_ID" --format='table(name,title)'
@@ -240,7 +237,7 @@ controls:
         commands:
           - cmd: "kubectl get clusterrolebindings -o json | jq '.items[] | select(.roleRef.name==\"cluster-admin\") | .subjects'"
             description: "Find cluster-admin bindings (should be minimal)"
-          - cmd: kubectl auth can-i --list --as="system:serviceaccount:$NAMESPACE:$SERVICE_ACCOUNT"
+          - cmd: kubectl auth can-i --list --namespace="$NAMESPACE" --as="system:serviceaccount:$NAMESPACE:$SERVICE_ACCOUNT"
             for_each: service_account
             description: "Verify service account has minimal permissions"
 
@@ -259,7 +256,7 @@ controls:
             description: "Check Cognito user pool lockout policy"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[].{Name:displayName,State:state,Grant:grantControls.builtInControls}'
             for_each: graph
             description: "List conditional access policies"
           - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/policies/authenticationMethodsPolicy"
@@ -312,7 +309,7 @@ controls:
             description: "List the longest session each role allows"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" --query 'value[?sessionControls].{Name:displayName,State:state,Session:sessionControls}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/identity/conditionalAccess/policies" 'value[?sessionControls].{Name:displayName,State:state,Session:sessionControls}'
             for_each: graph
             description: "Check conditional access for session controls"
       gcp:
@@ -335,7 +332,7 @@ controls:
             description: "Check for screen lock policies"
       gcp:
         commands:
-          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format='value(metadata.items)'
+          - cmd: gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --format=json | metadata_items
             for_each: instance
             description: "Check instance metadata for session timeout settings"
 
@@ -353,7 +350,7 @@ controls:
             description: "Verify current session identity"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/policies/tokenLifetimePolicies" --query 'value[].{Name:displayName,Definition:definition}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/policies/tokenLifetimePolicies" 'value[].{Name:displayName,Definition:definition}'
             for_each: graph
             description: "Check token lifetime policies"
       gcp:
@@ -403,9 +400,9 @@ controls:
             description: "List active SSM sessions"
       azure:
         commands:
-          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP" --query '[?destinationPortRange==`22` || destinationPortRange==`3389`]'
+          - cmd: az network nsg rule list --nsg-name "$NSG" --resource-group "$RESOURCE_GROUP" --query "[?direction=='Inbound' && access=='Allow'].{Name:name,Port:destinationPortRange,Ports:destinationPortRanges,Source:sourceAddressPrefix,Sources:sourceAddressPrefixes}"
             for_each: network_security_group
-            description: "Find NSG rules allowing SSH/RDP"
+            description: "List the inbound rules that allow traffic (look for ports 22 and 3389, also inside a range or *)"
           - cmd: "az network bastion list"
             description: "List Azure Bastion hosts for secure remote access"
       gcp:
@@ -450,7 +447,7 @@ controls:
             description: "List WorkMail mobile device access rules"
       azure:
         commands:
-          - cmd: az rest --method GET --uri "$GRAPH_URL/v1.0/deviceManagement/deviceConfigurations" --query 'value[].{Name:displayName,Modified:lastModifiedDateTime}'
+          - cmd: graph_list "$GRAPH_URL/v1.0/deviceManagement/deviceConfigurations" 'value[].{Name:displayName,Modified:lastModifiedDateTime}'
             for_each: graph
             description: "Query Intune device configurations"
       gcp:
@@ -477,7 +474,7 @@ controls:
             description: "Check who can invite guests and what guests can see"
       gcp:
         commands:
-          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[] | select(.members[] | contains("user:") | not)'
+          - cmd: gcloud projects get-iam-policy "$PROJECT_ID" --format=json | jq '.bindings[]? | {role,members:[.members[]? | select(startswith("user:") | not)]} | select(.members != [])'
             for_each: project
             description: "Find non-user IAM bindings (external services)"
 

@@ -8,6 +8,9 @@ const PROVIDER_CLIS = { aws: 'aws', azure: 'az', gcp: 'gcloud', kubernetes: 'kub
 export const EVIDENCE_PROVIDERS = Object.keys(PROVIDER_CLIS);
 
 const quote = value => `'${String(value).replace(/'/g, "'\\''")}'`;
+// How many results a command stops after, e.g. "5, 20", or '' when it reads everything.
+const resultLimit = cmd => [...new Set([...cmd.matchAll(/(?:--(?:first|limit|max|max-events|max-items|max-results|max_results|num-results|tail|top)[= ]|\bhead -(?:n ?)?|\bobject_tags \S+ )([1-9]\d*)/g)].map(m => Number(m[1])))]
+  .sort((a, b) => a - b).join(', ');
 const oneLine = value => String(value).replace(/\s+/g, ' ').trim();
 
 /**
@@ -44,7 +47,7 @@ export async function buildEvidenceScript({ title, provider, controls, manual = 
     if (inputName) lists.set(inputName, input.list.trimEnd());
 
     const heading = lookFor ? `${oneLine(description)}\n   Look for: ${oneLine(lookFor)}` : oneLine(description);
-    const args = [quote(heading), quote(names.join(' ')), quote(inputName || ''), quote(input.label), ...input.variables];
+    const args = [quote(heading), quote(resultLimit(cmd)), quote(names.join(' ')), quote(inputName || ''), quote(input.label), ...input.variables];
     body.push(`check() {\n${cmd.trimEnd()}\n}`, `run_check ${args.join(' ')}`, '');
     checks++;
   };
@@ -57,7 +60,7 @@ export async function buildEvidenceScript({ title, provider, controls, manual = 
   }
 
   const programs = [PROVIDER_CLIS[provider]];
-  if (/(^|[|(]\s*)jq\s/m.test([...body, ...lists.values()].join('\n'))) programs.push('jq');
+  if (/(^|[|(]\s*)jq\s|\b(graph_list|resource_graph|metadata_items)\b/m.test([...body, ...lists.values()].join('\n'))) programs.push('jq');
   const names = Object.keys(settings);
 
   const script = [
